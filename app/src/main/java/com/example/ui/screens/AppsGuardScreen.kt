@@ -1,0 +1,393 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.InstalledAppInfo
+import com.example.ui.AppsFilter
+import com.example.ui.HyperPushUiState
+import com.example.ui.components.AppDrawableIcon
+import com.example.ui.components.HyperCard
+import com.example.ui.components.MonochromePillButton
+import com.example.ui.components.MonochromeSwitch
+import com.example.ui.theme.HyperPushTheme
+import com.example.ui.theme.JetBrainsMonoFamily
+
+@Composable
+fun AppsGuardScreen(
+    uiState: HyperPushUiState,
+    onSearchQueryChange: (String) -> Unit,
+    onFilterChange: (AppsFilter) -> Unit,
+    onToggleAppProtected: (String) -> Unit,
+    onApplyAllClick: () -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    val apps = uiState.filteredApps
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "apps_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.apps_header_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.apps_active_count_fmt,
+                            uiState.activeProtectedCount
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = JetBrainsMonoFamily
+                        ),
+                        color = colors.mutedText
+                    )
+                }
+
+                MonochromePillButton(
+                    text = stringResource(R.string.apps_apply_all),
+                    onClick = onApplyAllClick,
+                    modifier = Modifier.testTag("apps_apply_all_button"),
+                    leadingIcon = Icons.Rounded.Check,
+                    horizontalPadding = 16.dp
+                )
+            }
+        }
+
+        item(key = "apps_search_and_filters") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MonochromeSearchBar(
+                    query = uiState.searchQuery,
+                    onQueryChange = onSearchQueryChange
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterPill(
+                        label = "${stringResource(R.string.apps_filter_all)} (${uiState.installedApps.size})",
+                        selected = uiState.appsFilter == AppsFilter.ALL,
+                        onClick = { onFilterChange(AppsFilter.ALL) },
+                        testTag = "filter_pill_all"
+                    )
+                    FilterPill(
+                        label = "${stringResource(R.string.apps_filter_protected)} (${uiState.activeProtectedCount})",
+                        selected = uiState.appsFilter == AppsFilter.PROTECTED,
+                        onClick = { onFilterChange(AppsFilter.PROTECTED) },
+                        testTag = "filter_pill_protected"
+                    )
+                }
+            }
+        }
+
+        if (uiState.isLoadingApps) {
+            item(key = "apps_loading") {
+                HyperCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 40.dp, horizontal = 20.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = colors.primaryText,
+                            trackColor = colors.subtleSurface,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.apps_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            }
+        } else if (apps.isEmpty()) {
+            item(key = "apps_empty") {
+                HyperCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 36.dp, horizontal = 20.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(colors.subtleSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = if (uiState.appsFilter == AppsFilter.PROTECTED && uiState.searchQuery.isBlank()) {
+                                stringResource(R.string.apps_empty_protected)
+                            } else {
+                                stringResource(R.string.apps_empty_search)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.primaryText
+                        )
+                    }
+                }
+            }
+        } else {
+            items(
+                items = apps,
+                key = { it.packageName }
+            ) { app ->
+                val isProtected = app.packageName in uiState.protectedPackages
+                AppGuardRowCard(
+                    app = app,
+                    isProtected = isProtected,
+                    onToggle = { onToggleAppProtected(app.packageName) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonochromeSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(shape)
+            .background(colors.card)
+            .border(1.dp, colors.cardBorder, shape)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = colors.mutedText,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (query.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.apps_search_placeholder),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.mutedText
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.primaryText),
+                cursorBrush = SolidColor(colors.primaryText),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("apps_search_input")
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(
+                onClick = { onQueryChange("") },
+                modifier = Modifier
+                    .testTag("apps_search_clear_button")
+                    .size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.cd_clear_search),
+                    tint = colors.mutedText,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = HyperPushTheme.colors
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) colors.pillSelectedBg else colors.card,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "filter_pill_bg"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) colors.pillSelectedText else colors.mutedText,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "filter_pill_text"
+    )
+
+    Box(
+        modifier = Modifier
+            .testTag(testTag)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(1.dp, if (selected) bgColor else colors.cardBorder, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = textColor,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun AppGuardRowCard(
+    app: InstalledAppInfo,
+    isProtected: Boolean,
+    onToggle: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("app_row_${app.packageName}"),
+        cornerRadius = 22.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        onClick = onToggle
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // REAL original full-color app icon (zero tint or monochrome filter)
+            AppDrawableIcon(
+                drawable = app.icon,
+                contentDescription = app.label,
+                size = 44.dp,
+                cornerRadius = 12.dp
+            )
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (isProtected) {
+                        stringResource(R.string.apps_status_protected)
+                    } else {
+                        app.packageName
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isProtected) colors.primaryText.copy(alpha = 0.78f) else colors.mutedText,
+                    fontWeight = if (isProtected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            MonochromeSwitch(
+                checked = isProtected,
+                onCheckedChange = { onToggle() },
+                contentDescriptionText = app.label,
+                testTag = "switch_app_${app.packageName}"
+            )
+        }
+    }
+}

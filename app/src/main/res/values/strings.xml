@@ -1,0 +1,101 @@
+<resources>
+    <string name="app_name">HyperPush</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_monitor">Monitor</string>
+
+    <!-- Header & Status -->
+    <string name="header_region_prefix">Xiaomi CN</string>
+    <string name="shizuku_status_linked">Shizuku Linked</string>
+    <string name="shizuku_status_not_installed">Shizuku Missing</string>
+    <string name="shizuku_status_stopped">Shizuku Stopped</string>
+    <string name="shizuku_status_permission">Permission Needed</string>
+    <string name="cd_toggle_theme">Toggle light and dark theme</string>
+
+    <!-- Shizuku Banner -->
+    <string name="shizuku_banner_required_title">Shizuku Required</string>
+    <string name="shizuku_banner_required_desc">Install Shizuku for zero-latency bucket locking.</string>
+    <string name="shizuku_banner_download">Download</string>
+    <string name="shizuku_banner_stopped_title">Shizuku Stopped</string>
+    <string name="shizuku_banner_stopped_desc">Start the Shizuku service to enable turbo push.</string>
+    <string name="shizuku_banner_open">Open</string>
+    <string name="shizuku_banner_permission_title">Grant Shizuku Access</string>
+    <string name="shizuku_banner_permission_desc">Allow HyperPush to manage standby buckets.</string>
+    <string name="shizuku_banner_allow">Allow</string>
+
+    <!-- Hero Card -->
+    <string name="hero_badge_shizuku">SHIZUKU TURBO</string>
+    <string name="hero_badge_normal">NORMAL ALIVE</string>
+    <string name="hero_badge_paused">PAUSED</string>
+    <string name="hero_action_active">Active</string>
+    <string name="hero_action_turn_on">Turn On</string>
+    <string name="hero_speed_shizuku">0 ms</string>
+    <string name="hero_speed_normal">~2.1 s</string>
+    <string name="hero_speed_off">OFF</string>
+    <string name="hero_push_health_label">Push Health</string>
+    <string name="hero_mode_shizuku">Shizuku Mode</string>
+    <string name="hero_mode_normal">Normal Mode</string>
+
+    <!-- Bento Cards -->
+    <string name="bento_fcm_pulse">FCM Pulse</string>
+    <string name="bento_fcm_subtitle">Last 7 cycles</string>
+    <string name="bento_guard">Guard</string>
+    <string name="bento_guard_apps_fmt">%1$d protected</string>
+
+    <!-- Protected Apps Preview -->
+    <string name="protected_apps_title">Protected Apps</string>
+    <string name="protected_apps_manage">Manage</string>
+    <string name="protected_apps_empty">No apps guarded yet. Tap Manage to select apps.</string>
+    <string name="protected_apps_more_fmt">+%1$d more</string>
+
+    <!-- Core Engine Toggles -->
+    <string name="engine_title">Core Engine</string>
+    <string name="engine_disable_doze_title">Disable Deep Doze</string>
+    <string name="engine_disable_doze_desc">Prevent idle maintenance windows from stalling FCM</string>
+    <string name="engine_fcm_lock_title">Google FCM Lock</string>
+    <string name="engine_fcm_lock_desc">Keep Google Play Services socket pinned in memory</string>
+    <string name="engine_heartbeat_title">Heartbeat Ping 4m</string>
+    <string name="engine_heartbeat_desc">Send lightweight NAT keep-alive every 4 minutes</string>
+
+    <!-- Apps Guard Screen -->
+    <string name="apps_header_title">Apps Guard</string>
+    <string name="apps_active_count_fmt">%1$d active</string>
+    <string name="apps_apply_all">Apply All</string>
+    <string name="apps_search_placeholder">Search installed apps...</string>
+    <string name="apps_filter_all">All</string>
+    <string name="apps_filter_protected">Protected</string>
+    <string name="apps_status_protected">Active Bucket • Whitelisted</string>
+    <string name="apps_empty_search">No matching apps found</string>
+    <string name="apps_empty_protected">No protected apps yet</string>
+    <string name="apps_loading">Scanning installed apps...</string>
+    <string name="apps_applied_toast_fmt">Applied guard rules to %1$d apps</string>
+    <string name="cd_clear_search">Clear search query</string>
+
+    <!-- Monitor & HyperOS Fix Screen -->
+    <string name="monitor_title">Monitor</string>
+    <string name="monitor_subtitle">Delivery telemetry &amp; HyperOS CN fixes</string>
+    <string name="monitor_weekly_title">Weekly Delivery</string>
+    <string name="monitor_weekly_avg_fmt">%1$d%% avg reliability</string>
+    <string name="monitor_checklist_title">HyperOS CN Checklist</string>
+    <string name="monitor_checklist_subtitle">One-tap system safeguards for MIUI / HyperOS</string>
+
+    <string name="fix_autostart_title">Autostart Permission</string>
+    <string name="fix_autostart_desc">Allow background launch after reboot</string>
+    <string name="fix_battery_title">Battery: No Restrictions</string>
+    <string name="fix_battery_desc">Exempt HyperPush from MIUI battery saver</string>
+    <string name="fix_sleep_title">Sleep Standby OFF</string>
+    <string name="fix_sleep_desc">Disable overnight network &amp; push throttling</string>
+    <string name="fix_recents_title">Lock in Recents</string>
+    <string name="fix_recents_desc">Pin HyperPush so memory cleaner skips it</string>
+
+    <!-- Lock in Recents Bottom Sheet -->
+    <string name="sheet_recents_title">Lock in Recents</string>
+    <string name="sheet_recents_subtitle">Two quick steps on Xiaomi HyperOS / MIUI</string>
+    <string name="sheet_recents_step1_title">1. Open Recents Overview</string>
+    <string name="sheet_recents_step1_desc">Swipe up from the bottom and hold until the multitasking cards appear.</string>
+    <string name="sheet_recents_step2_title">2. Long-Press &amp; Tap the Padlock</string>
+    <string name="sheet_recents_step2_desc">Press and hold the HyperPush card, then tap the lock icon to keep it pinned in memory.</string>
+    <string name="sheet_recents_done">Got It</string>
+</resources>
