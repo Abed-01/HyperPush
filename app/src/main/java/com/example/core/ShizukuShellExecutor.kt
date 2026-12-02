@@ -82,9 +82,11 @@ object ShizukuShellExecutor {
         result.success && USER_999_REGEX.containsMatchIn(result.output)
     }
 
-    suspend fun checkFcmSocketReachable(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun checkFcmSocketReachable(
+        preferences: HyperPushPreferences? = null
+    ): Boolean = withContext(Dispatchers.IO) {
         val socket = Socket()
-        try {
+        val reachable = try {
             socket.connect(InetSocketAddress("mtalk.google.com", 5228), 1_500)
             socket.isConnected
         } catch (_: Throwable) {
@@ -92,6 +94,8 @@ object ShizukuShellExecutor {
         } finally {
             runCatching { socket.close() }
         }
+        preferences?.recordTelemetryCycle(success = reachable)
+        reachable
     }
 
     private val newProcessMethod: Method? by lazy {
@@ -615,6 +619,7 @@ object ShizukuShellExecutor {
                     detail = "Shizuku not linked"
                 )
             )
+            prefs.recordTelemetryCycle(success = false)
             return@withContext BatchApplyResult(
                 allSucceeded = false,
                 summary = "Shizuku not linked — grant access first",
@@ -681,6 +686,7 @@ object ShizukuShellExecutor {
         }
 
         val dozeStatus = checkDozeStatus(prefs, recordLog = false)
+        prefs.recordTelemetryCycle(success = allOk)
         val summary = if (summaryParts.isNotEmpty()) {
             summaryParts.joinToString(" • ")
         } else if (allOk) {

@@ -6,6 +6,8 @@ import com.example.core.PushMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -15,6 +17,20 @@ data class EngineCommandLog(
     val success: Boolean,
     val detail: String = ""
 )
+
+data class DailyDeliveryStat(
+    val isoDate: String,
+    val dayLabel: String,
+    val okCount: Int,
+    val totalCount: Int,
+    val isToday: Boolean
+) {
+    val hasData: Boolean
+        get() = totalCount > 0
+
+    val score: Float
+        get() = if (totalCount <= 0) 0f else (okCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+}
 
 class HyperPushPreferences(context: Context) {
 
@@ -35,7 +51,7 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_DARK_THEME, enabled).apply()
     }
 
-    fun isEngineActive(): Boolean = prefs.getBoolean(KEY_ENGINE_ACTIVE, true)
+    fun isEngineActive(): Boolean = prefs.getBoolean(KEY_ENGINE_ACTIVE, false)
 
     fun setEngineActive(active: Boolean) {
         prefs.edit().putBoolean(KEY_ENGINE_ACTIVE, active).apply()
@@ -174,6 +190,84 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putString(KEY_COMMAND_LOGS, array.toString()).apply()
     }
 
+    @Synchronized
+    fun recordTelemetryCycle(success: Boolean, nowMs: Long = System.currentTimeMillis()) {
+        val today = LocalDate.now()
+        val todayIso = today.format(ISO_DATE_FORMATTER)
+        val okKey = KEY_DAILY_OK_PREFIX + todayIso
+        val totalKey = KEY_DAILY_TOTAL_PREFIX + todayIso
+
+        val nextTotal = prefs.getInt(totalKey, 0) + 1
+        val nextOk = prefs.getInt(okKey, 0) + if (success) 1 else 0
+
+        val cycles = readRawPulseCycles().toMutableList()
+        cycles.add(if (success) 1.0f else 0.25f)
+        val trimmedCycles = cycles.takeLast(PULSE_CYCLE_COUNT)
+        val cyclesJson = JSONArray().apply {
+            trimmedCycles.forEach { put(it.toDouble()) }
+        }.toString()
+
+        val cutoffDate = today.minusDays(6)
+        val editor = prefs.edit()
+            .putInt(totalKey, nextTotal)
+            .putInt(okKey, nextOk)
+            .putString(KEY_PULSE_CYCLES, cyclesJson)
+            .putLong(KEY_TELEMETRY_UPDATED, nowMs)
+
+        // Prune daily counters older than the 7-day rolling window
+        prefs.all.keys.forEach { key ->
+            val datePart = when {
+                key.startsWith(KEY_DAILY_OK_PREFIX) -> key.removePrefix(KEY_DAILY_OK_PREFIX)
+                key.startsWith(KEY_DAILY_TOTAL_PREFIX) -> key.removePrefix(KEY_DAILY_TOTAL_PREFIX)
+                else -> null
+            }
+            if (datePart != null) {
+                val parsed = runCatching { LocalDate.parse(datePart, ISO_DATE_FORMATTER) }.getOrNull()
+                if (parsed == null || parsed.isBefore(cutoffDate)) {
+                    editor.remove(key)
+                }
+            }
+        }
+
+        editor.apply()
+    }
+
+    fun getLast7DaysDelivery(): List<DailyDeliveryStat> {
+        val today = LocalDate.now()
+        val dayFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+        return (6 downTo 0).map { daysAgo ->
+            val date = today.minusDays(daysAgo.toLong())
+            val iso = date.format(ISO_DATE_FORMATTER)
+            val total = prefs.getInt(KEY_DAILY_TOTAL_PREFIX + iso, 0)
+            val ok = prefs.getInt(KEY_DAILY_OK_PREFIX + iso, 0).coerceAtMost(total)
+            DailyDeliveryStat(
+                isoDate = iso,
+                dayLabel = date.format(dayFormatter),
+                okCount = ok,
+                totalCount = total,
+                isToday = daysAgo == 0
+            )
+        }
+    }
+
+    fun getRecentPulseCycles(): List<Float> {
+        val raw = readRawPulseCycles().takeLast(PULSE_CYCLE_COUNT)
+        val padding = List((PULSE_CYCLE_COUNT - raw.size).coerceAtLeast(0)) { 0f }
+        return padding + raw
+    }
+
+    private fun readRawPulseCycles(): List<Float> {
+        val raw = prefs.getString(KEY_PULSE_CYCLES, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    add(array.optDouble(i, 0.0).toFloat().coerceIn(0f, 1f))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     private fun todayDateKey(nowMs: Long = System.currentTimeMillis()): String {
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
     }
@@ -181,6 +275,8 @@ class HyperPushPreferences(context: Context) {
     companion object {
         private const val PREFS_NAME = "hyperpush_prefs"
         private const val MAX_LOG_ENTRIES = 15
+        private const val PULSE_CYCLE_COUNT = 7
+        private val ISO_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
         private const val KEY_DARK_THEME = "dark_theme"
         const val KEY_ENGINE_ACTIVE = "engine_active"
@@ -190,11 +286,16 @@ class HyperPushPreferences(context: Context) {
         private const val KEY_HEARTBEAT_PING_4M = "heartbeat_ping_4m"
         private const val KEY_PROTECTED_PACKAGES = "protected_packages"
 
+        private const val KEY_DAILY_OK_PREFIX = "daily_ok_"
+        private const val KEY_DAILY_TOTAL_PREFIX = "daily_total_"
+
         const val KEY_TOTAL_PINGS_TODAY = "total_pings_today"
         const val KEY_PINGS_DATE = "pings_date"
         const val KEY_LAST_PING_TIMESTAMP = "last_ping_timestamp"
         const val KEY_DOZE_STATUS = "doze_status"
         const val KEY_POWERKEEPER_DISABLED = "powerkeeper_disabled"
         const val KEY_COMMAND_LOGS = "engine_command_logs"
+        const val KEY_PULSE_CYCLES = "fcm_pulse_cycles"
+        const val KEY_TELEMETRY_UPDATED = "telemetry_updated"
     }
 }

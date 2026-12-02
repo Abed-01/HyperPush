@@ -82,6 +82,7 @@
     <string name="monitor_subtitle">Delivery telemetry &amp; HyperOS CN fixes</string>
     <string name="monitor_weekly_title">Weekly Delivery</string>
     <string name="monitor_weekly_avg_fmt">%1$d%% avg reliability</string>
+    <string name="monitor_weekly_no_data">-- avg reliability</string>
     <string name="monitor_checklist_title">HyperOS CN Checklist</string>
     <string name="monitor_checklist_subtitle">One-tap system safeguards for MIUI / HyperOS</string>
 

@@ -66,6 +66,7 @@ class HeartbeatReceiver : BroadcastReceiver() {
 
             val prefs = HyperPushPreferences(context)
             val result = prefs.recordHeartbeatPing()
+            prefs.recordTelemetryCycle(success = broadcastSuccess, nowMs = result.second)
             if (logToActivity) {
                 prefs.appendCommandLog(
                     EngineCommandLog(

@@ -611,10 +611,12 @@ private fun WeeklyDeliveryChartCard(
     isEngineActive: Boolean
 ) {
     val colors = HyperPushTheme.colors
-    val avgPercent = if (points.isEmpty()) 0 else {
-        (points.map { it.score }.average() * 100.0).roundToInt()
+    val activeDays = points.filter { it.hasData }
+    val avgPercent: Int? = if (activeDays.isEmpty()) {
+        null
+    } else {
+        (activeDays.map { it.score }.average() * 100.0).roundToInt()
     }
-    val peakIndex = points.indices.maxByOrNull { points[it].score } ?: -1
 
     HyperCard(
         modifier = Modifier
@@ -635,7 +637,11 @@ private fun WeeklyDeliveryChartCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = stringResource(R.string.monitor_weekly_avg_fmt, avgPercent),
+                    text = if (avgPercent != null) {
+                        stringResource(R.string.monitor_weekly_avg_fmt, avgPercent)
+                    } else {
+                        stringResource(R.string.monitor_weekly_no_data)
+                    },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = JetBrainsMonoFamily
                     ),
@@ -650,7 +656,7 @@ private fun WeeklyDeliveryChartCard(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = "$avgPercent%",
+                    text = avgPercent?.let { "$it%" } ?: "--",
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.Bold
@@ -662,7 +668,7 @@ private fun WeeklyDeliveryChartCard(
 
         Spacer(modifier = Modifier.height(22.dp))
 
-        // Thick rounded monochrome vertical pill bars (Mon-Sun)
+        // Thick rounded monochrome vertical pill bars (real last 7 calendar days)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -682,21 +688,23 @@ private fun WeeklyDeliveryChartCard(
                     cornerRadius = radius
                 )
 
-                val clamped = point.score.coerceIn(0.14f, 1f)
-                val barHeight = size.height * clamped
-                val top = size.height - barHeight
-                val barColor = when {
-                    !isEngineActive -> colors.chartBarMuted
-                    index == peakIndex -> colors.chartBarActive
-                    else -> colors.chartBarActive.copy(alpha = 0.72f)
-                }
+                if (point.hasData && point.score > 0f) {
+                    val clamped = point.score.coerceIn(0.08f, 1f)
+                    val barHeight = size.height * clamped
+                    val top = size.height - barHeight
+                    val barColor = when {
+                        !isEngineActive -> colors.chartBarMuted
+                        point.isToday -> colors.chartBarActive
+                        else -> colors.chartBarActive.copy(alpha = 0.72f)
+                    }
 
-                drawRoundRect(
-                    color = barColor,
-                    topLeft = Offset(left, top),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = radius
-                )
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = Offset(left, top),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = radius
+                    )
+                }
             }
         }
 
@@ -706,7 +714,7 @@ private fun WeeklyDeliveryChartCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            points.forEachIndexed { index, point ->
+            points.forEach { point ->
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -714,8 +722,8 @@ private fun WeeklyDeliveryChartCard(
                     Text(
                         text = point.dayLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (index == peakIndex) colors.primaryText else colors.mutedText,
-                        fontWeight = if (index == peakIndex) FontWeight.Bold else FontWeight.Medium
+                        color = if (point.isToday) colors.primaryText else colors.mutedText,
+                        fontWeight = if (point.isToday) FontWeight.Bold else FontWeight.Medium
                     )
                 }
             }

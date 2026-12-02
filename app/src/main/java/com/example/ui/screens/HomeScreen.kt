@@ -684,23 +684,25 @@ private fun BentoMetricsRow(
                         size = Size(barWidth, size.height),
                         cornerRadius = radius
                     )
-                    // Active bar pill
-                    val clamped = value.coerceIn(0.12f, 1f)
-                    val barHeight = size.height * clamped
-                    val top = size.height - barHeight
-                    val barColor = if (isEngineActive && index == count - 1) {
-                        colors.chartBarActive
-                    } else if (isEngineActive) {
-                        colors.chartBarActive.copy(alpha = 0.72f)
-                    } else {
-                        colors.chartBarMuted
+                    // Active bar pill (empty track when value == 0f / no recorded cycle yet)
+                    if (value > 0f) {
+                        val clamped = value.coerceIn(0.2f, 1f)
+                        val barHeight = size.height * clamped
+                        val top = size.height - barHeight
+                        val isErrorCycle = value <= 0.3f
+                        val barColor = when {
+                            isErrorCycle -> colors.chartBarMuted
+                            isEngineActive && index == count - 1 -> colors.chartBarActive
+                            isEngineActive -> colors.chartBarActive.copy(alpha = 0.72f)
+                            else -> colors.chartBarMuted
+                        }
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(left, top),
+                            size = Size(barWidth, barHeight),
+                            cornerRadius = radius
+                        )
                     }
-                    drawRoundRect(
-                        color = barColor,
-                        topLeft = Offset(left, top),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = radius
-                    )
                 }
             }
         }

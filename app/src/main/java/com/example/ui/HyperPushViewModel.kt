@@ -36,13 +36,15 @@ enum class AppsFilter {
 
 data class WeeklyDeliveryPoint(
     val dayLabel: String,
-    val score: Float // 0f..1f
+    val score: Float, // 0f..1f
+    val hasData: Boolean = false,
+    val isToday: Boolean = false
 )
 
 data class HyperPushUiState(
     val isDarkTheme: Boolean = false,
     val shizukuState: ShizukuState = ShizukuState.NOT_INSTALLED,
-    val isEngineActive: Boolean = true,
+    val isEngineActive: Boolean = false,
     val pushMode: PushMode = PushMode.SHIZUKU,
     val disableDeepDoze: Boolean = true,
     val googleFcmLock: Boolean = true,
@@ -59,6 +61,8 @@ data class HyperPushUiState(
     val showPowerKeeperConfirmDialog: Boolean = false,
     val fcmPortReachable: Boolean? = null,
     val recentCommandLogs: List<EngineCommandLog> = emptyList(),
+    val fcmPulseBars: List<Float> = List(7) { 0f },
+    val weeklyDelivery: List<WeeklyDeliveryPoint> = emptyList(),
     val isExecutingEngine: Boolean = false
 ) {
     val activeProtectedCount: Int
@@ -78,36 +82,6 @@ data class HyperPushUiState(
             if (heartbeatPing4m) score += 3
             if (protectedPackages.isNotEmpty()) score += 2
             return score.coerceIn(0, 99)
-        }
-
-    val fcmPulseBars: List<Float>
-        get() = when {
-            !isEngineActive -> listOf(0.18f, 0.14f, 0.22f, 0.16f, 0.12f, 0.20f, 0.15f)
-            pushMode == PushMode.MAX_PK_OFF -> listOf(0.92f, 0.96f, 0.95f, 1.0f, 0.97f, 0.99f, 1.0f)
-            pushMode == PushMode.SHIZUKU -> listOf(0.76f, 0.92f, 0.84f, 0.98f, 0.89f, 0.95f, 1.0f)
-            else -> listOf(0.62f, 0.74f, 0.68f, 0.81f, 0.72f, 0.78f, 0.85f)
-        }
-
-    val weeklyDelivery: List<WeeklyDeliveryPoint>
-        get() {
-            val scale = when {
-                !isEngineActive -> 0.45f
-                pushMode == PushMode.MAX_PK_OFF -> 1.02f
-                pushMode == PushMode.SHIZUKU -> 1.0f
-                else -> 0.86f
-            }
-            val base = listOf(
-                "Mon" to 0.92f,
-                "Tue" to 0.96f,
-                "Wed" to 0.88f,
-                "Thu" to 0.95f,
-                "Fri" to 0.98f,
-                "Sat" to 0.91f,
-                "Sun" to 0.99f
-            )
-            return base.map { (day, value) ->
-                WeeklyDeliveryPoint(dayLabel = day, score = (value * scale).coerceIn(0.15f, 1f))
-            }
         }
 
     val dualAppsCount: Int
@@ -160,7 +134,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             lastPingTimestamp = preferences.getLastPingTimestamp(),
             dozeStatusLabel = preferences.getDozeStatusLabel(),
             isPowerKeeperDisabled = preferences.isPowerKeeperDisabled(),
-            recentCommandLogs = preferences.getRecentCommandLogs()
+            recentCommandLogs = preferences.getRecentCommandLogs(),
+            fcmPulseBars = preferences.getRecentPulseCycles(),
+            weeklyDelivery = loadWeeklyDeliveryPoints()
         )
     )
     val uiState: StateFlow<HyperPushUiState> = _uiState.asStateFlow()
@@ -174,7 +150,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             key == HyperPushPreferences.KEY_LAST_PING_TIMESTAMP ||
             key == HyperPushPreferences.KEY_DOZE_STATUS ||
             key == HyperPushPreferences.KEY_POWERKEEPER_DISABLED ||
-            key == HyperPushPreferences.KEY_COMMAND_LOGS
+            key == HyperPushPreferences.KEY_COMMAND_LOGS ||
+            key == HyperPushPreferences.KEY_PULSE_CYCLES ||
+            key == HyperPushPreferences.KEY_TELEMETRY_UPDATED
         ) {
             refreshTelemetryFromPrefs()
         }
@@ -221,7 +199,24 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     fun checkFcmPortReachability() {
         viewModelScope.launch {
             val reachable = engineController.checkFcmSocketReachable()
-            _uiState.update { it.copy(fcmPortReachable = reachable) }
+            _uiState.update {
+                it.copy(
+                    fcmPortReachable = reachable,
+                    fcmPulseBars = preferences.getRecentPulseCycles(),
+                    weeklyDelivery = loadWeeklyDeliveryPoints()
+                )
+            }
+        }
+    }
+
+    private fun loadWeeklyDeliveryPoints(): List<WeeklyDeliveryPoint> {
+        return preferences.getLast7DaysDelivery().map { stat ->
+            WeeklyDeliveryPoint(
+                dayLabel = stat.dayLabel,
+                score = stat.score,
+                hasData = stat.hasData,
+                isToday = stat.isToday
+            )
         }
     }
 
@@ -234,7 +229,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 lastPingTimestamp = preferences.getLastPingTimestamp(),
                 dozeStatusLabel = preferences.getDozeStatusLabel(),
                 isPowerKeeperDisabled = preferences.isPowerKeeperDisabled(),
-                recentCommandLogs = preferences.getRecentCommandLogs()
+                recentCommandLogs = preferences.getRecentCommandLogs(),
+                fcmPulseBars = preferences.getRecentPulseCycles(),
+                weeklyDelivery = loadWeeklyDeliveryPoints()
             )
         }
     }

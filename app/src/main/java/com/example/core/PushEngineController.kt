@@ -451,5 +451,5 @@ class PushEngineController(context: Context) {
     }
 
     suspend fun checkFcmSocketReachable(): Boolean =
-        ShizukuShellExecutor.checkFcmSocketReachable()
+        ShizukuShellExecutor.checkFcmSocketReachable(preferences)
 }

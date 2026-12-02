@@ -18,7 +18,6 @@ enum class ShizukuState {
 object ShizukuHelper {
     const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001
-    private const val MARKET_URI = "market://details?id=$SHIZUKU_PACKAGE"
     private const val GITHUB_RELEASES_URL = "https://github.com/RikkaApps/Shizuku/releases/latest"
 
     fun isShizukuInstalled(context: Context): Boolean {
@@ -67,17 +66,10 @@ object ShizukuHelper {
     }
 
     fun openDownloadShizuku(context: Context) {
-        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse(MARKET_URI)).apply {
+        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        try {
-            context.startActivity(marketIntent)
-        } catch (_: Throwable) {
-            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { context.startActivity(webIntent) }
-        }
+        runCatching { context.startActivity(webIntent) }
     }
 
     fun openShizukuApp(context: Context) {
