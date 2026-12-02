@@ -192,30 +192,62 @@ object ShizukuShellExecutor {
     }
 
     suspend fun disablePowerKeeper(preferences: HyperPushPreferences? = null): ShellResult {
-        val result = exec("pm disable-user --user 0 $POWERKEEPER_PACKAGE", preferences, recordLog = true)
-        if (result.success) {
-            preferences?.setPowerKeeperDisabled(true)
+        val commands = listOf(
+            "pm disable-user --user 0 $POWERKEEPER_PACKAGE",
+            "pm suspend --user 0 $POWERKEEPER_PACKAGE",
+            "pm uninstall -k --user 0 $POWERKEEPER_PACKAGE"
+        )
+        var lastResult = ShellResult(
+            success = false,
+            exitCode = -1,
+            output = "",
+            error = "Failed to disable PowerKeeper"
+        )
+        for (command in commands) {
+            val result = exec(command, preferences, recordLog = true)
+            lastResult = result
+            if (result.success) {
+                preferences?.setPowerKeeperDisabled(true)
+                return result
+            }
         }
-        return result
+        return lastResult
     }
 
     suspend fun enablePowerKeeper(preferences: HyperPushPreferences? = null): ShellResult {
-        val result = exec("pm enable $POWERKEEPER_PACKAGE", preferences, recordLog = true)
-        if (result.success) {
-            preferences?.setPowerKeeperDisabled(false)
+        val commands = listOf(
+            "cmd package install-existing $POWERKEEPER_PACKAGE",
+            "pm unsuspend --user 0 $POWERKEEPER_PACKAGE",
+            "pm enable $POWERKEEPER_PACKAGE"
+        )
+        val results = commands.map { cmd ->
+            exec(cmd, preferences, recordLog = true)
         }
-        return result
+        val anySucceeded = results.any { it.success }
+        if (anySucceeded) {
+            preferences?.setPowerKeeperDisabled(false)
+            return results.lastOrNull { it.success } ?: results.last()
+        }
+        return results.last()
     }
 
     suspend fun isPowerKeeperDisabled(preferences: HyperPushPreferences? = null): Boolean {
-        val result = exec("pm list packages -d", preferences, recordLog = false)
-        return if (result.success) {
-            val disabled = result.output.contains(POWERKEEPER_PACKAGE)
-            preferences?.setPowerKeeperDisabled(disabled)
-            disabled
-        } else {
-            preferences?.isPowerKeeperDisabled() ?: false
+        val enabledResult = exec("pm list packages -e", preferences, recordLog = false)
+        val disabledResult = exec("pm list packages -d", preferences, recordLog = false)
+
+        if (!enabledResult.success && !disabledResult.success) {
+            return preferences?.isPowerKeeperDisabled() ?: false
         }
+
+        val inDisabledList = disabledResult.success &&
+            disabledResult.output.contains(POWERKEEPER_PACKAGE)
+        val missingFromEnabledList = enabledResult.success &&
+            enabledResult.output.isNotBlank() &&
+            !enabledResult.output.contains(POWERKEEPER_PACKAGE)
+
+        val disabled = inDisabledList || missingFromEnabledList
+        preferences?.setPowerKeeperDisabled(disabled)
+        return disabled
     }
 
     suspend fun disableDeepDoze(preferences: HyperPushPreferences? = null): ShellResult {
