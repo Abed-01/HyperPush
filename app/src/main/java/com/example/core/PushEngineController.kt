@@ -376,7 +376,7 @@ class PushEngineController(context: Context) {
 
     suspend fun refreshDozeStatusIfLinked(): String = withContext(Dispatchers.IO) {
         if (ShizukuShellExecutor.isShizukuReady()) {
-            ShizukuShellExecutor.checkDozeStatus(preferences)
+            ShizukuShellExecutor.checkDozeStatus(preferences, recordLog = false)
         } else {
             preferences.getDozeStatusLabel()
         }

@@ -5,12 +5,14 @@ import android.content.pm.PackageManager
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.lang.reflect.Method
-import java.util.concurrent.TimeUnit
 
 data class ShellResult(
     val success: Boolean,
@@ -29,7 +31,7 @@ object ShizukuShellExecutor {
 
     private const val GMS_PACKAGE = "com.google.android.gms"
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
-    private const val COMMAND_TIMEOUT_SECONDS = 8L
+    private const val COMMAND_TIMEOUT_MS = 10_000L
     private val VALID_PACKAGE_REGEX = Regex("^[a-zA-Z0-9._]+$")
 
     private val newProcessMethod: Method? by lazy {
@@ -118,49 +120,50 @@ object ShizukuShellExecutor {
                     error = "Failed to spawn Shizuku shell process"
                 )
             } else {
-                val stdoutBuilder = StringBuilder()
-                val stderrBuilder = StringBuilder()
+                // Close stdin immediately so sh never blocks waiting for input
+                try {
+                    process.outputStream.close()
+                } catch (_: Throwable) {
+                    // Ignore if stream is already closed
+                }
 
-                val outThread = Thread {
-                    runCatching {
-                        BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                            reader.forEachLine { line ->
-                                if (stdoutBuilder.isNotEmpty()) stdoutBuilder.append('\n')
-                                stdoutBuilder.append(line)
-                            }
+                val activeProcess = process
+                withTimeoutOrNull(COMMAND_TIMEOUT_MS) {
+                    coroutineContext[Job]?.invokeOnCompletion { cause ->
+                        if (cause != null) {
+                            runCatching { activeProcess.destroy() }
                         }
                     }
-                }
-                val errThread = Thread {
-                    runCatching {
-                        BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
-                            reader.forEachLine { line ->
-                                if (stderrBuilder.isNotEmpty()) stderrBuilder.append('\n')
-                                stderrBuilder.append(line)
-                            }
+                    coroutineScope {
+                        val stdoutDeferred = async(Dispatchers.IO) {
+                            runCatching {
+                                activeProcess.inputStream.bufferedReader().use { it.readText() }
+                            }.getOrDefault("")
                         }
+                        val stderrDeferred = async(Dispatchers.IO) {
+                            runCatching {
+                                activeProcess.errorStream.bufferedReader().use { it.readText() }
+                            }.getOrDefault("")
+                        }
+
+                        val exitCode = runInterruptible(Dispatchers.IO) {
+                            activeProcess.waitFor()
+                        }
+                        val output = stdoutDeferred.await().trim()
+                        val error = stderrDeferred.await().trim()
+
+                        ShellResult(
+                            success = exitCode == 0,
+                            exitCode = exitCode,
+                            output = output,
+                            error = error
+                        )
                     }
-                }
-
-                outThread.start()
-                errThread.start()
-
-                val finished = process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                if (!finished) {
-                    process.destroy()
-                }
-                outThread.join(1000L)
-                errThread.join(1000L)
-
-                val exitCode = if (finished) process.exitValue() else -4
-                val output = stdoutBuilder.toString().trim()
-                val error = if (finished) stderrBuilder.toString().trim() else "Command timed out"
-
-                ShellResult(
-                    success = finished && exitCode == 0,
-                    exitCode = exitCode,
-                    output = output,
-                    error = error
+                } ?: ShellResult(
+                    success = false,
+                    exitCode = -4,
+                    output = "",
+                    error = "Command timed out"
                 )
             }
         } catch (t: Throwable) {
@@ -231,8 +234,11 @@ object ShizukuShellExecutor {
         return result
     }
 
-    suspend fun checkDozeStatus(preferences: HyperPushPreferences? = null): String {
-        val result = exec("dumpsys deviceidle enabled", preferences)
+    suspend fun checkDozeStatus(
+        preferences: HyperPushPreferences? = null,
+        recordLog: Boolean = true
+    ): String {
+        val result = exec("dumpsys deviceidle enabled", preferences, recordLog = recordLog)
         val parsed = if (!result.success) {
             "Unknown"
         } else {
