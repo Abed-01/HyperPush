@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.EngineCommandLog
 import com.example.ui.HyperPushUiState
@@ -87,6 +89,7 @@ fun MonitorScreen(
     onCheckFcmPort: () -> Unit,
     onRestorePowerKeeper: () -> Unit,
     onRunEngineNow: () -> Unit,
+    onCheckUpdates: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -163,6 +166,13 @@ fun MonitorScreen(
                 onRunNowClick = onRunEngineNow
             )
         }
+
+        item(key = "app_updates") {
+            AppUpdatesCard(
+                isChecking = uiState.isCheckingForUpdate,
+                onCheckUpdatesClick = onCheckUpdates
+            )
+        }
     }
 
     if (showRecentsGuideSheet) {
@@ -177,6 +187,106 @@ fun MonitorScreen(
             LockInRecentsSheetContent(
                 onDismiss = { showRecentsGuideSheet = false }
             )
+        }
+    }
+}
+
+@Composable
+private fun AppUpdatesCard(
+    isChecking: Boolean,
+    onCheckUpdatesClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("monitor_app_updates_card"),
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.subtleSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = colors.primaryText,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.monitor_updates_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.monitor_updates_version_fmt,
+                            BuildConfig.VERSION_NAME
+                        ),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = JetBrainsMonoFamily
+                        ),
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            if (isChecking) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.primaryText
+                    )
+                    Text(
+                        text = stringResource(R.string.monitor_checking_updates_btn),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else {
+                MonochromePillButton(
+                    text = stringResource(R.string.monitor_check_updates_btn),
+                    onClick = onCheckUpdatesClick,
+                    modifier = Modifier.testTag("monitor_check_updates_button"),
+                    containerColor = colors.subtleSurface,
+                    contentColor = colors.primaryText,
+                    borderColor = colors.cardBorder,
+                    horizontalPadding = 14.dp
+                )
+            }
         }
     }
 }

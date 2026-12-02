@@ -44,6 +44,7 @@ import com.example.service.HyperPushService
 import com.example.ui.HyperPushViewModel
 import com.example.ui.components.HyperBottomNavBar
 import com.example.ui.components.HyperTab
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.AppsGuardScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MonitorScreen
@@ -291,6 +292,9 @@ private fun HyperPushAppShell(
                                         viewModel.runDiagnosticsNow()
                                     }
                                 },
+                                onCheckUpdates = {
+                                    viewModel.checkForUpdates(manual = true)
+                                },
                                 contentPadding = screenContentPadding
                             )
                         }
@@ -298,5 +302,17 @@ private fun HyperPushAppShell(
                 }
             }
         }
+    }
+
+    val availableUpdate = uiState.availableUpdate
+    if (availableUpdate != null) {
+        UpdateAvailableDialog(
+            updateInfo = availableUpdate,
+            isDownloading = uiState.isDownloadingUpdate,
+            downloadProgress = uiState.updateDownloadProgress,
+            onSkip = viewModel::skipAvailableUpdate,
+            onLater = viewModel::dismissAvailableUpdate,
+            onUpdate = viewModel::startUpdateInstall
+        )
     }
 }

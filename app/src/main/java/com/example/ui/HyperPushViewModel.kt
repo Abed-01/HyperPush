@@ -4,14 +4,17 @@ import android.app.Application
 import android.content.SharedPreferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.R
 import com.example.core.EngineActionResult
 import com.example.core.PushEngineConfig
 import com.example.core.PushEngineController
 import com.example.core.PushMode
+import com.example.core.ReleaseUpdateInfo
 import com.example.core.ShizukuHelper
 import com.example.core.ShizukuShellExecutor
 import com.example.core.ShizukuState
+import com.example.core.UpdateChecker
 import com.example.data.AppTargetKey
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
@@ -63,7 +66,11 @@ data class HyperPushUiState(
     val recentCommandLogs: List<EngineCommandLog> = emptyList(),
     val fcmPulseBars: List<Float> = List(7) { 0f },
     val weeklyDelivery: List<WeeklyDeliveryPoint> = emptyList(),
-    val isExecutingEngine: Boolean = false
+    val isExecutingEngine: Boolean = false,
+    val availableUpdate: ReleaseUpdateInfo? = null,
+    val isCheckingForUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Float? = null
 ) {
     val activeProtectedCount: Int
         get() = protectedPackages.size
@@ -162,6 +169,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         preferences.registerListener(prefsListener)
         loadInstalledApps()
         refreshSystemStatuses()
+        checkForUpdates(manual = false)
     }
 
     override fun onCleared() {
@@ -470,6 +478,107 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             heartbeatPing4m = state.heartbeatPing4m,
             protectedPackages = state.protectedPackages
         )
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        val current = _uiState.value
+        if (current.isCheckingForUpdate || current.isDownloadingUpdate) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingForUpdate = true) }
+            try {
+                val release = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+                if (release != null) {
+                    val skippedVersion = preferences.getSkippedUpdateVersion()
+                    if (manual || release.versionName != skippedVersion) {
+                        _uiState.update { it.copy(availableUpdate = release) }
+                    }
+                } else if (manual) {
+                    _toastEvents.tryEmit(appContext.getString(R.string.update_latest_toast))
+                }
+            } finally {
+                _uiState.update { it.copy(isCheckingForUpdate = false) }
+            }
+        }
+    }
+
+    fun skipAvailableUpdate() {
+        val state = _uiState.value
+        if (state.isDownloadingUpdate) return
+        val version = state.availableUpdate?.versionName
+        if (!version.isNullOrBlank()) {
+            preferences.setSkippedUpdateVersion(version)
+        }
+        _uiState.update { it.copy(availableUpdate = null) }
+    }
+
+    fun dismissAvailableUpdate() {
+        if (_uiState.value.isDownloadingUpdate) return
+        _uiState.update { it.copy(availableUpdate = null) }
+    }
+
+    fun startUpdateInstall() {
+        val state = _uiState.value
+        val info = state.availableUpdate ?: return
+        if (state.isDownloadingUpdate) return
+
+        if (!info.isApkAsset) {
+            UpdateChecker.openReleaseInBrowser(appContext, info.htmlUrl)
+            _uiState.update { it.copy(availableUpdate = null) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadProgress = null
+                )
+            }
+            try {
+                val apkFile = UpdateChecker.downloadApk(
+                    context = appContext,
+                    downloadUrl = info.downloadUrl,
+                    versionName = info.versionName,
+                    onProgress = { progress ->
+                        _uiState.update { it.copy(updateDownloadProgress = progress) }
+                    }
+                )
+                if (apkFile != null && UpdateChecker.launchApkInstaller(appContext, apkFile)) {
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            updateDownloadProgress = null,
+                            availableUpdate = null
+                        )
+                    }
+                } else {
+                    _toastEvents.tryEmit(
+                        appContext.getString(R.string.update_fallback_browser_toast)
+                    )
+                    UpdateChecker.openReleaseInBrowser(appContext, info.htmlUrl)
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            updateDownloadProgress = null,
+                            availableUpdate = null
+                        )
+                    }
+                }
+            } catch (_: Throwable) {
+                _toastEvents.tryEmit(
+                    appContext.getString(R.string.update_fallback_browser_toast)
+                )
+                UpdateChecker.openReleaseInBrowser(appContext, info.htmlUrl)
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = null,
+                        availableUpdate = null
+                    )
+                }
+            }
+        }
     }
 
     private fun runEngineTask(block: suspend () -> EngineActionResult) {

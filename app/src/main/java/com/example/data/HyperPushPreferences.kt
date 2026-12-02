@@ -95,6 +95,18 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putStringSet(KEY_PROTECTED_PACKAGES, normalized).apply()
     }
 
+    fun getSkippedUpdateVersion(): String? = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, null)
+
+    fun setSkippedUpdateVersion(version: String?) {
+        prefs.edit().apply {
+            if (version.isNullOrBlank()) {
+                remove(KEY_SKIPPED_UPDATE_VERSION)
+            } else {
+                putString(KEY_SKIPPED_UPDATE_VERSION, version.trim())
+            }
+        }.apply()
+    }
+
     fun getTotalPingsToday(): Int {
         val today = todayDateKey()
         val storedDate = prefs.getString(KEY_PINGS_DATE, null)
@@ -297,5 +309,6 @@ class HyperPushPreferences(context: Context) {
         const val KEY_COMMAND_LOGS = "engine_command_logs"
         const val KEY_PULSE_CYCLES = "fcm_pulse_cycles"
         const val KEY_TELEMETRY_UPDATED = "telemetry_updated"
+        private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
     }
 }

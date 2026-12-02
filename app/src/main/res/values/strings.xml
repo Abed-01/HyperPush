@@ -153,4 +153,20 @@
     <string name="port_5228_ok">5228 OK</string>
     <string name="port_5228_blocked">5228 BLOCKED</string>
     <string name="port_5228_checking">5228 …</string>
+
+    <!-- In-App GitHub Update Checker -->
+    <string name="monitor_updates_title">App Updates</string>
+    <string name="monitor_updates_version_fmt">Current v%1$s • GitHub Releases</string>
+    <string name="monitor_check_updates_btn">Check Updates</string>
+    <string name="monitor_checking_updates_btn">Checking…</string>
+    <string name="update_latest_toast">You\'re on the latest version</string>
+    <string name="update_fallback_browser_toast">Opening release page in browser…</string>
+    <string name="update_dialog_title_fmt">Update Available · v%1$s</string>
+    <string name="update_dialog_version_transition_fmt">v%1$s → v%2$s</string>
+    <string name="update_dialog_changelog_empty">Bug fixes and performance improvements.</string>
+    <string name="update_dialog_downloading">Downloading update…</string>
+    <string name="update_dialog_downloading_pct_fmt">Downloading update… %1$d%%</string>
+    <string name="update_dialog_skip">Skip</string>
+    <string name="update_dialog_later">Later</string>
+    <string name="update_dialog_update">Update</string>
 </resources>
