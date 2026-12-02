@@ -53,7 +53,7 @@ jobs:
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'hyperpush' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'hyperpush' }}
-        run: gradle assembleDebug assembleRelease
+        run: gradle assembleDebug assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
 
       - name: Sign Release APK
         run: |
