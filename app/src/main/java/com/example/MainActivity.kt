@@ -277,6 +277,7 @@ private fun HyperPushAppShell(
                                     HyperOsIntentHelper.openSleepStandbySettings(context)
                                 },
                                 onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
+                                onCheckFcmPort = viewModel::checkFcmPortReachability,
                                 onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
                                 onRunEngineNow = {
                                     if (uiState.pushMode == PushMode.NORMAL ||

@@ -12,7 +12,12 @@ class HeartbeatReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
-        sendFcmHeartbeat(appContext, logToActivity = true)
+        val powerManager = appContext.getSystemService(PowerManager::class.java)
+        val isScreenOn = runCatching { powerManager?.isInteractive == true }.getOrDefault(false)
+
+        if (!isScreenOn) {
+            sendFcmHeartbeat(appContext, logToActivity = true)
+        }
 
         val prefs = HyperPushPreferences(appContext)
         val mode = prefs.getPushMode()

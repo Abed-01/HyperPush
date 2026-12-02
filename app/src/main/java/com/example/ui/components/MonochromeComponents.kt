@@ -289,10 +289,11 @@ fun AppDrawableIcon(
     drawable: Drawable?,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    bitmap: ImageBitmap? = null,
     size: Dp = 44.dp,
     cornerRadius: Dp = 12.dp
 ) {
-    val imageBitmap: ImageBitmap? = remember(drawable) {
+    val imageBitmap: ImageBitmap? = bitmap ?: remember(drawable) {
         drawable?.toSafeImageBitmap()
     }
     val shape = RoundedCornerShape(cornerRadius)

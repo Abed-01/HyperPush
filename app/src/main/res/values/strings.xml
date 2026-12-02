@@ -143,4 +143,13 @@
     <string name="monitor_pk_enabled">ENABLED</string>
     <string name="monitor_pk_disabled">DISABLED</string>
     <string name="monitor_pk_restore_btn">Restore PowerKeeper</string>
+
+    <!-- Quick Settings Tile & Live FCM Port 5228 Status -->
+    <string name="tile_subtitle_shizuku">Shizuku</string>
+    <string name="tile_subtitle_normal">Normal</string>
+    <string name="tile_subtitle_max">Max</string>
+    <string name="tile_subtitle_paused">Paused</string>
+    <string name="port_5228_ok">5228 OK</string>
+    <string name="port_5228_blocked">5228 BLOCKED</string>
+    <string name="port_5228_checking">5228 …</string>
 </resources>

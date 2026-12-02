@@ -57,6 +57,7 @@ data class HyperPushUiState(
     val dozeStatusLabel: String = "Unknown",
     val isPowerKeeperDisabled: Boolean = false,
     val showPowerKeeperConfirmDialog: Boolean = false,
+    val fcmPortReachable: Boolean? = null,
     val recentCommandLogs: List<EngineCommandLog> = emptyList(),
     val isExecutingEngine: Boolean = false
 ) {
@@ -168,7 +169,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == HyperPushPreferences.KEY_TOTAL_PINGS_TODAY ||
+        if (key == HyperPushPreferences.KEY_ENGINE_ACTIVE ||
+            key == HyperPushPreferences.KEY_TOTAL_PINGS_TODAY ||
             key == HyperPushPreferences.KEY_LAST_PING_TIMESTAMP ||
             key == HyperPushPreferences.KEY_DOZE_STATUS ||
             key == HyperPushPreferences.KEY_POWERKEEPER_DISABLED ||
@@ -216,9 +218,17 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun checkFcmPortReachability() {
+        viewModelScope.launch {
+            val reachable = engineController.checkFcmSocketReachable()
+            _uiState.update { it.copy(fcmPortReachable = reachable) }
+        }
+    }
+
     private fun refreshTelemetryFromPrefs() {
         _uiState.update {
             it.copy(
+                isEngineActive = preferences.isEngineActive(),
                 heartbeatPing4m = preferences.isHeartbeatPing4m(),
                 totalPingsToday = preferences.getTotalPingsToday(),
                 lastPingTimestamp = preferences.getLastPingTimestamp(),
@@ -439,6 +449,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun runDiagnosticsNow() {
+        checkFcmPortReachability()
         runEngineTask {
             engineController.runDiagnosticsNow(currentConfig())
         }

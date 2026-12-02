@@ -183,7 +183,7 @@ class HyperPushPreferences(context: Context) {
         private const val MAX_LOG_ENTRIES = 15
 
         private const val KEY_DARK_THEME = "dark_theme"
-        private const val KEY_ENGINE_ACTIVE = "engine_active"
+        const val KEY_ENGINE_ACTIVE = "engine_active"
         private const val KEY_PUSH_MODE = "push_mode"
         private const val KEY_DISABLE_DEEP_DOZE = "disable_deep_doze"
         private const val KEY_GOOGLE_FCM_LOCK = "google_fcm_lock"

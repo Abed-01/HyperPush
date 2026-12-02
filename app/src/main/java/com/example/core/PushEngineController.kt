@@ -434,4 +434,22 @@ class PushEngineController(context: Context) {
             preferences.isPowerKeeperDisabled()
         }
     }
+
+    suspend fun applyActiveState(wasPowerKeeperMode: Boolean = false): EngineActionResult {
+        val config = PushEngineConfig(
+            isActive = preferences.isEngineActive(),
+            mode = preferences.getPushMode(),
+            disableDeepDoze = preferences.isDisableDeepDoze(),
+            googleFcmLock = preferences.isGoogleFcmLock(),
+            heartbeatPing4m = preferences.isHeartbeatPing4m(),
+            protectedPackages = preferences.getProtectedPackages()
+        )
+        return applyEngineConfig(
+            config = config,
+            wasPowerKeeperMode = wasPowerKeeperMode
+        )
+    }
+
+    suspend fun checkFcmSocketReachable(): Boolean =
+        ShizukuShellExecutor.checkFcmSocketReachable()
 }

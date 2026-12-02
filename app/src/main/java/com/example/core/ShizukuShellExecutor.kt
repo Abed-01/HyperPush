@@ -14,6 +14,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import java.lang.reflect.Method
+import java.net.InetSocketAddress
+import java.net.Socket
 
 data class ShellResult(
     val success: Boolean,
@@ -78,6 +80,18 @@ object ShizukuShellExecutor {
         if (!isShizukuReady()) return@withContext false
         val result = exec("pm list users", preferences = null, recordLog = false)
         result.success && USER_999_REGEX.containsMatchIn(result.output)
+    }
+
+    suspend fun checkFcmSocketReachable(): Boolean = withContext(Dispatchers.IO) {
+        val socket = Socket()
+        try {
+            socket.connect(InetSocketAddress("mtalk.google.com", 5228), 1_500)
+            socket.isConnected
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { socket.close() }
+        }
     }
 
     private val newProcessMethod: Method? by lazy {

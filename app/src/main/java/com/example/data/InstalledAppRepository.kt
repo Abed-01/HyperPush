@@ -6,6 +6,10 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.example.core.ShizukuShellExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,6 +42,7 @@ data class InstalledAppInfo(
     val packageName: String,
     val label: String,
     val icon: Drawable?,
+    val iconBitmap: ImageBitmap? = null,
     val isUserInstalled: Boolean,
     val isDualApp: Boolean = false,
     val userId: Int = AppTargetKey.USER_PRIMARY
@@ -47,6 +52,21 @@ data class InstalledAppInfo(
 }
 
 class InstalledAppRepository(private val context: Context) {
+
+    private companion object {
+        private const val ICON_SIZE_PX = 128
+        private val iconBitmapCache = LruCache<String, ImageBitmap>(200)
+
+        private fun getOrRasterizeIcon(packageName: String, drawable: Drawable?): ImageBitmap? {
+            iconBitmapCache.get(packageName)?.let { return it }
+            if (drawable == null) return null
+            val rasterized = runCatching {
+                drawable.toBitmap(width = ICON_SIZE_PX, height = ICON_SIZE_PX).asImageBitmap()
+            }.getOrNull() ?: return null
+            iconBitmapCache.put(packageName, rasterized)
+            return rasterized
+        }
+    }
 
     suspend fun loadLaunchableApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -89,11 +109,13 @@ class InstalledAppRepository(private val context: Context) {
             val icon = runCatching {
                 pm.getApplicationIcon(pkgName)
             }.getOrNull()
+            val iconBitmap = getOrRasterizeIcon(pkgName, icon)
 
             val item = InstalledAppInfo(
                 packageName = pkgName,
                 label = label,
                 icon = icon,
+                iconBitmap = iconBitmap,
                 isUserInstalled = isUserApp,
                 isDualApp = false,
                 userId = AppTargetKey.USER_PRIMARY
@@ -130,11 +152,13 @@ class InstalledAppRepository(private val context: Context) {
                     val icon = primary?.icon ?: runCatching {
                         pm.getApplicationIcon(pkgName)
                     }.getOrNull()
+                    val iconBitmap = primary?.iconBitmap ?: getOrRasterizeIcon(pkgName, icon)
 
                     InstalledAppInfo(
                         packageName = pkgName,
                         label = "$baseLabel (Dual)",
                         icon = icon,
+                        iconBitmap = iconBitmap,
                         isUserInstalled = true,
                         isDualApp = true,
                         userId = AppTargetKey.USER_DUAL

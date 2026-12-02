@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle circular halo ring for themed monochrome icon -->
+    <path
+        android:pathData="M54,27 A27,27 0 1,1 54,81 A27,27 0 1,1 54,27"
+        android:strokeColor="#55FFFFFF"
+        android:strokeWidth="2.6" />
+
+    <!-- Crisp top-right progress arc -->
+    <path
+        android:pathData="M54,27 A27,27 0 0,1 81,54"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
+
+    <!-- Sharp centered lightning bolt -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M57.5,36 L43.5,56.5 H53.5 L50.5,72 L64.5,51.5 H54.5 Z" />
+</vector>

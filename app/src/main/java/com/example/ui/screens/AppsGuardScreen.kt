@@ -366,9 +366,10 @@ private fun AppGuardRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // REAL original full-color app icon (zero tint or monochrome filter)
+            // REAL original full-color app icon (zero tint or monochrome filter, pre-rasterized on IO)
             AppDrawableIcon(
                 drawable = app.icon,
+                bitmap = app.iconBitmap,
                 contentDescription = app.label,
                 size = 44.dp,
                 cornerRadius = 12.dp

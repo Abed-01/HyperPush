@@ -867,6 +867,7 @@ private fun ProtectedAppsPreviewCard(
                         ) {
                             AppDrawableIcon(
                                 drawable = app.icon,
+                                bitmap = app.iconBitmap,
                                 contentDescription = app.label,
                                 size = 40.dp,
                                 cornerRadius = 11.dp

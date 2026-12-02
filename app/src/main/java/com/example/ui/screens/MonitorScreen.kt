@@ -84,6 +84,7 @@ fun MonitorScreen(
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
     onCheckPowerKeeperStatus: () -> Unit,
+    onCheckFcmPort: () -> Unit,
     onRestorePowerKeeper: () -> Unit,
     onRunEngineNow: () -> Unit,
     contentPadding: PaddingValues,
@@ -94,6 +95,7 @@ fun MonitorScreen(
 
     LaunchedEffect(Unit) {
         onCheckPowerKeeperStatus()
+        onCheckFcmPort()
     }
 
     LazyColumn(
@@ -155,6 +157,7 @@ fun MonitorScreen(
                 lastPingTimestamp = uiState.lastPingTimestamp,
                 totalPingsToday = uiState.totalPingsToday,
                 dozeStatusLabel = uiState.dozeStatusLabel,
+                fcmPortReachable = uiState.fcmPortReachable,
                 logs = uiState.recentCommandLogs.take(5),
                 isExecuting = uiState.isExecutingEngine,
                 onRunNowClick = onRunEngineNow
@@ -290,6 +293,7 @@ private fun EngineActivityLogCard(
     lastPingTimestamp: Long,
     totalPingsToday: Int,
     dozeStatusLabel: String,
+    fcmPortReachable: Boolean?,
     logs: List<EngineCommandLog>,
     isExecuting: Boolean,
     onRunNowClick: () -> Unit
@@ -335,44 +339,53 @@ private fun EngineActivityLogCard(
                 )
             }
 
-            Surface(
-                onClick = { if (!isExecuting) onRunNowClick() },
-                modifier = Modifier
-                    .testTag("engine_run_now_button")
-                    .height(36.dp),
-                shape = CircleShape,
-                color = colors.pillSelectedBg,
-                contentColor = colors.pillSelectedText
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                FcmPortStatusPill(reachable = fcmPortReachable)
+
+                Surface(
+                    onClick = { if (!isExecuting) onRunNowClick() },
+                    modifier = Modifier
+                        .testTag("engine_run_now_button")
+                        .height(36.dp),
+                    shape = CircleShape,
+                    color = colors.pillSelectedBg,
+                    contentColor = colors.pillSelectedText
                 ) {
-                    if (isExecuting) {
-                        CircularProgressIndicator(
-                            color = colors.pillSelectedText,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.monitor_log_running),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.monitor_log_run_now),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (isExecuting) {
+                            CircularProgressIndicator(
+                                color = colors.pillSelectedText,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.monitor_log_running),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.monitor_log_run_now),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -438,6 +451,53 @@ private fun EngineActivityLogCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FcmPortStatusPill(reachable: Boolean?) {
+    val colors = HyperPushTheme.colors
+    val label = when (reachable) {
+        true -> stringResource(R.string.port_5228_ok)
+        false -> stringResource(R.string.port_5228_blocked)
+        null -> stringResource(R.string.port_5228_checking)
+    }
+    val textColor = when (reachable) {
+        true -> colors.primaryText
+        false -> colors.mutedText
+        null -> colors.mutedText
+    }
+    val dotColor = when (reachable) {
+        true -> colors.primaryText
+        false -> colors.mutedText.copy(alpha = 0.45f)
+        null -> colors.mutedText.copy(alpha = 0.6f)
+    }
+
+    Row(
+        modifier = Modifier
+            .testTag("fcm_port_5228_pill")
+            .clip(CircleShape)
+            .background(colors.subtleSurface)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold
+            ),
+            color = textColor,
+            maxLines = 1
+        )
     }
 }
 

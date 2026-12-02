@@ -1,8 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/hyperpush_icon_fg_1796202039105"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle circular halo ring (rgba(255,255,255,0.20)) inside 66dp safe zone -->
+    <path
+        android:pathData="M54,27 A27,27 0 1,1 54,81 A27,27 0 1,1 54,27"
+        android:strokeColor="#33FFFFFF"
+        android:strokeWidth="2.6" />
+
+    <!-- Crisp top-right white progress arc -->
+    <path
+        android:pathData="M54,27 A27,27 0 0,1 81,54"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
+
+    <!-- Sharp centered white lightning bolt -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M57.5,36 L43.5,56.5 H53.5 L50.5,72 L64.5,51.5 H54.5 Z" />
+</vector>
