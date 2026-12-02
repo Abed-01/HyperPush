@@ -71,11 +71,12 @@ class HyperPushPreferences(context: Context) {
 
     fun getProtectedPackages(): Set<String> {
         val stored = prefs.getStringSet(KEY_PROTECTED_PACKAGES, emptySet())
-        return stored?.toSet() ?: emptySet()
+        return stored?.mapTo(LinkedHashSet()) { AppTargetKey.normalize(it) } ?: emptySet()
     }
 
     fun setProtectedPackages(packages: Set<String>) {
-        prefs.edit().putStringSet(KEY_PROTECTED_PACKAGES, packages.toSet()).apply()
+        val normalized = packages.mapTo(LinkedHashSet()) { AppTargetKey.normalize(it) }
+        prefs.edit().putStringSet(KEY_PROTECTED_PACKAGES, normalized).apply()
     }
 
     fun getTotalPingsToday(): Int {

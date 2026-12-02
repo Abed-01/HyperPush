@@ -209,7 +209,9 @@ private fun HyperPushAppShell(
                                 onToggleEngineActive = {
                                     val willActivate = !uiState.isEngineActive
                                     val needsNotif = willActivate &&
-                                        (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m)
+                                        (uiState.pushMode == PushMode.NORMAL ||
+                                            uiState.pushMode == PushMode.MAX_PK_OFF ||
+                                            uiState.heartbeatPing4m)
                                     if (needsNotif) {
                                         runWithNotificationPermissionCheck {
                                             viewModel.toggleEngineActive()
@@ -219,7 +221,9 @@ private fun HyperPushAppShell(
                                     }
                                 },
                                 onSelectPushMode = { mode ->
-                                    if (mode == PushMode.NORMAL && uiState.isEngineActive) {
+                                    val needsNotif = (mode == PushMode.NORMAL && uiState.isEngineActive) ||
+                                        (mode == PushMode.MAX_PK_OFF && uiState.isPowerKeeperDisabled)
+                                    if (needsNotif) {
                                         runWithNotificationPermissionCheck {
                                             viewModel.selectPushMode(mode)
                                         }
@@ -227,7 +231,11 @@ private fun HyperPushAppShell(
                                         viewModel.selectPushMode(mode)
                                     }
                                 },
-                                onConfirmDisablePowerKeeper = viewModel::confirmDisablePowerKeeper,
+                                onConfirmDisablePowerKeeper = {
+                                    runWithNotificationPermissionCheck {
+                                        viewModel.confirmDisablePowerKeeper()
+                                    }
+                                },
                                 onDismissPowerKeeperDialog = viewModel::dismissPowerKeeperDialog,
                                 onNavigateToApps = { selectedTab = HyperTab.APPS },
                                 onDisableDeepDozeChange = viewModel::setDisableDeepDoze,
@@ -271,7 +279,10 @@ private fun HyperPushAppShell(
                                 onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
                                 onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
                                 onRunEngineNow = {
-                                    if (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m) {
+                                    if (uiState.pushMode == PushMode.NORMAL ||
+                                        uiState.pushMode == PushMode.MAX_PK_OFF ||
+                                        uiState.heartbeatPing4m
+                                    ) {
                                         runWithNotificationPermissionCheck {
                                             viewModel.runDiagnosticsNow()
                                         }

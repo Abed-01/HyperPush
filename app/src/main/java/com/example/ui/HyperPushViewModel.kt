@@ -12,6 +12,7 @@ import com.example.core.PushMode
 import com.example.core.ShizukuHelper
 import com.example.core.ShizukuShellExecutor
 import com.example.core.ShizukuState
+import com.example.data.AppTargetKey
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import com.example.data.InstalledAppInfo
@@ -24,10 +25,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class AppsFilter {
     ALL,
-    PROTECTED
+    PROTECTED,
+    DUAL
 }
 
 data class WeeklyDeliveryPoint(
@@ -105,8 +109,14 @@ data class HyperPushUiState(
             }
         }
 
+    val dualAppsCount: Int
+        get() = installedApps.count { it.isDualApp }
+
+    val hasDualApps: Boolean
+        get() = dualAppsCount > 0
+
     val protectedPreviewApps: List<InstalledAppInfo>
-        get() = installedApps.filter { it.packageName in protectedPackages }.take(4)
+        get() = installedApps.filter { it.uniqueKey in protectedPackages }.take(4)
 
     val filteredApps: List<InstalledAppInfo>
         get() {
@@ -114,11 +124,13 @@ data class HyperPushUiState(
             return installedApps.filter { app ->
                 val matchesFilter = when (appsFilter) {
                     AppsFilter.ALL -> true
-                    AppsFilter.PROTECTED -> app.packageName in protectedPackages
+                    AppsFilter.PROTECTED -> app.uniqueKey in protectedPackages
+                    AppsFilter.DUAL -> app.isDualApp
                 }
                 val matchesQuery = query.isEmpty() ||
                     app.label.contains(query, ignoreCase = true) ||
-                    app.packageName.contains(query, ignoreCase = true)
+                    app.packageName.contains(query, ignoreCase = true) ||
+                    (app.isDualApp && "dual".contains(query, ignoreCase = true))
                 matchesFilter && matchesQuery
             }
         }
@@ -130,6 +142,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private val preferences = HyperPushPreferences(appContext)
     private val appRepository = InstalledAppRepository(appContext)
     private val engineController = PushEngineController(appContext)
+    private val engineMutex = Mutex()
+    private var hasScannedDualAppsWithShizuku = false
 
     private val _uiState = MutableStateFlow(
         HyperPushUiState(
@@ -176,11 +190,17 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun refreshShizukuState() {
+        val previous = _uiState.value.shizukuState
         val detected = ShizukuHelper.detectState(appContext)
         _uiState.update { it.copy(shizukuState = detected) }
         refreshTelemetryFromPrefs()
         if (detected == ShizukuState.LINKED) {
             refreshSystemStatuses()
+            if (previous != ShizukuState.LINKED || !hasScannedDualAppsWithShizuku) {
+                loadInstalledApps()
+            }
+        } else {
+            hasScannedDualAppsWithShizuku = false
         }
     }
 
@@ -226,16 +246,33 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     fun loadInstalledApps() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingApps = true) }
+            val shizukuReadyBeforeLoad = ShizukuShellExecutor.isShizukuReady()
+            if (shizukuReadyBeforeLoad) {
+                hasScannedDualAppsWithShizuku = true
+            }
             val apps = appRepository.loadLaunchableApps()
-            val validPackages = apps.map { it.packageName }.toSet()
-            val cleanedProtected = _uiState.value.protectedPackages.filter { it in validPackages }.toSet()
+            val validKeys = apps.map { it.uniqueKey }.toSet()
+            val cleanedProtected = _uiState.value.protectedPackages.filter { key ->
+                val (userId, _) = AppTargetKey.parse(key)
+                if (userId == AppTargetKey.USER_DUAL && !shizukuReadyBeforeLoad) {
+                    true
+                } else {
+                    key in validKeys
+                }
+            }.toSet()
             if (cleanedProtected != _uiState.value.protectedPackages) {
                 preferences.setProtectedPackages(cleanedProtected)
             }
-            _uiState.update {
-                it.copy(
+            val hasDual = apps.any { it.isDualApp }
+            _uiState.update { state ->
+                state.copy(
                     installedApps = apps,
                     protectedPackages = cleanedProtected,
+                    appsFilter = if (!hasDual && state.appsFilter == AppsFilter.DUAL) {
+                        AppsFilter.ALL
+                    } else {
+                        state.appsFilter
+                    },
                     isLoadingApps = false
                 )
             }
@@ -376,19 +413,21 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun toggleAppProtected(packageName: String) {
+    fun toggleAppProtected(appKey: String) {
+        val normalizedKey = AppTargetKey.normalize(appKey)
         val current = _uiState.value.protectedPackages
-        val willProtect = packageName !in current
-        val updated = if (willProtect) current + packageName else current - packageName
+        val willProtect = normalizedKey !in current
+        val updated = if (willProtect) current + normalizedKey else current - normalizedKey
         preferences.setProtectedPackages(updated)
         _uiState.update { it.copy(protectedPackages = updated) }
         val state = _uiState.value
         runEngineTask {
             engineController.applyAppProtectionChange(
-                packageName = packageName,
+                appKey = normalizedKey,
                 protect = willProtect,
                 isEngineActive = state.isEngineActive,
-                mode = state.pushMode
+                mode = state.pushMode,
+                remainingProtectedKeys = updated
             )
         }
     }
@@ -427,15 +466,17 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun runEngineTask(block: suspend () -> EngineActionResult) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isExecutingEngine = true) }
-            try {
-                val result = block()
-                refreshTelemetryFromPrefs()
-                if (result.message.isNotBlank()) {
-                    _toastEvents.tryEmit(result.message)
+            engineMutex.withLock {
+                _uiState.update { it.copy(isExecutingEngine = true) }
+                try {
+                    val result = block()
+                    refreshTelemetryFromPrefs()
+                    if (result.message.isNotBlank()) {
+                        _toastEvents.tryEmit(result.message)
+                    }
+                } finally {
+                    _uiState.update { it.copy(isExecutingEngine = false) }
                 }
-            } finally {
-                _uiState.update { it.copy(isExecutingEngine = false) }
             }
         }
     }

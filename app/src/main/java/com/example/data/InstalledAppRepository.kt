@@ -6,15 +6,45 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
+import com.example.core.ShizukuShellExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+object AppTargetKey {
+    const val USER_PRIMARY = 0
+    const val USER_DUAL = 999
+
+    fun of(packageName: String, userId: Int = USER_PRIMARY): String = "$userId:$packageName"
+
+    fun parse(key: String): Pair<Int, String> {
+        val idx = key.indexOf(':')
+        if (idx > 0) {
+            val parsedUser = key.substring(0, idx).toIntOrNull()
+            val pkg = key.substring(idx + 1)
+            if (parsedUser != null && pkg.isNotBlank()) {
+                return parsedUser to pkg
+            }
+        }
+        return USER_PRIMARY to key
+    }
+
+    fun normalize(rawKey: String): String {
+        val (userId, pkg) = parse(rawKey)
+        return of(pkg, userId)
+    }
+}
 
 data class InstalledAppInfo(
     val packageName: String,
     val label: String,
     val icon: Drawable?,
-    val isUserInstalled: Boolean
-)
+    val isUserInstalled: Boolean,
+    val isDualApp: Boolean = false,
+    val userId: Int = AppTargetKey.USER_PRIMARY
+) {
+    val uniqueKey: String
+        get() = AppTargetKey.of(packageName, userId)
+}
 
 class InstalledAppRepository(private val context: Context) {
 
@@ -37,6 +67,7 @@ class InstalledAppRepository(private val context: Context) {
         }
 
         val seenPackages = LinkedHashSet<String>()
+        val user0ByPackage = HashMap<String, InstalledAppInfo>()
         val userApps = mutableListOf<InstalledAppInfo>()
         val fallbackLaunchableApps = mutableListOf<InstalledAppInfo>()
 
@@ -63,8 +94,11 @@ class InstalledAppRepository(private val context: Context) {
                 packageName = pkgName,
                 label = label,
                 icon = icon,
-                isUserInstalled = isUserApp
+                isUserInstalled = isUserApp,
+                isDualApp = false,
+                userId = AppTargetKey.USER_PRIMARY
             )
+            user0ByPackage[pkgName] = item
 
             if (isUserApp) {
                 userApps.add(item)
@@ -75,15 +109,47 @@ class InstalledAppRepository(private val context: Context) {
 
         // Prefer user-installed / updated user-facing apps; if the device is a clean emulator
         // with few user-installed apps, include launchable launcher apps so users can guard them.
-        val combined = if (userApps.size >= 4) {
+        val baseApps = if (userApps.size >= 4) {
             userApps
         } else {
             userApps + fallbackLaunchableApps
         }
 
+        // Detect Xiaomi Dual Apps (--user 999) when Shizuku is linked
+        val dualApps = if (ShizukuShellExecutor.isShizukuReady()) {
+            ShizukuShellExecutor.listDualAppPackages()
+                .filter { it != selfPackage }
+                .map { pkgName ->
+                    val primary = user0ByPackage[pkgName]
+                    val baseLabel = primary?.label
+                        ?: runCatching {
+                            val info = pm.getApplicationInfo(pkgName, 0)
+                            pm.getApplicationLabel(info).toString().trim()
+                        }.getOrNull().takeUnless { it.isNullOrBlank() }
+                        ?: pkgName
+                    val icon = primary?.icon ?: runCatching {
+                        pm.getApplicationIcon(pkgName)
+                    }.getOrNull()
+
+                    InstalledAppInfo(
+                        packageName = pkgName,
+                        label = "$baseLabel (Dual)",
+                        icon = icon,
+                        isUserInstalled = true,
+                        isDualApp = true,
+                        userId = AppTargetKey.USER_DUAL
+                    )
+                }
+        } else {
+            emptyList()
+        }
+
+        val combined = baseApps + dualApps
+
         combined.sortedWith(
             compareByDescending<InstalledAppInfo> { it.isUserInstalled }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label.removeSuffix(" (Dual)") }
+                .thenBy { it.userId }
         )
     }
 }

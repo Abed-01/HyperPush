@@ -15,8 +15,9 @@ class HeartbeatReceiver : BroadcastReceiver() {
         sendFcmHeartbeat(appContext, logToActivity = true)
 
         val prefs = HyperPushPreferences(appContext)
+        val mode = prefs.getPushMode()
         val shouldContinue = prefs.isEngineActive() &&
-            (prefs.getPushMode() == PushMode.NORMAL || prefs.isHeartbeatPing4m())
+            (mode == PushMode.NORMAL || mode == PushMode.MAX_PK_OFF || prefs.isHeartbeatPing4m())
         if (shouldContinue) {
             HyperPushService.scheduleNextHeartbeatAlarm(appContext)
         }

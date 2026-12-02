@@ -1,6 +1,7 @@
 package com.example.core
 
 import android.content.Context
+import com.example.data.AppTargetKey
 import com.example.data.HyperPushPreferences
 import com.example.service.HeartbeatReceiver
 import com.example.service.HyperPushService
@@ -257,35 +258,66 @@ class PushEngineController(context: Context) {
     }
 
     suspend fun applyAppProtectionChange(
-        packageName: String,
+        appKey: String,
         protect: Boolean,
         isEngineActive: Boolean,
-        mode: PushMode
+        mode: PushMode,
+        remainingProtectedKeys: Set<String> = emptySet()
     ): EngineActionResult = withContext(Dispatchers.IO) {
+        val (userId, packageName) = AppTargetKey.parse(appKey)
+        val isDual = userId == AppTargetKey.USER_DUAL
+
         if (!isEngineActive || !mode.isShizukuBacked) {
             return@withContext EngineActionResult(
                 success = true,
-                message = if (protect) "Added to protected list" else "Removed from protected list"
+                message = if (protect) {
+                    if (isDual) "Added Dual App to protected list" else "Added to protected list"
+                } else {
+                    if (isDual) "Removed Dual App from protected list" else "Removed from protected list"
+                }
             )
         }
         if (protect) {
-            val results = ShizukuShellExecutor.protectApp(appContext, packageName, preferences)
+            val results = ShizukuShellExecutor.protectApp(
+                context = appContext,
+                pkg = packageName,
+                userId = userId,
+                preferences = preferences
+            )
             val ok = results.all { it.success }
             EngineActionResult(
                 success = ok,
                 message = if (ok) {
-                    "Deep Push Protection & NetPolicy locked"
+                    if (isDual) {
+                        "Dual App (User 999) Push Protection locked"
+                    } else {
+                        "Deep Push Protection & NetPolicy locked"
+                    }
                 } else {
                     results.firstOrNull { !it.success }?.error?.ifBlank { "Shizuku not linked" }
                         ?: "Shizuku not linked"
                 }
             )
         } else {
-            val result = ShizukuShellExecutor.unprotectApp(appContext, packageName, preferences)
+            val otherUserStillProtected = remainingProtectedKeys.any { key ->
+                val (otherUserId, otherPkg) = AppTargetKey.parse(key)
+                otherPkg == packageName && otherUserId != userId
+            }
+            val result = ShizukuShellExecutor.unprotectApp(
+                context = appContext,
+                pkg = packageName,
+                userId = userId,
+                preferences = preferences,
+                keepDeviceIdleWhitelist = otherUserStillProtected
+            )
             EngineActionResult(
                 success = result.success,
                 message = if (result.success) {
-                    "Removed from Doze & NetPolicy whitelist"
+                    if (isDual) {
+                        "Dual App (User 999) removed from protection"
+                    } else {
+                        "Removed from Doze & NetPolicy whitelist"
+                    }
                 } else {
                     result.error.ifBlank { "Shizuku not linked" }
                 }

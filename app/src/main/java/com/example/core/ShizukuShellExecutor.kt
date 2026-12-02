@@ -2,6 +2,7 @@ package com.example.core
 
 import android.content.Context
 import android.content.pm.PackageManager
+import com.example.data.AppTargetKey
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import kotlinx.coroutines.Dispatchers
@@ -34,9 +35,15 @@ object ShizukuShellExecutor {
         "com.google.android.gsf",
         "com.android.vending"
     )
+    private val DUAL_GMS_PACKAGES = listOf(
+        "com.google.android.gms",
+        "com.google.android.gsf"
+    )
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val COMMAND_TIMEOUT_MS = 10_000L
+    private const val USER_DUAL_APPS = AppTargetKey.USER_DUAL
     private val VALID_PACKAGE_REGEX = Regex("^[a-zA-Z0-9._]+$")
+    private val USER_999_REGEX = Regex("\\b999\\b")
 
     private fun resolvePackageUid(context: Context, pkg: String): Int? {
         return try {
@@ -44,6 +51,33 @@ object ShizukuShellExecutor {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun computeDualUid(baseUid: Int): Int =
+        USER_DUAL_APPS * 100_000 + (baseUid % 100_000)
+
+    suspend fun listDualAppPackages(): List<String> = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) return@withContext emptyList()
+        val result = exec(
+            command = "pm list packages --user $USER_DUAL_APPS -3",
+            preferences = null,
+            recordLog = false
+        )
+        if (!result.success || result.output.isBlank()) {
+            return@withContext emptyList()
+        }
+        result.output
+            .lineSequence()
+            .map { it.trim().removePrefix("package:").trim() }
+            .filter { it.isNotEmpty() && VALID_PACKAGE_REGEX.matches(it) }
+            .distinct()
+            .toList()
+    }
+
+    suspend fun hasDualAppsUser(): Boolean = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) return@withContext false
+        val result = exec("pm list users", preferences = null, recordLog = false)
+        result.success && USER_999_REGEX.containsMatchIn(result.output)
     }
 
     private val newProcessMethod: Method? by lazy {
@@ -389,6 +423,47 @@ object ShizukuShellExecutor {
             }
         }
 
+        // If Xiaomi Dual Apps user 999 exists, also lock GMS & GSF for user 999 silently
+        if (hasDualAppsUser()) {
+            val user999Pkgs = exec(
+                command = "pm list packages --user $USER_DUAL_APPS",
+                preferences = null,
+                recordLog = false
+            )
+            for (pkg in DUAL_GMS_PACKAGES) {
+                if (user999Pkgs.success &&
+                    user999Pkgs.output.isNotBlank() &&
+                    !user999Pkgs.output.containsPackage(pkg)
+                ) {
+                    continue
+                }
+                val baseUid = resolvePackageUid(context, pkg) ?: continue
+                val dualUid = computeDualUid(baseUid)
+                val dualCommands = listOf(
+                    "am set-standby-bucket --user $USER_DUAL_APPS $pkg active",
+                    "am set-inactive --user $USER_DUAL_APPS $pkg false",
+                    "cmd appops set --user $USER_DUAL_APPS $pkg RUN_IN_BACKGROUND allow",
+                    "cmd appops set --user $USER_DUAL_APPS $pkg RUN_ANY_IN_BACKGROUND allow",
+                    "cmd appops set --user $USER_DUAL_APPS $pkg START_FOREGROUND allow",
+                    "cmd appops set --user $USER_DUAL_APPS $pkg WAKE_LOCK allow",
+                    "cmd netpolicy add restrict-background-whitelist $dualUid"
+                )
+                dualCommands.forEach { cmd ->
+                    val res = exec(cmd, preferences, recordLog = false)
+                    if (res.success) {
+                        preferences?.appendCommandLog(
+                            EngineCommandLog(
+                                timestampMs = System.currentTimeMillis(),
+                                command = cmd,
+                                success = true,
+                                detail = res.output
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
         if (results.isEmpty()) {
             return listOf(
                 ShellResult(
@@ -405,6 +480,7 @@ object ShizukuShellExecutor {
     suspend fun protectApp(
         context: Context,
         pkg: String,
+        userId: Int = AppTargetKey.USER_PRIMARY,
         preferences: HyperPushPreferences? = null
     ): List<ShellResult> {
         if (!VALID_PACKAGE_REGEX.matches(pkg)) {
@@ -414,23 +490,46 @@ object ShizukuShellExecutor {
             return listOf(exec("dumpsys deviceidle whitelist +$pkg", preferences))
         }
 
-        val uid = resolvePackageUid(context, pkg)
-        val commands = mutableListOf(
-            "dumpsys deviceidle whitelist +$pkg",
-            "am set-standby-bucket $pkg active",
-            "am set-inactive $pkg false",
-            "cmd appops set $pkg RUN_IN_BACKGROUND allow",
-            "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
-            "cmd appops set $pkg START_FOREGROUND allow",
-            "cmd appops set $pkg WAKE_LOCK allow"
-        )
-        if (uid != null) {
-            commands.add("cmd netpolicy add restrict-background-whitelist $uid")
+        val baseUid = resolvePackageUid(context, pkg)
+        val commands = if (userId == USER_DUAL_APPS) {
+            val dualUid = baseUid?.let { computeDualUid(it) }
+            mutableListOf(
+                "am set-standby-bucket --user $USER_DUAL_APPS $pkg active",
+                "am set-inactive --user $USER_DUAL_APPS $pkg false",
+                "cmd appops set --user $USER_DUAL_APPS $pkg RUN_IN_BACKGROUND allow",
+                "cmd appops set --user $USER_DUAL_APPS $pkg RUN_ANY_IN_BACKGROUND allow",
+                "cmd appops set --user $USER_DUAL_APPS $pkg START_FOREGROUND allow",
+                "cmd appops set --user $USER_DUAL_APPS $pkg WAKE_LOCK allow"
+            ).apply {
+                if (dualUid != null) {
+                    add("cmd netpolicy add restrict-background-whitelist $dualUid")
+                }
+                add("dumpsys deviceidle whitelist +$pkg")
+            }
+        } else {
+            mutableListOf(
+                "dumpsys deviceidle whitelist +$pkg",
+                "am set-standby-bucket $pkg active",
+                "am set-inactive $pkg false",
+                "cmd appops set $pkg RUN_IN_BACKGROUND allow",
+                "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
+                "cmd appops set $pkg START_FOREGROUND allow",
+                "cmd appops set $pkg WAKE_LOCK allow"
+            ).apply {
+                if (baseUid != null) {
+                    add("cmd netpolicy add restrict-background-whitelist $baseUid")
+                }
+            }
         }
+
         val results = commands.map { exec(it, preferences) }
 
         // Best-effort silent MIUI Autostart op: ignore failure and never log ERR if unsupported
-        val miuiAutostartCmd = "cmd appops set $pkg 10008 allow"
+        val miuiAutostartCmd = if (userId == USER_DUAL_APPS) {
+            "cmd appops set --user $USER_DUAL_APPS $pkg 10008 allow"
+        } else {
+            "cmd appops set $pkg 10008 allow"
+        }
         val miuiAutostartRes = exec(miuiAutostartCmd, preferences, recordLog = false)
         if (miuiAutostartRes.success) {
             preferences?.appendCommandLog(
@@ -449,7 +548,9 @@ object ShizukuShellExecutor {
     suspend fun unprotectApp(
         context: Context,
         pkg: String,
-        preferences: HyperPushPreferences? = null
+        userId: Int = AppTargetKey.USER_PRIMARY,
+        preferences: HyperPushPreferences? = null,
+        keepDeviceIdleWhitelist: Boolean = false
     ): ShellResult {
         if (!VALID_PACKAGE_REGEX.matches(pkg)) {
             return ShellResult(false, -1, "", "Invalid package name")
@@ -458,17 +559,28 @@ object ShizukuShellExecutor {
             return exec("dumpsys deviceidle whitelist -$pkg", preferences)
         }
 
-        val uid = resolvePackageUid(context, pkg)
-        val whitelistRes = exec("dumpsys deviceidle whitelist -$pkg", preferences)
-        val netPolicyRes = if (uid != null) {
-            exec("cmd netpolicy remove restrict-background-whitelist $uid", preferences)
+        val baseUid = resolvePackageUid(context, pkg)
+        val targetUid = if (baseUid != null) {
+            if (userId == USER_DUAL_APPS) computeDualUid(baseUid) else baseUid
         } else {
             null
         }
+
+        val whitelistRes = if (!keepDeviceIdleWhitelist) {
+            exec("dumpsys deviceidle whitelist -$pkg", preferences)
+        } else {
+            null
+        }
+        val netPolicyRes = if (targetUid != null) {
+            exec("cmd netpolicy remove restrict-background-whitelist $targetUid", preferences)
+        } else {
+            null
+        }
+
         return when {
-            !whitelistRes.success -> whitelistRes
+            whitelistRes != null && !whitelistRes.success -> whitelistRes
             netPolicyRes != null && !netPolicyRes.success -> netPolicyRes
-            else -> whitelistRes
+            else -> whitelistRes ?: netPolicyRes ?: ShellResult(true, 0, "", "")
         }
     }
 
@@ -529,8 +641,9 @@ object ShizukuShellExecutor {
         }
 
         var lockedAppsCount = 0
-        packages.forEach { pkg ->
-            val appResults = protectApp(context, pkg, prefs)
+        packages.forEach { rawKey ->
+            val (userId, pkg) = AppTargetKey.parse(rawKey)
+            val appResults = protectApp(context, pkg, userId = userId, preferences = prefs)
             if (appResults.all { it.success }) {
                 lockedAppsCount++
             } else {

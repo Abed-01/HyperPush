@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -45,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.InstalledAppInfo
 import com.example.ui.AppsFilter
@@ -129,7 +132,9 @@ fun AppsGuardScreen(
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterPill(
@@ -144,6 +149,14 @@ fun AppsGuardScreen(
                         onClick = { onFilterChange(AppsFilter.PROTECTED) },
                         testTag = "filter_pill_protected"
                     )
+                    if (uiState.hasDualApps) {
+                        FilterPill(
+                            label = "${stringResource(R.string.apps_filter_dual)} (${uiState.dualAppsCount})",
+                            selected = uiState.appsFilter == AppsFilter.DUAL,
+                            onClick = { onFilterChange(AppsFilter.DUAL) },
+                            testTag = "filter_pill_dual"
+                        )
+                    }
                 }
             }
         }
@@ -199,10 +212,12 @@ fun AppsGuardScreen(
                             )
                         }
                         Text(
-                            text = if (uiState.appsFilter == AppsFilter.PROTECTED && uiState.searchQuery.isBlank()) {
-                                stringResource(R.string.apps_empty_protected)
-                            } else {
-                                stringResource(R.string.apps_empty_search)
+                            text = when {
+                                uiState.appsFilter == AppsFilter.PROTECTED && uiState.searchQuery.isBlank() ->
+                                    stringResource(R.string.apps_empty_protected)
+                                uiState.appsFilter == AppsFilter.DUAL && uiState.searchQuery.isBlank() ->
+                                    stringResource(R.string.apps_empty_dual)
+                                else -> stringResource(R.string.apps_empty_search)
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.primaryText
@@ -213,13 +228,13 @@ fun AppsGuardScreen(
         } else {
             items(
                 items = apps,
-                key = { it.packageName }
+                key = { it.uniqueKey }
             ) { app ->
-                val isProtected = app.packageName in uiState.protectedPackages
+                val isProtected = app.uniqueKey in uiState.protectedPackages
                 AppGuardRowCard(
                     app = app,
                     isProtected = isProtected,
-                    onToggle = { onToggleAppProtected(app.packageName) }
+                    onToggle = { onToggleAppProtected(app.uniqueKey) }
                 )
             }
         }
@@ -341,7 +356,7 @@ private fun AppGuardRowCard(
     HyperCard(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("app_row_${app.packageName}"),
+            .testTag("app_row_${app.uniqueKey}"),
         cornerRadius = 22.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         onClick = onToggle
@@ -360,19 +375,33 @@ private fun AppGuardRowCard(
             )
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = app.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (app.isDualApp) {
+                        DualAppBadge()
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (isProtected) {
-                        stringResource(R.string.apps_status_protected)
-                    } else {
-                        app.packageName
+                    text = when {
+                        isProtected && app.isDualApp ->
+                            stringResource(R.string.apps_status_protected_dual)
+                        isProtected ->
+                            stringResource(R.string.apps_status_protected)
+                        app.isDualApp ->
+                            "user ${app.userId} • ${app.packageName}"
+                        else ->
+                            app.packageName
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isProtected) colors.primaryText.copy(alpha = 0.78f) else colors.mutedText,
@@ -386,8 +415,33 @@ private fun AppGuardRowCard(
                 checked = isProtected,
                 onCheckedChange = { onToggle() },
                 contentDescriptionText = app.label,
-                testTag = "switch_app_${app.packageName}"
+                testTag = "switch_app_${app.uniqueKey}"
             )
         }
+    }
+}
+
+@Composable
+private fun DualAppBadge() {
+    val colors = HyperPushTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(colors.subtleSurface)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(R.string.badge_dual),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 0.6.sp
+            ),
+            color = colors.primaryText,
+            maxLines = 1
+        )
     }
 }
