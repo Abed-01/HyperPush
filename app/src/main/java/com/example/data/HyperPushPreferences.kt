@@ -3,11 +3,31 @@ package com.example.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.core.PushMode
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class EngineCommandLog(
+    val timestampMs: Long,
+    val command: String,
+    val success: Boolean,
+    val detail: String = ""
+)
 
 class HyperPushPreferences(context: Context) {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
 
     fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, false)
 
@@ -58,8 +78,109 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putStringSet(KEY_PROTECTED_PACKAGES, packages.toSet()).apply()
     }
 
+    fun getTotalPingsToday(): Int {
+        val today = todayDateKey()
+        val storedDate = prefs.getString(KEY_PINGS_DATE, null)
+        return if (storedDate == today) {
+            prefs.getInt(KEY_TOTAL_PINGS_TODAY, 0)
+        } else {
+            0
+        }
+    }
+
+    fun getLastPingTimestamp(): Long = prefs.getLong(KEY_LAST_PING_TIMESTAMP, 0L)
+
+    @Synchronized
+    fun recordHeartbeatPing(nowMs: Long = System.currentTimeMillis()): Pair<Int, Long> {
+        val today = todayDateKey(nowMs)
+        val storedDate = prefs.getString(KEY_PINGS_DATE, null)
+        val nextCount = if (storedDate == today) {
+            prefs.getInt(KEY_TOTAL_PINGS_TODAY, 0) + 1
+        } else {
+            1
+        }
+        prefs.edit()
+            .putString(KEY_PINGS_DATE, today)
+            .putInt(KEY_TOTAL_PINGS_TODAY, nextCount)
+            .putLong(KEY_LAST_PING_TIMESTAMP, nowMs)
+            .apply()
+        return nextCount to nowMs
+    }
+
+    fun getDozeStatusLabel(): String =
+        prefs.getString(KEY_DOZE_STATUS, "Unknown") ?: "Unknown"
+
+    fun setDozeStatusLabel(status: String) {
+        prefs.edit().putString(KEY_DOZE_STATUS, status).apply()
+    }
+
+    fun isPowerKeeperDisabled(): Boolean =
+        prefs.getBoolean(KEY_POWERKEEPER_DISABLED, false)
+
+    fun setPowerKeeperDisabled(disabled: Boolean) {
+        prefs.edit().putBoolean(KEY_POWERKEEPER_DISABLED, disabled).apply()
+    }
+
+    @Synchronized
+    fun appendCommandLog(entry: EngineCommandLog) {
+        val current = getRecentCommandLogs().toMutableList()
+        current.add(0, entry)
+        val trimmed = current.take(MAX_LOG_ENTRIES)
+        saveCommandLogs(trimmed)
+    }
+
+    @Synchronized
+    fun appendCommandLogs(entries: List<EngineCommandLog>) {
+        if (entries.isEmpty()) return
+        val current = getRecentCommandLogs().toMutableList()
+        // Prepend newest first
+        entries.forEach { current.add(0, it) }
+        val trimmed = current.take(MAX_LOG_ENTRIES)
+        saveCommandLogs(trimmed)
+    }
+
+    fun getRecentCommandLogs(): List<EngineCommandLog> {
+        val raw = prefs.getString(KEY_COMMAND_LOGS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    add(
+                        EngineCommandLog(
+                            timestampMs = obj.optLong("ts", 0L),
+                            command = obj.optString("cmd", ""),
+                            success = obj.optBoolean("ok", false),
+                            detail = obj.optString("detail", "")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveCommandLogs(logs: List<EngineCommandLog>) {
+        val array = JSONArray()
+        logs.forEach { log ->
+            val obj = JSONObject().apply {
+                put("ts", log.timestampMs)
+                put("cmd", log.command)
+                put("ok", log.success)
+                put("detail", log.detail)
+            }
+            array.put(obj)
+        }
+        prefs.edit().putString(KEY_COMMAND_LOGS, array.toString()).apply()
+    }
+
+    private fun todayDateKey(nowMs: Long = System.currentTimeMillis()): String {
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
+    }
+
     companion object {
         private const val PREFS_NAME = "hyperpush_prefs"
+        private const val MAX_LOG_ENTRIES = 15
+
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_ENGINE_ACTIVE = "engine_active"
         private const val KEY_PUSH_MODE = "push_mode"
@@ -67,5 +188,12 @@ class HyperPushPreferences(context: Context) {
         private const val KEY_GOOGLE_FCM_LOCK = "google_fcm_lock"
         private const val KEY_HEARTBEAT_PING_4M = "heartbeat_ping_4m"
         private const val KEY_PROTECTED_PACKAGES = "protected_packages"
+
+        const val KEY_TOTAL_PINGS_TODAY = "total_pings_today"
+        const val KEY_PINGS_DATE = "pings_date"
+        const val KEY_LAST_PING_TIMESTAMP = "last_ping_timestamp"
+        const val KEY_DOZE_STATUS = "doze_status"
+        const val KEY_POWERKEEPER_DISABLED = "powerkeeper_disabled"
+        const val KEY_COMMAND_LOGS = "engine_command_logs"
     }
 }

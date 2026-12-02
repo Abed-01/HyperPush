@@ -1,12 +1,17 @@
 package com.example
 
+import android.Manifest
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -14,21 +19,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,8 +35,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.HyperOsIntentHelper
+import com.example.core.PushMode
 import com.example.core.ShizukuHelper
 import com.example.core.ShizukuState
+import com.example.service.HyperPushService
 import com.example.ui.HyperPushViewModel
 import com.example.ui.components.HyperBottomNavBar
 import com.example.ui.components.HyperTab
@@ -46,7 +46,6 @@ import com.example.ui.screens.AppsGuardScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MonitorScreen
 import com.example.ui.theme.HyperPushTheme
-import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
@@ -122,10 +121,35 @@ private fun HyperPushAppShell(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = HyperPushTheme.colors
     val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     var selectedTab by rememberSaveable { mutableStateOf(HyperTab.HOME) }
+    var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Execute pending action gracefully whether granted or denied (never crash on HyperOS)
+        val action = pendingNotificationAction
+        pendingNotificationAction = null
+        action?.invoke()
+    }
+
+    fun runWithNotificationPermissionCheck(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !HyperPushService.hasNotificationPermission(context)
+        ) {
+            pendingNotificationAction = action
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.toastEvents.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     BackHandler(enabled = selectedTab != HyperTab.HOME) {
         selectedTab = HyperTab.HOME
@@ -137,17 +161,6 @@ private fun HyperPushAppShell(
             .background(colors.canvas),
         containerColor = colors.canvas,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = colors.pillSelectedBg,
-                    contentColor = colors.pillSelectedText,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-        },
         bottomBar = {
             HyperBottomNavBar(
                 selectedTab = selectedTab,
@@ -187,12 +200,41 @@ private fun HyperPushAppShell(
                                         ShizukuState.LINKED -> Unit
                                     }
                                 },
-                                onToggleEngineActive = viewModel::toggleEngineActive,
-                                onSelectPushMode = viewModel::selectPushMode,
+                                onToggleEngineActive = {
+                                    val willActivate = !uiState.isEngineActive
+                                    val needsNotif = willActivate &&
+                                        (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m)
+                                    if (needsNotif) {
+                                        runWithNotificationPermissionCheck {
+                                            viewModel.toggleEngineActive()
+                                        }
+                                    } else {
+                                        viewModel.toggleEngineActive()
+                                    }
+                                },
+                                onSelectPushMode = { mode ->
+                                    if (mode == PushMode.NORMAL && uiState.isEngineActive) {
+                                        runWithNotificationPermissionCheck {
+                                            viewModel.selectPushMode(mode)
+                                        }
+                                    } else {
+                                        viewModel.selectPushMode(mode)
+                                    }
+                                },
+                                onConfirmDisablePowerKeeper = viewModel::confirmDisablePowerKeeper,
+                                onDismissPowerKeeperDialog = viewModel::dismissPowerKeeperDialog,
                                 onNavigateToApps = { selectedTab = HyperTab.APPS },
                                 onDisableDeepDozeChange = viewModel::setDisableDeepDoze,
                                 onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
-                                onHeartbeatPingChange = viewModel::setHeartbeatPing4m,
+                                onHeartbeatPingChange = { enabled ->
+                                    if (enabled && uiState.isEngineActive) {
+                                        runWithNotificationPermissionCheck {
+                                            viewModel.setHeartbeatPing4m(true)
+                                        }
+                                    } else {
+                                        viewModel.setHeartbeatPing4m(enabled)
+                                    }
+                                },
                                 contentPadding = innerPadding
                             )
                         }
@@ -203,17 +245,7 @@ private fun HyperPushAppShell(
                                 onSearchQueryChange = viewModel::updateSearchQuery,
                                 onFilterChange = viewModel::selectAppsFilter,
                                 onToggleAppProtected = viewModel::toggleAppProtected,
-                                onApplyAllClick = {
-                                    val count = viewModel.applyAllProtectedApps()
-                                    val msg = context.getString(R.string.apps_applied_toast_fmt, count)
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar(
-                                            message = msg,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    }
-                                },
+                                onApplyAllClick = viewModel::applyAllProtectedApps,
                                 contentPadding = innerPadding
                             )
                         }
@@ -229,6 +261,17 @@ private fun HyperPushAppShell(
                                 },
                                 onOpenSleepStandby = {
                                     HyperOsIntentHelper.openSleepStandbySettings(context)
+                                },
+                                onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
+                                onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
+                                onRunEngineNow = {
+                                    if (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m) {
+                                        runWithNotificationPermissionCheck {
+                                            viewModel.runDiagnosticsNow()
+                                        }
+                                    } else {
+                                        viewModel.runDiagnosticsNow()
+                                    }
                                 },
                                 contentPadding = innerPadding
                             )

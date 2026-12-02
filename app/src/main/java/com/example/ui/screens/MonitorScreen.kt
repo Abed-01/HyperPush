@@ -25,15 +25,22 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BedtimeOff
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,19 +51,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.EngineCommandLog
 import com.example.ui.HyperPushUiState
 import com.example.ui.WeeklyDeliveryPoint
 import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.theme.HyperPushTheme
 import com.example.ui.theme.JetBrainsMonoFamily
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
+
+private val BadgeOkGreen = Color(0xFF16A34A)
+private val BadgeOkGreenDark = Color(0xFF22C55E)
+private val BadgeErrColor = Color(0xFFDC2626)
+private val BadgeErrColorDark = Color(0xFFEF4444)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,11 +83,18 @@ fun MonitorScreen(
     onOpenAutostart: () -> Unit,
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
+    onCheckPowerKeeperStatus: () -> Unit,
+    onRestorePowerKeeper: () -> Unit,
+    onRunEngineNow: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
     var showRecentsGuideSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        onCheckPowerKeeperStatus()
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -116,6 +141,25 @@ fun MonitorScreen(
                 onOpenRecentsGuide = { showRecentsGuideSheet = true }
             )
         }
+
+        item(key = "powerkeeper_status") {
+            PowerKeeperStatusCard(
+                isDisabled = uiState.isPowerKeeperDisabled,
+                isExecuting = uiState.isExecutingEngine,
+                onRestoreClick = onRestorePowerKeeper
+            )
+        }
+
+        item(key = "engine_activity_log") {
+            EngineActivityLogCard(
+                lastPingTimestamp = uiState.lastPingTimestamp,
+                totalPingsToday = uiState.totalPingsToday,
+                dozeStatusLabel = uiState.dozeStatusLabel,
+                logs = uiState.recentCommandLogs.take(5),
+                isExecuting = uiState.isExecutingEngine,
+                onRunNowClick = onRunEngineNow
+            )
+        }
     }
 
     if (showRecentsGuideSheet) {
@@ -131,6 +175,373 @@ fun MonitorScreen(
                 onDismiss = { showRecentsGuideSheet = false }
             )
         }
+    }
+}
+
+@Composable
+private fun PowerKeeperStatusCard(
+    isDisabled: Boolean,
+    isExecuting: Boolean,
+    onRestoreClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    val badgeBg = if (isDisabled) {
+        if (colors.isDark) BadgeErrColorDark.copy(alpha = 0.22f) else BadgeErrColor.copy(alpha = 0.14f)
+    } else {
+        if (colors.isDark) BadgeOkGreenDark.copy(alpha = 0.20f) else BadgeOkGreen.copy(alpha = 0.14f)
+    }
+    val badgeTextColor = if (isDisabled) {
+        if (colors.isDark) BadgeErrColorDark else BadgeErrColor
+    } else {
+        if (colors.isDark) Color.White else BadgeOkGreen
+    }
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("powerkeeper_status_card"),
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.subtleSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = colors.primaryText,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.monitor_pk_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.monitor_pk_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .testTag("powerkeeper_status_badge")
+                    .clip(CircleShape)
+                    .background(badgeBg)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isDisabled) {
+                        stringResource(R.string.monitor_pk_disabled)
+                    } else {
+                        stringResource(R.string.monitor_pk_enabled)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = badgeTextColor,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        MonochromePillButton(
+            text = stringResource(R.string.monitor_pk_restore_btn),
+            onClick = { if (!isExecuting) onRestoreClick() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .testTag("restore_powerkeeper_button"),
+            containerColor = if (isDisabled) colors.pillSelectedBg else colors.subtleSurface,
+            contentColor = if (isDisabled) colors.pillSelectedText else colors.primaryText,
+            leadingIcon = Icons.Rounded.Restore
+        )
+    }
+}
+
+@Composable
+private fun EngineActivityLogCard(
+    lastPingTimestamp: Long,
+    totalPingsToday: Int,
+    dozeStatusLabel: String,
+    logs: List<EngineCommandLog>,
+    isExecuting: Boolean,
+    onRunNowClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    val neverText = stringResource(R.string.monitor_stat_never)
+    val lastPingFormatted = remember(lastPingTimestamp, neverText) {
+        if (lastPingTimestamp <= 0L) {
+            neverText
+        } else {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastPingTimestamp))
+        }
+    }
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("engine_activity_log_card"),
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = null,
+                    tint = colors.primaryText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.monitor_log_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                onClick = { if (!isExecuting) onRunNowClick() },
+                modifier = Modifier
+                    .testTag("engine_run_now_button")
+                    .height(36.dp),
+                shape = CircleShape,
+                color = colors.pillSelectedBg,
+                contentColor = colors.pillSelectedText
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (isExecuting) {
+                        CircularProgressIndicator(
+                            color = colors.pillSelectedText,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.monitor_log_running),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.monitor_log_run_now),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Live 3-Column Telemetry Strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TelemetryMiniTile(
+                label = stringResource(R.string.monitor_stat_last_ping),
+                value = lastPingFormatted,
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryMiniTile(
+                label = stringResource(R.string.monitor_stat_pings_today),
+                value = totalPingsToday.toString(),
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryMiniTile(
+                label = stringResource(R.string.monitor_stat_doze),
+                value = dozeStatusLabel,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (logs.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.subtleSurface.copy(alpha = 0.6f))
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.monitor_log_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.subtleSurface.copy(alpha = 0.55f))
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                logs.forEachIndexed { index, entry ->
+                    CommandLogRow(entry = entry)
+                    if (index < logs.lastIndex) {
+                        HorizontalDivider(
+                            color = colors.divider,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryMiniTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.subtleSurface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.Start
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.mutedText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold
+            ),
+            color = colors.primaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CommandLogRow(entry: EngineCommandLog) {
+    val colors = HyperPushTheme.colors
+    val timeText = remember(entry.timestampMs) {
+        if (entry.timestampMs <= 0L) "--:--"
+        else SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(entry.timestampMs))
+    }
+
+    val okBg = if (colors.isDark) BadgeOkGreenDark.copy(alpha = 0.20f) else BadgeOkGreen.copy(alpha = 0.14f)
+    val okText = if (colors.isDark) Color.White else BadgeOkGreen
+    val errBg = if (colors.isDark) BadgeErrColorDark.copy(alpha = 0.22f) else BadgeErrColor.copy(alpha = 0.14f)
+    val errText = if (colors.isDark) BadgeErrColorDark else BadgeErrColor
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(if (entry.success) okBg else errBg)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (entry.success) {
+                    stringResource(R.string.badge_ok)
+                } else {
+                    stringResource(R.string.badge_err)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (entry.success) okText else errText,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.command,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = JetBrainsMonoFamily
+                ),
+                color = colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (entry.detail.isNotBlank()) {
+                Text(
+                    text = entry.detail,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Text(
+            text = timeText,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.mutedText
+        )
     }
 }
 
@@ -204,7 +615,6 @@ private fun WeeklyDeliveryChartCard(
 
             points.forEachIndexed { index, point ->
                 val left = index * slotWidth + (slotWidth - barWidth) / 2f
-                // Full height capsule track
                 drawRoundRect(
                     color = colors.chartTrack,
                     topLeft = Offset(left, 0f),
@@ -212,7 +622,6 @@ private fun WeeklyDeliveryChartCard(
                     cornerRadius = radius
                 )
 
-                // Filled monochrome bar
                 val clamped = point.score.coerceIn(0.14f, 1f)
                 val barHeight = size.height * clamped
                 val top = size.height - barHeight

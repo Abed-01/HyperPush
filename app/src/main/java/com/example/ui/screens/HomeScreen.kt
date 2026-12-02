@@ -40,12 +40,14 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -88,6 +90,8 @@ fun HomeScreen(
     onShizukuAction: (ShizukuState) -> Unit,
     onToggleEngineActive: () -> Unit,
     onSelectPushMode: (PushMode) -> Unit,
+    onConfirmDisablePowerKeeper: () -> Unit,
+    onDismissPowerKeeperDialog: () -> Unit,
     onNavigateToApps: () -> Unit,
     onDisableDeepDozeChange: (Boolean) -> Unit,
     onGoogleFcmLockChange: (Boolean) -> Unit,
@@ -163,6 +167,13 @@ fun HomeScreen(
                 onHeartbeatPingChange = onHeartbeatPingChange
             )
         }
+    }
+
+    if (uiState.showPowerKeeperConfirmDialog) {
+        PowerKeeperConfirmDialog(
+            onConfirm = onConfirmDisablePowerKeeper,
+            onDismiss = onDismissPowerKeeperDialog
+        )
     }
 }
 
@@ -333,13 +344,15 @@ private fun ObsidianHeroCard(
 
     val statusBadge = when {
         !isEngineActive -> stringResource(R.string.hero_badge_paused)
+        pushMode == PushMode.MAX_PK_OFF -> stringResource(R.string.hero_badge_max)
         pushMode == PushMode.SHIZUKU -> stringResource(R.string.hero_badge_shizuku)
         else -> stringResource(R.string.hero_badge_normal)
     }
 
     val speedReadout = when {
         !isEngineActive -> stringResource(R.string.hero_speed_off)
-        pushMode == PushMode.SHIZUKU -> stringResource(R.string.hero_speed_shizuku)
+        pushMode == PushMode.SHIZUKU || pushMode == PushMode.MAX_PK_OFF ->
+            stringResource(R.string.hero_speed_shizuku)
         else -> stringResource(R.string.hero_speed_normal)
     }
 
@@ -483,7 +496,7 @@ private fun ObsidianHeroCard(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Dual-Mode Segmented Pill Switcher
+            // 3-Mode Segmented Monochrome Pill Switcher
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -494,7 +507,7 @@ private fun ObsidianHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 HeroModeSegment(
-                    label = stringResource(R.string.hero_mode_shizuku),
+                    label = stringResource(R.string.hero_mode_shizuku_short),
                     selected = pushMode == PushMode.SHIZUKU,
                     onClick = { onSelectPushMode(PushMode.SHIZUKU) },
                     modifier = Modifier
@@ -502,12 +515,20 @@ private fun ObsidianHeroCard(
                         .testTag("mode_shizuku_button")
                 )
                 HeroModeSegment(
-                    label = stringResource(R.string.hero_mode_normal),
+                    label = stringResource(R.string.hero_mode_normal_short),
                     selected = pushMode == PushMode.NORMAL,
                     onClick = { onSelectPushMode(PushMode.NORMAL) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("mode_normal_button")
+                )
+                HeroModeSegment(
+                    label = stringResource(R.string.hero_mode_max_short),
+                    selected = pushMode == PushMode.MAX_PK_OFF,
+                    onClick = { onSelectPushMode(PushMode.MAX_PK_OFF) },
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .testTag("mode_max_pk_off_button")
                 )
             }
         }
@@ -537,17 +558,70 @@ private fun HeroModeSegment(
             .height(38.dp)
             .clip(CircleShape)
             .background(bgColor)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
             color = textColor,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+@Composable
+private fun PowerKeeperConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("powerkeeper_confirm_dialog"),
+        containerColor = colors.card,
+        titleContentColor = colors.primaryText,
+        textContentColor = colors.mutedText,
+        shape = RoundedCornerShape(26.dp),
+        title = {
+            Text(
+                text = stringResource(R.string.pk_dialog_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.primaryText
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.pk_dialog_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.mutedText
+            )
+        },
+        dismissButton = {
+            MonochromePillButton(
+                text = stringResource(R.string.pk_dialog_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.testTag("pk_dialog_cancel_button"),
+                containerColor = colors.subtleSurface,
+                contentColor = colors.primaryText,
+                horizontalPadding = 16.dp
+            )
+        },
+        confirmButton = {
+            MonochromePillButton(
+                text = stringResource(R.string.pk_dialog_confirm),
+                onClick = onConfirm,
+                modifier = Modifier.testTag("pk_dialog_confirm_button"),
+                containerColor = colors.pillSelectedBg,
+                contentColor = colors.pillSelectedText,
+                horizontalPadding = 16.dp
+            )
+        }
+    )
 }
 
 @Composable

@@ -98,4 +98,45 @@
     <string name="sheet_recents_step2_title">2. Long-Press &amp; Tap the Padlock</string>
     <string name="sheet_recents_step2_desc">Press and hold the HyperPush card, then tap the lock icon to keep it pinned in memory.</string>
     <string name="sheet_recents_done">Got It</string>
+
+    <!-- Engine Activity Log & Notifications -->
+    <string name="monitor_log_title">Engine Activity Log</string>
+    <string name="monitor_log_run_now">Run Now</string>
+    <string name="monitor_log_running">Running…</string>
+    <string name="monitor_stat_last_ping">Last Ping</string>
+    <string name="monitor_stat_pings_today">Pings Today</string>
+    <string name="monitor_stat_doze">Doze Status</string>
+    <string name="monitor_stat_never">Never</string>
+    <string name="monitor_log_empty">No commands executed yet. Tap Run Now to test.</string>
+    <string name="badge_ok">OK</string>
+    <string name="badge_err">ERR</string>
+
+    <!-- Foreground Service & Boot Reminder Notifications -->
+    <string name="notif_channel_keepalive_name">HyperPush Keep-Alive</string>
+    <string name="notif_channel_keepalive_desc">Silent persistent notification keeping push guard active</string>
+    <string name="notif_keepalive_title">HyperPush Active</string>
+    <string name="notif_keepalive_text">Instant push guard running</string>
+    <string name="notif_channel_boot_name">Reboot Reminders</string>
+    <string name="notif_channel_boot_desc">High-visibility reminder to re-apply Shizuku Doze &amp; FCM lock after reboot</string>
+    <string name="notif_boot_title">Phone Restarted</string>
+    <string name="notif_boot_text">Tap to re-apply HyperPush Doze &amp; FCM lock</string>
+
+    <!-- PowerKeeper (Max PK Off) Mode -->
+    <string name="hero_badge_max">POWERKEEPER OFF</string>
+    <string name="hero_mode_shizuku_short">Shizuku</string>
+    <string name="hero_mode_normal_short">Normal</string>
+    <string name="hero_mode_max_short">Max (PK Off)</string>
+    <string name="pk_dialog_title">Disable Xiaomi PowerKeeper?</string>
+    <string name="pk_dialog_message">This stops HyperOS background killing even with Autostart OFF. On some HyperOS builds, Battery settings may crash or refresh rate may lock until restored. Switching back to Shizuku/Normal restores it automatically.</string>
+    <string name="pk_dialog_cancel">Cancel</string>
+    <string name="pk_dialog_confirm">Disable PowerKeeper</string>
+    <string name="toast_connect_shizuku_max">Connect Shizuku first to use Max (PK Off) mode</string>
+    <string name="toast_pk_restored">PowerKeeper restored</string>
+
+    <!-- Monitor PowerKeeper Status Card -->
+    <string name="monitor_pk_title">PowerKeeper Status</string>
+    <string name="monitor_pk_subtitle">Xiaomi HyperOS background manager</string>
+    <string name="monitor_pk_enabled">ENABLED</string>
+    <string name="monitor_pk_disabled">DISABLED</string>
+    <string name="monitor_pk_restore_btn">Restore PowerKeeper</string>
 </resources>
