@@ -53,7 +53,7 @@ class PushEngineController(context: Context) {
                     val enableRes = ShizukuShellExecutor.enablePowerKeeper(preferences)
                     pkRestored = enableRes.success
                 }
-                ShizukuShellExecutor.enableDeepDoze(preferences)
+                ShizukuShellExecutor.enableDoze(preferences)
                 return@withContext EngineActionResult(
                     success = true,
                     message = if (pkRestored) {
@@ -69,7 +69,12 @@ class PushEngineController(context: Context) {
             )
         }
 
-        val needsKeepAliveService = config.mode == PushMode.NORMAL || config.heartbeatPing4m
+        val autoEnableHeartbeat = config.mode == PushMode.MAX_PK_OFF
+        if (autoEnableHeartbeat && !config.heartbeatPing4m) {
+            preferences.setHeartbeatPing4m(true)
+        }
+        val effectiveHeartbeat = config.heartbeatPing4m || autoEnableHeartbeat
+        val needsKeepAliveService = config.mode == PushMode.NORMAL || effectiveHeartbeat
         if (needsKeepAliveService) {
             HyperPushService.start(appContext)
         } else {
@@ -131,6 +136,10 @@ class PushEngineController(context: Context) {
             }
 
             PushMode.MAX_PK_OFF -> {
+                if (!preferences.isHeartbeatPing4m()) {
+                    preferences.setHeartbeatPing4m(true)
+                }
+                HyperPushService.start(appContext)
                 val batch = ShizukuShellExecutor.applyAllProtections(
                     context = appContext,
                     packages = config.protectedPackages,
@@ -138,11 +147,9 @@ class PushEngineController(context: Context) {
                     lockGms = config.googleFcmLock
                 )
                 val pkResult = ShizukuShellExecutor.disablePowerKeeper(preferences)
-                if (config.heartbeatPing4m) {
-                    HeartbeatReceiver.sendFcmHeartbeat(appContext, logToActivity = true)
-                }
+                HeartbeatReceiver.sendFcmHeartbeat(appContext, logToActivity = true)
                 val summary = if (pkResult.success) {
-                    "PowerKeeper OFF • ${batch.summary}"
+                    "PowerKeeper OFF • Heartbeat 4m ON • ${batch.summary}"
                 } else {
                     pkResult.error.ifBlank { "Failed to disable PowerKeeper" }
                 }
@@ -166,14 +173,14 @@ class PushEngineController(context: Context) {
             )
         }
         val res = if (enabled) {
-            ShizukuShellExecutor.disableDeepDoze(preferences)
+            ShizukuShellExecutor.disableDoze(preferences)
         } else {
-            ShizukuShellExecutor.enableDeepDoze(preferences)
+            ShizukuShellExecutor.enableDoze(preferences)
         }
         if (res.success) {
             EngineActionResult(
                 success = true,
-                message = if (enabled) "Deep Doze disabled" else "Deep Doze re-enabled"
+                message = if (enabled) "Deep Doze & Freezer disabled" else "Deep Doze & Freezer restored"
             )
         } else {
             EngineActionResult(
@@ -200,12 +207,12 @@ class PushEngineController(context: Context) {
                 message = "Google FCM priority lock disabled"
             )
         }
-        val results = ShizukuShellExecutor.lockGoogleFcm(preferences)
+        val results = ShizukuShellExecutor.lockGms(appContext, preferences)
         val ok = results.all { it.success }
         EngineActionResult(
             success = ok,
             message = if (ok) {
-                "Google Play Services (FCM) locked"
+                "Google Push stack (GMS/GSF/Play) locked"
             } else {
                 results.firstOrNull { !it.success }?.error?.ifBlank { "GMS lock failed" }
                     ?: "GMS lock failed"
@@ -224,7 +231,7 @@ class PushEngineController(context: Context) {
                 message = if (enabled) "Heartbeat 4m enabled for next start" else "Heartbeat 4m disabled"
             )
         }
-        val keepAliveNeeded = mode == PushMode.NORMAL || enabled
+        val keepAliveNeeded = mode == PushMode.NORMAL || mode == PushMode.MAX_PK_OFF || enabled
         if (keepAliveNeeded) {
             HyperPushService.start(appContext)
         } else {
@@ -240,10 +247,10 @@ class PushEngineController(context: Context) {
         } else {
             EngineActionResult(
                 success = true,
-                message = if (mode == PushMode.NORMAL) {
-                    "Normal Mode keep-alive stays active"
-                } else {
-                    "Heartbeat 4m stopped"
+                message = when (mode) {
+                    PushMode.NORMAL -> "Normal Mode keep-alive stays active"
+                    PushMode.MAX_PK_OFF -> "Max (PK Off) keep-alive stays active"
+                    PushMode.SHIZUKU -> "Heartbeat 4m stopped"
                 }
             )
         }
@@ -262,23 +269,23 @@ class PushEngineController(context: Context) {
             )
         }
         if (protect) {
-            val results = ShizukuShellExecutor.protectApp(packageName, preferences)
+            val results = ShizukuShellExecutor.protectApp(appContext, packageName, preferences)
             val ok = results.all { it.success }
             EngineActionResult(
                 success = ok,
                 message = if (ok) {
-                    "Whitelisted & Active Bucket locked"
+                    "Deep Push Protection & NetPolicy locked"
                 } else {
                     results.firstOrNull { !it.success }?.error?.ifBlank { "Shizuku not linked" }
                         ?: "Shizuku not linked"
                 }
             )
         } else {
-            val result = ShizukuShellExecutor.unprotectApp(packageName, preferences)
+            val result = ShizukuShellExecutor.unprotectApp(appContext, packageName, preferences)
             EngineActionResult(
                 success = result.success,
                 message = if (result.success) {
-                    "Removed from Doze whitelist"
+                    "Removed from Doze & NetPolicy whitelist"
                 } else {
                     result.error.ifBlank { "Shizuku not linked" }
                 }
@@ -322,11 +329,17 @@ class PushEngineController(context: Context) {
                     lockGms = config.googleFcmLock
                 )
                 val pkOk = if (config.mode == PushMode.MAX_PK_OFF) {
+                    if (config.isActive) {
+                        if (!preferences.isHeartbeatPing4m()) {
+                            preferences.setHeartbeatPing4m(true)
+                        }
+                        HyperPushService.start(appContext)
+                    }
                     ShizukuShellExecutor.disablePowerKeeper(preferences).success
                 } else {
                     true
                 }
-                if (config.heartbeatPing4m) {
+                if (config.heartbeatPing4m || config.mode == PushMode.MAX_PK_OFF) {
                     HeartbeatReceiver.sendFcmHeartbeat(appContext, logToActivity = true)
                 }
                 EngineActionResult(

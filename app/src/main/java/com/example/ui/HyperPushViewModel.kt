@@ -199,6 +199,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private fun refreshTelemetryFromPrefs() {
         _uiState.update {
             it.copy(
+                heartbeatPing4m = preferences.isHeartbeatPing4m(),
                 totalPingsToday = preferences.getTotalPingsToday(),
                 lastPingTimestamp = preferences.getLastPingTimestamp(),
                 dozeStatusLabel = preferences.getDozeStatusLabel(),

@@ -29,10 +29,22 @@ data class BatchApplyResult(
 
 object ShizukuShellExecutor {
 
-    private const val GMS_PACKAGE = "com.google.android.gms"
+    private val GOOGLE_PUSH_PACKAGES = listOf(
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.android.vending"
+    )
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val COMMAND_TIMEOUT_MS = 10_000L
     private val VALID_PACKAGE_REGEX = Regex("^[a-zA-Z0-9._]+$")
+
+    private fun resolvePackageUid(context: Context, pkg: String): Int? {
+        return try {
+            context.packageManager.getApplicationInfo(pkg, 0).uid
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     private val newProcessMethod: Method? by lazy {
         runCatching {
@@ -250,20 +262,36 @@ object ShizukuShellExecutor {
         return disabled
     }
 
-    suspend fun disableDeepDoze(preferences: HyperPushPreferences? = null): ShellResult {
-        val result = exec("dumpsys deviceidle disable", preferences)
-        if (result.success) {
+    suspend fun disableDoze(preferences: HyperPushPreferences? = null): ShellResult {
+        if (!isShizukuReady()) {
+            return exec("dumpsys deviceidle disable all", preferences)
+        }
+        val dozeRes = exec("dumpsys deviceidle disable all", preferences)
+        val freezerRes = exec("settings put global cached_apps_freezer disabled", preferences)
+        val deviceConfigRes = exec(
+            "device_config put activity_manager_native_boot use_freezer false",
+            preferences
+        )
+        if (dozeRes.success) {
             preferences?.setDozeStatusLabel("Disabled")
         }
-        return result
+        return if (dozeRes.success) {
+            dozeRes
+        } else {
+            listOf(dozeRes, freezerRes, deviceConfigRes).firstOrNull { it.success } ?: dozeRes
+        }
     }
 
-    suspend fun enableDeepDoze(preferences: HyperPushPreferences? = null): ShellResult {
-        val result = exec("dumpsys deviceidle enable", preferences)
-        if (result.success) {
+    suspend fun enableDoze(preferences: HyperPushPreferences? = null): ShellResult {
+        if (!isShizukuReady()) {
+            return exec("dumpsys deviceidle enable all", preferences)
+        }
+        val dozeRes = exec("dumpsys deviceidle enable all", preferences)
+        exec("settings put global cached_apps_freezer default", preferences)
+        if (dozeRes.success) {
             preferences?.setDozeStatusLabel("Enabled")
         }
-        return result
+        return dozeRes
     }
 
     suspend fun checkDozeStatus(
@@ -275,11 +303,16 @@ object ShizukuShellExecutor {
             "Unknown"
         } else {
             val normalized = result.output.lowercase().trim()
+            val lines = normalized.lines().map { it.trim() }.filter { it.isNotEmpty() }
             when {
-                normalized == "0" || normalized.contains("false") || normalized.contains("disabled") ->
-                    "Disabled"
-                normalized == "1" || normalized.contains("true") || normalized.contains("enabled") ->
-                    "Enabled"
+                normalized == "0" ||
+                    (lines.isNotEmpty() && lines.all { it == "0" }) ||
+                    normalized.contains("false") ||
+                    normalized.contains("disabled") -> "Disabled"
+                normalized == "1" ||
+                    lines.any { it == "1" } ||
+                    normalized.contains("true") ||
+                    normalized.contains("enabled") -> "Enabled"
                 else -> "Unknown"
             }
         }
@@ -287,40 +320,113 @@ object ShizukuShellExecutor {
         return parsed
     }
 
-    suspend fun lockGoogleFcm(preferences: HyperPushPreferences? = null): List<ShellResult> {
-        val commands = listOf(
-            "dumpsys deviceidle whitelist +$GMS_PACKAGE",
-            "am set-standby-bucket $GMS_PACKAGE active",
-            "cmd appops set $GMS_PACKAGE RUN_IN_BACKGROUND allow",
-            "cmd appops set $GMS_PACKAGE RUN_ANY_IN_BACKGROUND allow"
-        )
-        return commands.map { exec(it, preferences) }
+    suspend fun lockGms(
+        context: Context,
+        preferences: HyperPushPreferences? = null
+    ): List<ShellResult> {
+        if (!isShizukuReady()) {
+            return listOf(exec("dumpsys deviceidle whitelist +com.google.android.gms", preferences))
+        }
+
+        val results = mutableListOf<ShellResult>()
+        for (pkg in GOOGLE_PUSH_PACKAGES) {
+            val uid = resolvePackageUid(context, pkg) ?: continue
+            val commands = listOf(
+                "dumpsys deviceidle whitelist +$pkg",
+                "am set-standby-bucket $pkg active",
+                "am set-inactive $pkg false",
+                "cmd appops set $pkg RUN_IN_BACKGROUND allow",
+                "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
+                "cmd appops set $pkg START_FOREGROUND allow",
+                "cmd appops set $pkg WAKE_LOCK allow",
+                "cmd netpolicy add restrict-background-whitelist $uid"
+            )
+            commands.forEach { cmd ->
+                results.add(exec(cmd, preferences))
+            }
+        }
+
+        if (results.isEmpty()) {
+            return listOf(
+                ShellResult(
+                    success = false,
+                    exitCode = -1,
+                    output = "",
+                    error = "Google Push packages not installed"
+                )
+            )
+        }
+        return results
     }
 
     suspend fun protectApp(
+        context: Context,
         pkg: String,
         preferences: HyperPushPreferences? = null
     ): List<ShellResult> {
         if (!VALID_PACKAGE_REGEX.matches(pkg)) {
             return listOf(ShellResult(false, -1, "", "Invalid package name"))
         }
-        val commands = listOf(
+        if (!isShizukuReady()) {
+            return listOf(exec("dumpsys deviceidle whitelist +$pkg", preferences))
+        }
+
+        val uid = resolvePackageUid(context, pkg)
+        val commands = mutableListOf(
             "dumpsys deviceidle whitelist +$pkg",
             "am set-standby-bucket $pkg active",
+            "am set-inactive $pkg false",
             "cmd appops set $pkg RUN_IN_BACKGROUND allow",
-            "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow"
+            "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
+            "cmd appops set $pkg START_FOREGROUND allow",
+            "cmd appops set $pkg WAKE_LOCK allow"
         )
-        return commands.map { exec(it, preferences) }
+        if (uid != null) {
+            commands.add("cmd netpolicy add restrict-background-whitelist $uid")
+        }
+        val results = commands.map { exec(it, preferences) }
+
+        // Best-effort silent MIUI Autostart op: ignore failure and never log ERR if unsupported
+        val miuiAutostartCmd = "cmd appops set $pkg 10008 allow"
+        val miuiAutostartRes = exec(miuiAutostartCmd, preferences, recordLog = false)
+        if (miuiAutostartRes.success) {
+            preferences?.appendCommandLog(
+                EngineCommandLog(
+                    timestampMs = System.currentTimeMillis(),
+                    command = miuiAutostartCmd,
+                    success = true,
+                    detail = miuiAutostartRes.output
+                )
+            )
+        }
+
+        return results
     }
 
     suspend fun unprotectApp(
+        context: Context,
         pkg: String,
         preferences: HyperPushPreferences? = null
     ): ShellResult {
         if (!VALID_PACKAGE_REGEX.matches(pkg)) {
             return ShellResult(false, -1, "", "Invalid package name")
         }
-        return exec("dumpsys deviceidle whitelist -$pkg", preferences)
+        if (!isShizukuReady()) {
+            return exec("dumpsys deviceidle whitelist -$pkg", preferences)
+        }
+
+        val uid = resolvePackageUid(context, pkg)
+        val whitelistRes = exec("dumpsys deviceidle whitelist -$pkg", preferences)
+        val netPolicyRes = if (uid != null) {
+            exec("cmd netpolicy remove restrict-background-whitelist $uid", preferences)
+        } else {
+            null
+        }
+        return when {
+            !whitelistRes.success -> whitelistRes
+            netPolicyRes != null && !netPolicyRes.success -> netPolicyRes
+            else -> whitelistRes
+        }
     }
 
     suspend fun applyAllProtections(
@@ -351,14 +457,14 @@ object ShizukuShellExecutor {
         val summaryParts = mutableListOf<String>()
 
         if (disableDoze) {
-            val res = disableDeepDoze(prefs)
+            val res = disableDoze(prefs)
             if (res.success) {
-                summaryParts.add("Doze Disabled")
+                summaryParts.add("Doze & Freezer Disabled")
             } else {
                 allOk = false
             }
         } else {
-            val res = enableDeepDoze(prefs)
+            val res = enableDoze(prefs)
             if (res.success) {
                 summaryParts.add("Doze Default")
             } else {
@@ -368,20 +474,26 @@ object ShizukuShellExecutor {
 
         var gmsLocked = false
         if (lockGms) {
-            val gmsResults = lockGoogleFcm(prefs)
+            val gmsResults = lockGms(context, prefs)
             if (gmsResults.all { it.success }) {
                 gmsLocked = true
             } else {
+                if (gmsResults.any { it.success }) {
+                    gmsLocked = true
+                }
                 allOk = false
             }
         }
 
         var lockedAppsCount = 0
         packages.forEach { pkg ->
-            val appResults = protectApp(pkg, prefs)
+            val appResults = protectApp(context, pkg, prefs)
             if (appResults.all { it.success }) {
                 lockedAppsCount++
             } else {
+                if (appResults.any { it.success }) {
+                    lockedAppsCount++
+                }
                 allOk = false
             }
         }
@@ -389,7 +501,7 @@ object ShizukuShellExecutor {
         val lockTargetPart = when {
             gmsLocked && lockedAppsCount > 0 ->
                 "GMS + $lockedAppsCount ${if (lockedAppsCount == 1) "app" else "apps"} locked"
-            gmsLocked -> "GMS locked"
+            gmsLocked -> "GMS stack locked"
             lockedAppsCount > 0 ->
                 "$lockedAppsCount ${if (lockedAppsCount == 1) "app" else "apps"} locked"
             else -> null
@@ -398,7 +510,7 @@ object ShizukuShellExecutor {
             summaryParts.add(lockTargetPart)
         }
 
-        val dozeStatus = checkDozeStatus(prefs)
+        val dozeStatus = checkDozeStatus(prefs, recordLog = false)
         val summary = if (summaryParts.isNotEmpty()) {
             summaryParts.joinToString(" • ")
         } else if (allOk) {
