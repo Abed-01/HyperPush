@@ -53,23 +53,29 @@ jobs:
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'hyperpush' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'hyperpush' }}
-        run: gradle assembleDebug assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+        run: gradle assembleDebug assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=2.0.${{ github.run_number }}
 
-      - name: Sign Release APK
+      - name: Align & Sign Release APK
         run: |
-          VERSION="v1.0.${{ github.run_number }}"
-          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
-          REGULAR="app/build/outputs/apk/release/app-release.apk"
+          VERSION="v2.0.${{ github.run_number }}"
           OUT="HyperPush-${VERSION}-release.apk"
           PASS="${{ secrets.STORE_PASSWORD || 'hyperpush' }}"
           KPASS="${{ secrets.KEY_PASSWORD || 'hyperpush' }}"
 
-          if [ -f "$UNSIGNED" ]; then
-            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
-            "$APKSIGNER" sign --ks my-upload-key.jks --ks-key-alias upload --ks-pass pass:"$PASS" --key-pass pass:"$KPASS" --out "$OUT" "$UNSIGNED"
-          elif [ -f "$REGULAR" ]; then
-            cp "$REGULAR" "$OUT"
+          APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_SRC" ]; then
+            echo "ERROR: No release APK found!"
+            exit 1
           fi
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$APK_SRC" aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks my-upload-key.jks \
+            --ks-key-alias upload \
+            --ks-pass pass:"$PASS" \
+            --key-pass pass:"$KPASS" \
+            --out "$OUT" aligned.apk
 
       - name: Publish Release with Assets & Changelog
         uses: softprops/action-gh-release@v2
@@ -78,4 +84,5 @@ jobs:
           name: HyperPush v2.0.${{ github.run_number }}
           body_path: CHANGELOG_LATEST.md
           make_latest: true
+          fail_on_unmatched_files: true
           files: HyperPush-v2.0.${{ github.run_number }}-release.apk
