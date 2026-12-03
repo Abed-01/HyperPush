@@ -29,6 +29,10 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
+        if (prefs.isSleepScheduleEnabled()) {
+            SleepScheduleReceiver.scheduleNextAlarms(appContext)
+        }
+
         if (!prefs.isEngineActive()) return
 
         val mode = prefs.getPushMode()

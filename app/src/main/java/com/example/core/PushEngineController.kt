@@ -5,6 +5,7 @@ import com.example.data.AppTargetKey
 import com.example.data.HyperPushPreferences
 import com.example.service.HeartbeatReceiver
 import com.example.service.HyperPushService
+import com.example.service.SleepScheduleReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -45,6 +46,8 @@ class PushEngineController(context: Context) {
         wasPowerKeeperMode: Boolean = false
     ): EngineActionResult = withContext(Dispatchers.IO) {
         if (!config.isActive) {
+            preferences.setSleepingNow(false)
+            preferences.setLowBatteryPaused(false)
             HyperPushService.stop(appContext)
             if (ShizukuShellExecutor.isShizukuReady()) {
                 val pkWasDisabled = wasPowerKeeperMode ||
@@ -68,6 +71,12 @@ class PushEngineController(context: Context) {
                 success = true,
                 message = "HyperPush paused"
             )
+        }
+
+        preferences.setSleepingNow(false)
+        preferences.setLowBatteryPaused(false)
+        if (preferences.isSleepScheduleEnabled()) {
+            SleepScheduleReceiver.scheduleNextAlarms(appContext)
         }
 
         val autoEnableHeartbeat = config.mode == PushMode.MAX_PK_OFF
@@ -149,8 +158,9 @@ class PushEngineController(context: Context) {
                 )
                 val pkResult = ShizukuShellExecutor.disablePowerKeeper(preferences)
                 HeartbeatReceiver.sendFcmHeartbeat(appContext, logToActivity = true)
+                val intervalMin = preferences.getHeartbeatIntervalMinutes()
                 val summary = if (pkResult.success) {
-                    "PowerKeeper OFF • Heartbeat 4m ON • ${batch.summary}"
+                    "PowerKeeper OFF • Heartbeat ${intervalMin}m ON • ${batch.summary}"
                 } else {
                     pkResult.error.ifBlank { "Failed to disable PowerKeeper" }
                 }
@@ -170,7 +180,7 @@ class PushEngineController(context: Context) {
         if (!isEngineActive || !mode.isShizukuBacked) {
             return@withContext EngineActionResult(
                 success = true,
-                message = if (enabled) "Deep Doze bypass saved" else "Deep Doze default saved"
+                message = if (enabled) "Doze blocker saved" else "Doze default saved"
             )
         }
         val res = if (enabled) {
@@ -179,9 +189,14 @@ class PushEngineController(context: Context) {
             ShizukuShellExecutor.enableDoze(preferences)
         }
         if (res.success) {
+            val modeLabel = if (preferences.getDozeModeType() == HyperPushPreferences.DOZE_MODE_ALL) {
+                "All Doze"
+            } else {
+                "Deep Doze"
+            }
             EngineActionResult(
                 success = true,
-                message = if (enabled) "Deep Doze & Freezer disabled" else "Deep Doze & Freezer restored"
+                message = if (enabled) "$modeLabel disabled" else "Doze restored"
             )
         } else {
             EngineActionResult(
@@ -189,6 +204,80 @@ class PushEngineController(context: Context) {
                 message = res.error.ifBlank { "Shizuku command failed" }
             )
         }
+    }
+
+    suspend fun applyDozeModeChange(
+        isEngineActive: Boolean,
+        mode: PushMode,
+        dozeBlockerEnabled: Boolean
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        val label = if (preferences.getDozeModeType() == HyperPushPreferences.DOZE_MODE_ALL) {
+            "All Doze"
+        } else {
+            "Deep Only"
+        }
+        if (!isEngineActive || !mode.isShizukuBacked || !dozeBlockerEnabled) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = "Doze mode set to $label"
+            )
+        }
+        if (preferences.getDozeModeType() == HyperPushPreferences.DOZE_MODE_DEEP_ONLY) {
+            // Re-enable light doze first before disabling deep only
+            ShizukuShellExecutor.exec("dumpsys deviceidle enable light", preferences, recordLog = false)
+        }
+        val res = ShizukuShellExecutor.disableDoze(preferences)
+        EngineActionResult(
+            success = res.success,
+            message = if (res.success) {
+                "Doze mode applied ($label)"
+            } else {
+                res.error.ifBlank { "Shizuku command failed" }
+            }
+        )
+    }
+
+    suspend fun applyAppFreezerChange(
+        disableFreezer: Boolean,
+        isEngineActive: Boolean,
+        mode: PushMode
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!isEngineActive || !mode.isShizukuBacked) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (disableFreezer) "App Freezer disable saved" else "App Freezer default saved"
+            )
+        }
+        val res = if (disableFreezer) {
+            ShizukuShellExecutor.disableDoze(preferences)
+        } else {
+            ShizukuShellExecutor.restoreAppFreezer(preferences)
+        }
+        EngineActionResult(
+            success = res.success,
+            message = if (res.success) {
+                if (disableFreezer) "App Freezer disabled" else "App Freezer restored"
+            } else {
+                res.error.ifBlank { "Shizuku command failed" }
+            }
+        )
+    }
+
+    suspend fun applyHeartbeatIntervalChange(
+        intervalMinutes: Int,
+        isEngineActive: Boolean,
+        mode: PushMode,
+        heartbeatEnabled: Boolean
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        val keepAliveActive = isEngineActive &&
+            (mode == PushMode.NORMAL || mode == PushMode.MAX_PK_OFF || heartbeatEnabled)
+        if (keepAliveActive) {
+            HyperPushService.scheduleNextHeartbeatAlarm(appContext)
+        }
+        EngineActionResult(
+            success = true,
+            message = "Heartbeat interval set to ${intervalMinutes}m"
+        )
     }
 
     suspend fun applyGoogleFcmLockToggle(
@@ -226,10 +315,11 @@ class PushEngineController(context: Context) {
         isEngineActive: Boolean,
         mode: PushMode
     ): EngineActionResult = withContext(Dispatchers.IO) {
+        val interval = preferences.getHeartbeatIntervalMinutes()
         if (!isEngineActive) {
             return@withContext EngineActionResult(
                 success = true,
-                message = if (enabled) "Heartbeat 4m enabled for next start" else "Heartbeat 4m disabled"
+                message = if (enabled) "Heartbeat ${interval}m enabled for next start" else "Heartbeat disabled"
             )
         }
         val keepAliveNeeded = mode == PushMode.NORMAL || mode == PushMode.MAX_PK_OFF || enabled
@@ -243,7 +333,7 @@ class PushEngineController(context: Context) {
             HeartbeatReceiver.sendFcmHeartbeat(appContext, logToActivity = true)
             EngineActionResult(
                 success = true,
-                message = "Heartbeat 4m active • FCM ping sent"
+                message = "Heartbeat ${interval}m active • FCM ping sent"
             )
         } else {
             EngineActionResult(
@@ -251,7 +341,7 @@ class PushEngineController(context: Context) {
                 message = when (mode) {
                     PushMode.NORMAL -> "Normal Mode keep-alive stays active"
                     PushMode.MAX_PK_OFF -> "Max (PK Off) keep-alive stays active"
-                    PushMode.SHIZUKU -> "Heartbeat 4m stopped"
+                    PushMode.SHIZUKU -> "Heartbeat stopped"
                 }
             )
         }

@@ -358,22 +358,40 @@ object ShizukuShellExecutor {
     }
 
     suspend fun disableDoze(preferences: HyperPushPreferences? = null): ShellResult {
-        if (!isShizukuReady()) {
-            return exec("dumpsys deviceidle disable all", preferences)
+        val dozeMode = preferences?.getDozeModeType() ?: HyperPushPreferences.DOZE_MODE_DEEP_ONLY
+        val disableFreezer = preferences?.isDisableAppFreezer() ?: false
+        val dozeCommand = if (dozeMode == HyperPushPreferences.DOZE_MODE_ALL) {
+            "dumpsys deviceidle disable all"
+        } else {
+            "dumpsys deviceidle disable deep"
         }
-        val dozeRes = exec("dumpsys deviceidle disable all", preferences)
-        val freezerRes = exec("settings put global cached_apps_freezer disabled", preferences)
-        val deviceConfigRes = exec(
-            "device_config put activity_manager_native_boot use_freezer false",
-            preferences
-        )
+
+        if (!isShizukuReady()) {
+            return exec(dozeCommand, preferences)
+        }
+
+        val dozeRes = exec(dozeCommand, preferences)
+        var freezerRes: ShellResult? = null
+        var deviceConfigRes: ShellResult? = null
+        if (disableFreezer) {
+            freezerRes = exec("settings put global cached_apps_freezer disabled", preferences)
+            deviceConfigRes = exec(
+                "device_config put activity_manager_native_boot use_freezer false",
+                preferences
+            )
+        }
         if (dozeRes.success) {
-            preferences?.setDozeStatusLabel("Disabled")
+            val statusLabel = if (dozeMode == HyperPushPreferences.DOZE_MODE_ALL) {
+                "ALL OFF"
+            } else {
+                "DEEP OFF"
+            }
+            preferences?.setDozeStatusLabel(statusLabel)
         }
         return if (dozeRes.success) {
             dozeRes
         } else {
-            listOf(dozeRes, freezerRes, deviceConfigRes).firstOrNull { it.success } ?: dozeRes
+            listOfNotNull(dozeRes, freezerRes, deviceConfigRes).firstOrNull { it.success } ?: dozeRes
         }
     }
 
@@ -384,9 +402,18 @@ object ShizukuShellExecutor {
         val dozeRes = exec("dumpsys deviceidle enable all", preferences)
         exec("settings put global cached_apps_freezer default", preferences)
         if (dozeRes.success) {
-            preferences?.setDozeStatusLabel("Enabled")
+            preferences?.setDozeStatusLabel("ON")
         }
         return dozeRes
+    }
+
+    suspend fun restoreAppFreezer(preferences: HyperPushPreferences? = null): ShellResult {
+        if (!isShizukuReady()) {
+            return exec("settings put global cached_apps_freezer default", preferences)
+        }
+        val res = exec("settings put global cached_apps_freezer default", preferences)
+        exec("device_config put activity_manager_native_boot use_freezer true", preferences)
+        return res
     }
 
     suspend fun checkDozeStatus(
@@ -399,15 +426,21 @@ object ShizukuShellExecutor {
         } else {
             val normalized = result.output.lowercase().trim()
             val lines = normalized.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val configuredDeepOnly =
+                (preferences?.getDozeModeType() ?: HyperPushPreferences.DOZE_MODE_DEEP_ONLY) ==
+                    HyperPushPreferences.DOZE_MODE_DEEP_ONLY
             when {
+                lines.size >= 2 && lines[0] == "0" && lines[1] == "0" -> "ALL OFF"
+                lines.size >= 2 && lines[0] == "1" && lines[1] == "0" -> "DEEP OFF"
+                lines.size >= 2 && lines[0] == "1" && lines[1] == "1" -> "ON"
                 normalized == "0" ||
                     (lines.isNotEmpty() && lines.all { it == "0" }) ||
                     normalized.contains("false") ||
-                    normalized.contains("disabled") -> "Disabled"
+                    normalized.contains("disabled") -> if (configuredDeepOnly) "DEEP OFF" else "ALL OFF"
                 normalized == "1" ||
                     lines.any { it == "1" } ||
                     normalized.contains("true") ||
-                    normalized.contains("enabled") -> "Enabled"
+                    normalized.contains("enabled") -> "ON"
                 else -> "Unknown"
             }
         }
@@ -633,7 +666,13 @@ object ShizukuShellExecutor {
         if (disableDoze) {
             val res = disableDoze(prefs)
             if (res.success) {
-                summaryParts.add("Doze & Freezer Disabled")
+                val dozeLabel = if (prefs.getDozeModeType() == HyperPushPreferences.DOZE_MODE_ALL) {
+                    "All Doze Off"
+                } else {
+                    "Deep Doze Off"
+                }
+                val freezerSuffix = if (prefs.isDisableAppFreezer()) " + Freezer Off" else ""
+                summaryParts.add("$dozeLabel$freezerSuffix")
             } else {
                 allOk = false
             }

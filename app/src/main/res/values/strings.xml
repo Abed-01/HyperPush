@@ -162,11 +162,67 @@
     <string name="update_latest_toast">You\'re on the latest version</string>
     <string name="update_fallback_browser_toast">Opening release page in browser…</string>
     <string name="update_dialog_title_fmt">Update Available · v%1$s</string>
+    <string name="update_dialog_new_release">NEW RELEASE</string>
+    <string name="update_dialog_hero_title_fmt">HyperPush v%1$s</string>
+    <string name="update_dialog_whats_new">WHAT\'S NEW</string>
     <string name="update_dialog_version_transition_fmt">v%1$s → v%2$s</string>
     <string name="update_dialog_changelog_empty">Bug fixes and performance improvements.</string>
-    <string name="update_dialog_downloading">Downloading update…</string>
-    <string name="update_dialog_downloading_pct_fmt">Downloading update… %1$d%%</string>
+    <string name="update_dialog_downloading">Downloading APK…</string>
+    <string name="update_dialog_downloading_pct_fmt">Downloading APK · %1$d%%</string>
+    <string name="update_dialog_download_install">Download &amp; Install</string>
+    <string name="update_dialog_skip_version">Skip this version</string>
     <string name="update_dialog_skip">Skip</string>
     <string name="update_dialog_later">Later</string>
     <string name="update_dialog_update">Update</string>
+
+    <!-- v2 Redesign: Header, Hero Orb, Live Console & Settings -->
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="hero_pill_shizuku">SHIZUKU</string>
+    <string name="hero_pill_normal">NORMAL</string>
+    <string name="hero_pill_max">POWERKEEPER OFF</string>
+    <string name="hero_pill_standby">STANDBY</string>
+    <string name="hero_orb_start">START</string>
+    <string name="hero_orb_live">LIVE</string>
+    <string name="hero_mode_max_compact">Max (PK)</string>
+    <string name="cd_power_orb_start">Activate HyperPush engine</string>
+    <string name="cd_power_orb_stop">Pause HyperPush engine</string>
+
+    <string name="live_console_title">LIVE CONSOLE</string>
+    <string name="live_console_run">Run</string>
+    <string name="live_console_stat_last_ping">LAST PING</string>
+    <string name="live_console_stat_pings">PINGS</string>
+    <string name="live_console_stat_doze">DOZE</string>
+    <string name="port_5228_err">5228 ERR</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_battery">Battery &amp; Sleep Guard</string>
+    <string name="settings_sleep_title">Sleep Schedule</string>
+    <string name="settings_sleep_desc">Pause heartbeat and restore Doze overnight</string>
+    <string name="settings_sleep_start_fmt">Start · %1$s</string>
+    <string name="settings_sleep_end_fmt">End · %1$s</string>
+    <string name="settings_sleep_picker_start">Sleep Start Hour</string>
+    <string name="settings_sleep_picker_end">Wake Resume Hour</string>
+    <string name="settings_low_battery_title">Low-Battery Auto-Pause</string>
+    <string name="settings_low_battery_desc">Pause below 15%, auto-resume at 20% or charging</string>
+    <string name="settings_network_title">Network-Aware Heartbeat</string>
+    <string name="settings_network_desc">Skips wake locks when offline or in Airplane mode</string>
+    <string name="settings_auto_on_badge">AUTO ON</string>
+
+    <string name="settings_section_engine">Engine Tuning</string>
+    <string name="settings_heartbeat_title">Heartbeat Ping</string>
+    <string name="settings_heartbeat_desc">Adaptive NAT keep-alive for FCM socket</string>
+    <string name="settings_heartbeat_interval_title">Heartbeat Interval</string>
+    <string name="settings_doze_blocker_title">Doze Blocker</string>
+    <string name="settings_doze_blocker_desc">Prevent idle windows from delaying push messages</string>
+    <string name="settings_doze_deep_only">Deep Only</string>
+    <string name="settings_doze_all">All Doze</string>
+    <string name="settings_freezer_title">Disable App Freezer</string>
+    <string name="settings_freezer_desc">Off by default to save standby battery</string>
+
+    <string name="settings_section_appearance">Appearance &amp; Updates</string>
+    <string name="settings_dark_theme_title">Dark Theme</string>
+    <string name="settings_dark_theme_desc">Switch between Minimal Light and Obsidian Dark</string>
+    <string name="settings_check_updates_title">Check for Updates</string>
+    <string name="settings_version_badge_fmt">v%1$s</string>
 </resources>

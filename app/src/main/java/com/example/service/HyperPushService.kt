@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.HyperPushPreferences
 
 class HyperPushService : Service() {
 
@@ -194,7 +195,8 @@ class HyperPushService : Service() {
 
         fun scheduleNextHeartbeatAlarm(context: Context) {
             val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-            val triggerAt = SystemClock.elapsedRealtime() + HEARTBEAT_INTERVAL_MS
+            val intervalMinutes = HyperPushPreferences(context).getHeartbeatIntervalMinutes()
+            val triggerAt = SystemClock.elapsedRealtime() + intervalMinutes * 60_000L
             val pendingIntent = heartbeatPendingIntent(context)
 
             val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

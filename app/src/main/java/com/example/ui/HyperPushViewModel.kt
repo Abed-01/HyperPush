@@ -20,6 +20,7 @@ import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import com.example.data.InstalledAppInfo
 import com.example.data.InstalledAppRepository
+import com.example.service.SleepScheduleReceiver
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -70,7 +71,14 @@ data class HyperPushUiState(
     val availableUpdate: ReleaseUpdateInfo? = null,
     val isCheckingForUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
-    val updateDownloadProgress: Float? = null
+    val updateDownloadProgress: Float? = null,
+    val sleepScheduleEnabled: Boolean = false,
+    val sleepStartHour: Int = HyperPushPreferences.DEFAULT_SLEEP_START_HOUR,
+    val sleepEndHour: Int = HyperPushPreferences.DEFAULT_SLEEP_END_HOUR,
+    val lowBatteryPauseEnabled: Boolean = true,
+    val heartbeatIntervalMinutes: Int = HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES,
+    val dozeModeType: String = HyperPushPreferences.DOZE_MODE_DEEP_ONLY,
+    val disableAppFreezer: Boolean = false
 ) {
     val activeProtectedCount: Int
         get() = protectedPackages.size
@@ -143,7 +151,14 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             isPowerKeeperDisabled = preferences.isPowerKeeperDisabled(),
             recentCommandLogs = preferences.getRecentCommandLogs(),
             fcmPulseBars = preferences.getRecentPulseCycles(),
-            weeklyDelivery = loadWeeklyDeliveryPoints()
+            weeklyDelivery = loadWeeklyDeliveryPoints(),
+            sleepScheduleEnabled = preferences.isSleepScheduleEnabled(),
+            sleepStartHour = preferences.getSleepStartHour(),
+            sleepEndHour = preferences.getSleepEndHour(),
+            lowBatteryPauseEnabled = preferences.isLowBatteryPauseEnabled(),
+            heartbeatIntervalMinutes = preferences.getHeartbeatIntervalMinutes(),
+            dozeModeType = preferences.getDozeModeType(),
+            disableAppFreezer = preferences.isDisableAppFreezer()
         )
     )
     val uiState: StateFlow<HyperPushUiState> = _uiState.asStateFlow()
@@ -422,6 +437,91 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         runEngineTask {
             engineController.applyHeartbeatToggle(
                 enabled = enabled,
+                isEngineActive = state.isEngineActive,
+                mode = state.pushMode
+            )
+        }
+    }
+
+    fun setSleepScheduleEnabled(enabled: Boolean) {
+        preferences.setSleepScheduleEnabled(enabled)
+        if (!enabled) {
+            preferences.setSleepingNow(false)
+            SleepScheduleReceiver.cancelAlarms(appContext)
+        } else {
+            SleepScheduleReceiver.scheduleNextAlarms(appContext)
+        }
+        _uiState.update { it.copy(sleepScheduleEnabled = enabled) }
+        val msg = if (enabled) {
+            "Sleep Schedule active (${String.format("%02d:00", _uiState.value.sleepStartHour)}–${String.format("%02d:00", _uiState.value.sleepEndHour)})"
+        } else {
+            "Sleep Schedule disabled"
+        }
+        _toastEvents.tryEmit(msg)
+    }
+
+    fun setSleepStartHour(hour: Int) {
+        val safe = hour.coerceIn(0, 23)
+        preferences.setSleepStartHour(safe)
+        _uiState.update { it.copy(sleepStartHour = safe) }
+        if (_uiState.value.sleepScheduleEnabled) {
+            SleepScheduleReceiver.scheduleNextAlarms(appContext)
+        }
+    }
+
+    fun setSleepEndHour(hour: Int) {
+        val safe = hour.coerceIn(0, 23)
+        preferences.setSleepEndHour(safe)
+        _uiState.update { it.copy(sleepEndHour = safe) }
+        if (_uiState.value.sleepScheduleEnabled) {
+            SleepScheduleReceiver.scheduleNextAlarms(appContext)
+        }
+    }
+
+    fun setLowBatteryPauseEnabled(enabled: Boolean) {
+        preferences.setLowBatteryPauseEnabled(enabled)
+        if (!enabled) {
+            preferences.setLowBatteryPaused(false)
+        }
+        _uiState.update { it.copy(lowBatteryPauseEnabled = enabled) }
+    }
+
+    fun setHeartbeatIntervalMinutes(minutes: Int) {
+        preferences.setHeartbeatIntervalMinutes(minutes)
+        val safe = preferences.getHeartbeatIntervalMinutes()
+        _uiState.update { it.copy(heartbeatIntervalMinutes = safe) }
+        val state = _uiState.value
+        runEngineTask {
+            engineController.applyHeartbeatIntervalChange(
+                intervalMinutes = safe,
+                isEngineActive = state.isEngineActive,
+                mode = state.pushMode,
+                heartbeatEnabled = state.heartbeatPing4m
+            )
+        }
+    }
+
+    fun setDozeModeType(mode: String) {
+        preferences.setDozeModeType(mode)
+        val safe = preferences.getDozeModeType()
+        _uiState.update { it.copy(dozeModeType = safe) }
+        val state = _uiState.value
+        runEngineTask {
+            engineController.applyDozeModeChange(
+                isEngineActive = state.isEngineActive,
+                mode = state.pushMode,
+                dozeBlockerEnabled = state.disableDeepDoze
+            )
+        }
+    }
+
+    fun setDisableAppFreezer(enabled: Boolean) {
+        preferences.setDisableAppFreezer(enabled)
+        _uiState.update { it.copy(disableAppFreezer = enabled) }
+        val state = _uiState.value
+        runEngineTask {
+            engineController.applyAppFreezerChange(
+                disableFreezer = enabled,
                 isEngineActive = state.isEngineActive,
                 mode = state.pushMode
             )

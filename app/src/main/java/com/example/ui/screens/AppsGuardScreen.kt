@@ -78,7 +78,7 @@ fun AppsGuardScreen(
             start = 16.dp,
             end = 16.dp,
             top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp
+            bottom = contentPadding.calculateBottomPadding() + 130.dp
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

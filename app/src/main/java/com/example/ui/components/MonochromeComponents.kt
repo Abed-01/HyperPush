@@ -22,14 +22,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -221,63 +223,110 @@ fun MonochromePillButton(
 }
 
 @Composable
+fun HeaderCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .testTag(testTag)
+            .minimumInteractiveComponentSize()
+            .size(42.dp),
+        shape = CircleShape,
+        color = colors.card,
+        contentColor = colors.primaryText,
+        border = BorderStroke(1.dp, colors.cardBorder)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@Composable
 fun HyperBottomNavBar(
     selectedTab: HyperTab,
     onTabSelected: (HyperTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val dockFill = if (colors.isDark) Color(0xF0141417) else Color(0xF2FFFFFF)
+    val dockBorder = if (colors.isDark) Color(0x24FFFFFF) else Color(0x16000000)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.navBarBackground)
-            .border(width = 1.dp, color = colors.navBarBorder, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 310.dp)
+                .fillMaxWidth()
+                .height(62.dp)
+                .testTag("floating_pill_dock"),
+            shape = CircleShape,
+            color = dockFill,
+            border = BorderStroke(1.dp, dockBorder),
+            shadowElevation = 12.dp
         ) {
-            HyperTab.entries.forEach { tab ->
-                val isSelected = tab == selectedTab
-                val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) colors.pillSelectedBg else Color.Transparent,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                    label = "nav_pill_bg"
-                )
-                val itemColor by animateColorAsState(
-                    targetValue = if (isSelected) colors.pillSelectedText else colors.mutedText,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                    label = "nav_item_color"
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HyperTab.entries.forEach { tab ->
+                    val isSelected = tab == selectedTab
+                    val pillBg by animateColorAsState(
+                        targetValue = if (isSelected) colors.pillSelectedBg else Color.Transparent,
+                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                        label = "nav_pill_bg"
+                    )
+                    val itemColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.pillSelectedText else colors.mutedText,
+                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                        label = "nav_item_color"
+                    )
 
-                Row(
-                    modifier = Modifier
-                        .testTag(tab.testTag)
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .background(pillBg)
-                        .clickable { onTabSelected(tab) }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = stringResource(tab.labelRes),
-                        tint = itemColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(7.dp))
-                    Text(
-                        text = stringResource(tab.labelRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = itemColor,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag(tab.testTag)
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .clickable { onTabSelected(tab) }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = stringResource(tab.labelRes),
+                            tint = itemColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = stringResource(tab.labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = itemColor,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

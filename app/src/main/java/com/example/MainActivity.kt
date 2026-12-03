@@ -13,17 +13,25 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +58,7 @@ import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.AppsGuardScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MonitorScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.HyperPushTheme
 import rikka.shizuku.Shizuku
 
@@ -126,12 +137,12 @@ private fun HyperPushAppShell(
     val context = LocalContext.current
 
     var selectedTab by rememberSaveable { mutableStateOf(HyperTab.HOME) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
-        // Execute pending action gracefully whether granted or denied (never crash on HyperOS)
         val action = pendingNotificationAction
         pendingNotificationAction = null
         action?.invoke()
@@ -154,30 +165,25 @@ private fun HyperPushAppShell(
         }
     }
 
-    BackHandler(enabled = selectedTab != HyperTab.HOME) {
+    BackHandler(enabled = showSettings) {
+        showSettings = false
+    }
+
+    BackHandler(enabled = !showSettings && selectedTab != HyperTab.HOME) {
         selectedTab = HyperTab.HOME
     }
 
-    Scaffold(
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val screenContentPadding = PaddingValues(bottom = navBottomInset)
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas),
-        containerColor = colors.canvas,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        bottomBar = {
-            HyperBottomNavBar(
-                selectedTab = selectedTab,
-                onTabSelected = { selectedTab = it }
-            )
-        }
-    ) { innerPadding ->
-        val screenContentPadding = PaddingValues(
-            bottom = innerPadding.calculateBottomPadding()
-        )
+            .background(colors.canvas)
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.canvas)
                 .statusBarsPadding(),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -187,119 +193,168 @@ private fun HyperPushAppShell(
                     .widthIn(max = 640.dp)
             ) {
                 Crossfade(
-                    targetState = selectedTab,
+                    targetState = if (showSettings) null else selectedTab,
                     animationSpec = tween(durationMillis = 180),
-                    label = "tab_crossfade"
-                ) { tab ->
-                    when (tab) {
-                        HyperTab.HOME -> {
-                            HomeScreen(
-                                uiState = uiState,
-                                onToggleTheme = viewModel::toggleTheme,
-                                onShizukuAction = { state ->
-                                    when (state) {
-                                        ShizukuState.NOT_INSTALLED ->
-                                            ShizukuHelper.openDownloadShizuku(context)
-                                        ShizukuState.STOPPED ->
-                                            ShizukuHelper.openShizukuApp(context)
-                                        ShizukuState.NO_PERMISSION ->
-                                            ShizukuHelper.requestShizukuPermission()
-                                        ShizukuState.LINKED -> Unit
+                    label = "root_navigation_crossfade"
+                ) { activeTab ->
+                    if (activeTab == null) {
+                        SettingsScreen(
+                            uiState = uiState,
+                            onNavigateBack = { showSettings = false },
+                            onSleepScheduleEnabledChange = viewModel::setSleepScheduleEnabled,
+                            onSleepStartHourChange = viewModel::setSleepStartHour,
+                            onSleepEndHourChange = viewModel::setSleepEndHour,
+                            onLowBatteryPauseChange = viewModel::setLowBatteryPauseEnabled,
+                            onHeartbeatPingChange = { enabled ->
+                                if (enabled && uiState.isEngineActive) {
+                                    runWithNotificationPermissionCheck {
+                                        viewModel.setHeartbeatPing4m(true)
                                     }
-                                },
-                                onToggleEngineActive = {
-                                    val willActivate = !uiState.isEngineActive
-                                    val needsNotif = willActivate &&
-                                        (uiState.pushMode == PushMode.NORMAL ||
-                                            uiState.pushMode == PushMode.MAX_PK_OFF ||
-                                            uiState.heartbeatPing4m)
-                                    if (needsNotif) {
-                                        runWithNotificationPermissionCheck {
+                                } else {
+                                    viewModel.setHeartbeatPing4m(enabled)
+                                }
+                            },
+                            onHeartbeatIntervalChange = viewModel::setHeartbeatIntervalMinutes,
+                            onDisableDeepDozeChange = viewModel::setDisableDeepDoze,
+                            onDozeModeTypeChange = viewModel::setDozeModeType,
+                            onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
+                            onDisableAppFreezerChange = viewModel::setDisableAppFreezer,
+                            onToggleTheme = viewModel::toggleTheme,
+                            onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+                            contentPadding = screenContentPadding
+                        )
+                    } else {
+                        when (activeTab) {
+                            HyperTab.HOME -> {
+                                HomeScreen(
+                                    uiState = uiState,
+                                    onToggleTheme = viewModel::toggleTheme,
+                                    onOpenSettings = { showSettings = true },
+                                    onShizukuAction = { state ->
+                                        when (state) {
+                                            ShizukuState.NOT_INSTALLED ->
+                                                ShizukuHelper.openDownloadShizuku(context)
+                                            ShizukuState.STOPPED ->
+                                                ShizukuHelper.openShizukuApp(context)
+                                            ShizukuState.NO_PERMISSION ->
+                                                ShizukuHelper.requestShizukuPermission()
+                                            ShizukuState.LINKED -> Unit
+                                        }
+                                    },
+                                    onToggleEngineActive = {
+                                        val willActivate = !uiState.isEngineActive
+                                        val needsNotif = willActivate &&
+                                            (uiState.pushMode == PushMode.NORMAL ||
+                                                uiState.pushMode == PushMode.MAX_PK_OFF ||
+                                                uiState.heartbeatPing4m)
+                                        if (needsNotif) {
+                                            runWithNotificationPermissionCheck {
+                                                viewModel.toggleEngineActive()
+                                            }
+                                        } else {
                                             viewModel.toggleEngineActive()
                                         }
-                                    } else {
-                                        viewModel.toggleEngineActive()
-                                    }
-                                },
-                                onSelectPushMode = { mode ->
-                                    val needsNotif = (mode == PushMode.NORMAL && uiState.isEngineActive) ||
-                                        (mode == PushMode.MAX_PK_OFF && uiState.isPowerKeeperDisabled)
-                                    if (needsNotif) {
-                                        runWithNotificationPermissionCheck {
+                                    },
+                                    onSelectPushMode = { mode ->
+                                        val needsNotif = (mode == PushMode.NORMAL && uiState.isEngineActive) ||
+                                            (mode == PushMode.MAX_PK_OFF && uiState.isPowerKeeperDisabled)
+                                        if (needsNotif) {
+                                            runWithNotificationPermissionCheck {
+                                                viewModel.selectPushMode(mode)
+                                            }
+                                        } else {
                                             viewModel.selectPushMode(mode)
                                         }
-                                    } else {
-                                        viewModel.selectPushMode(mode)
-                                    }
-                                },
-                                onConfirmDisablePowerKeeper = {
-                                    runWithNotificationPermissionCheck {
-                                        viewModel.confirmDisablePowerKeeper()
-                                    }
-                                },
-                                onDismissPowerKeeperDialog = viewModel::dismissPowerKeeperDialog,
-                                onNavigateToApps = { selectedTab = HyperTab.APPS },
-                                onDisableDeepDozeChange = viewModel::setDisableDeepDoze,
-                                onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
-                                onHeartbeatPingChange = { enabled ->
-                                    if (enabled && uiState.isEngineActive) {
+                                    },
+                                    onConfirmDisablePowerKeeper = {
                                         runWithNotificationPermissionCheck {
-                                            viewModel.setHeartbeatPing4m(true)
+                                            viewModel.confirmDisablePowerKeeper()
                                         }
-                                    } else {
-                                        viewModel.setHeartbeatPing4m(enabled)
-                                    }
-                                },
-                                contentPadding = screenContentPadding
-                            )
-                        }
-
-                        HyperTab.APPS -> {
-                            AppsGuardScreen(
-                                uiState = uiState,
-                                onSearchQueryChange = viewModel::updateSearchQuery,
-                                onFilterChange = viewModel::selectAppsFilter,
-                                onToggleAppProtected = viewModel::toggleAppProtected,
-                                onApplyAllClick = viewModel::applyAllProtectedApps,
-                                contentPadding = screenContentPadding
-                            )
-                        }
-
-                        HyperTab.MONITOR -> {
-                            MonitorScreen(
-                                uiState = uiState,
-                                onOpenAutostart = {
-                                    HyperOsIntentHelper.openAutostartSettings(context)
-                                },
-                                onOpenBatteryNoRestrictions = {
-                                    HyperOsIntentHelper.openBatteryNoRestrictions(context)
-                                },
-                                onOpenSleepStandby = {
-                                    HyperOsIntentHelper.openSleepStandbySettings(context)
-                                },
-                                onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
-                                onCheckFcmPort = viewModel::checkFcmPortReachability,
-                                onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
-                                onRunEngineNow = {
-                                    if (uiState.pushMode == PushMode.NORMAL ||
-                                        uiState.pushMode == PushMode.MAX_PK_OFF ||
-                                        uiState.heartbeatPing4m
-                                    ) {
-                                        runWithNotificationPermissionCheck {
+                                    },
+                                    onDismissPowerKeeperDialog = viewModel::dismissPowerKeeperDialog,
+                                    onNavigateToApps = { selectedTab = HyperTab.APPS },
+                                    onCheckFcmPort = viewModel::checkFcmPortReachability,
+                                    onRunEngineNow = {
+                                        if (uiState.pushMode == PushMode.NORMAL ||
+                                            uiState.pushMode == PushMode.MAX_PK_OFF ||
+                                            uiState.heartbeatPing4m
+                                        ) {
+                                            runWithNotificationPermissionCheck {
+                                                viewModel.runDiagnosticsNow()
+                                            }
+                                        } else {
                                             viewModel.runDiagnosticsNow()
                                         }
-                                    } else {
-                                        viewModel.runDiagnosticsNow()
-                                    }
-                                },
-                                onCheckUpdates = {
-                                    viewModel.checkForUpdates(manual = true)
-                                },
-                                contentPadding = screenContentPadding
-                            )
+                                    },
+                                    contentPadding = screenContentPadding
+                                )
+                            }
+
+                            HyperTab.APPS -> {
+                                AppsGuardScreen(
+                                    uiState = uiState,
+                                    onSearchQueryChange = viewModel::updateSearchQuery,
+                                    onFilterChange = viewModel::selectAppsFilter,
+                                    onToggleAppProtected = viewModel::toggleAppProtected,
+                                    onApplyAllClick = viewModel::applyAllProtectedApps,
+                                    contentPadding = screenContentPadding
+                                )
+                            }
+
+                            HyperTab.MONITOR -> {
+                                MonitorScreen(
+                                    uiState = uiState,
+                                    onToggleTheme = viewModel::toggleTheme,
+                                    onOpenSettings = { showSettings = true },
+                                    onOpenAutostart = {
+                                        HyperOsIntentHelper.openAutostartSettings(context)
+                                    },
+                                    onOpenBatteryNoRestrictions = {
+                                        HyperOsIntentHelper.openBatteryNoRestrictions(context)
+                                    },
+                                    onOpenSleepStandby = {
+                                        HyperOsIntentHelper.openSleepStandbySettings(context)
+                                    },
+                                    onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
+                                    onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
+                                    contentPadding = screenContentPadding
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        // Subtle non-clickable bottom fade scrim + Floating Rounded 3-Tab Pill Dock
+        AnimatedVisibility(
+            visible = !showSettings,
+            enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(150)) + slideOutVertically { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp + navBottomInset)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                                )
+                            )
+                        )
+                )
+
+                HyperBottomNavBar(
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTab = it }
+                )
             }
         }
     }

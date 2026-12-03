@@ -107,6 +107,68 @@ class HyperPushPreferences(context: Context) {
         }.apply()
     }
 
+    fun isSleepScheduleEnabled(): Boolean = prefs.getBoolean(KEY_SLEEP_SCHEDULE_ENABLED, false)
+
+    fun setSleepScheduleEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SLEEP_SCHEDULE_ENABLED, enabled).apply()
+    }
+
+    fun getSleepStartHour(): Int = prefs.getInt(KEY_SLEEP_START_HOUR, DEFAULT_SLEEP_START_HOUR).coerceIn(0, 23)
+
+    fun setSleepStartHour(hour: Int) {
+        prefs.edit().putInt(KEY_SLEEP_START_HOUR, hour.coerceIn(0, 23)).apply()
+    }
+
+    fun getSleepEndHour(): Int = prefs.getInt(KEY_SLEEP_END_HOUR, DEFAULT_SLEEP_END_HOUR).coerceIn(0, 23)
+
+    fun setSleepEndHour(hour: Int) {
+        prefs.edit().putInt(KEY_SLEEP_END_HOUR, hour.coerceIn(0, 23)).apply()
+    }
+
+    fun isSleepingNow(): Boolean = prefs.getBoolean(KEY_IS_SLEEPING_NOW, false)
+
+    fun setSleepingNow(sleeping: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_SLEEPING_NOW, sleeping).apply()
+    }
+
+    fun isLowBatteryPauseEnabled(): Boolean = prefs.getBoolean(KEY_LOW_BATTERY_PAUSE_ENABLED, true)
+
+    fun setLowBatteryPauseEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOW_BATTERY_PAUSE_ENABLED, enabled).apply()
+    }
+
+    fun isLowBatteryPaused(): Boolean = prefs.getBoolean(KEY_LOW_BATTERY_PAUSED, false)
+
+    fun setLowBatteryPaused(paused: Boolean) {
+        prefs.edit().putBoolean(KEY_LOW_BATTERY_PAUSED, paused).apply()
+    }
+
+    fun getHeartbeatIntervalMinutes(): Int {
+        val raw = prefs.getInt(KEY_HEARTBEAT_INTERVAL_MINUTES, DEFAULT_HEARTBEAT_INTERVAL_MINUTES)
+        return if (raw in SUPPORTED_HEARTBEAT_INTERVALS) raw else DEFAULT_HEARTBEAT_INTERVAL_MINUTES
+    }
+
+    fun setHeartbeatIntervalMinutes(minutes: Int) {
+        val safe = if (minutes in SUPPORTED_HEARTBEAT_INTERVALS) minutes else DEFAULT_HEARTBEAT_INTERVAL_MINUTES
+        prefs.edit().putInt(KEY_HEARTBEAT_INTERVAL_MINUTES, safe).apply()
+    }
+
+    fun getDozeModeType(): String {
+        val raw = prefs.getString(KEY_DOZE_MODE_TYPE, DOZE_MODE_DEEP_ONLY)
+        return if (raw == DOZE_MODE_ALL) DOZE_MODE_ALL else DOZE_MODE_DEEP_ONLY
+    }
+
+    fun setDozeModeType(mode: String) {
+        val safe = if (mode == DOZE_MODE_ALL) DOZE_MODE_ALL else DOZE_MODE_DEEP_ONLY
+        prefs.edit().putString(KEY_DOZE_MODE_TYPE, safe).apply()
+    }
+
+    fun isDisableAppFreezer(): Boolean = prefs.getBoolean(KEY_DISABLE_APP_FREEZER, false)
+
+    fun setDisableAppFreezer(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DISABLE_APP_FREEZER, enabled).apply()
+    }
+
     fun getTotalPingsToday(): Int {
         val today = todayDateKey()
         val storedDate = prefs.getString(KEY_PINGS_DATE, null)
@@ -310,5 +372,22 @@ class HyperPushPreferences(context: Context) {
         const val KEY_PULSE_CYCLES = "fcm_pulse_cycles"
         const val KEY_TELEMETRY_UPDATED = "telemetry_updated"
         private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
+
+        const val DOZE_MODE_DEEP_ONLY = "DEEP_ONLY"
+        const val DOZE_MODE_ALL = "ALL"
+        const val DEFAULT_SLEEP_START_HOUR = 1
+        const val DEFAULT_SLEEP_END_HOUR = 7
+        const val DEFAULT_HEARTBEAT_INTERVAL_MINUTES = 8
+        val SUPPORTED_HEARTBEAT_INTERVALS = listOf(4, 8, 12)
+
+        private const val KEY_SLEEP_SCHEDULE_ENABLED = "sleep_schedule_enabled"
+        private const val KEY_SLEEP_START_HOUR = "sleep_start_hour"
+        private const val KEY_SLEEP_END_HOUR = "sleep_end_hour"
+        private const val KEY_IS_SLEEPING_NOW = "is_sleeping_now"
+        private const val KEY_LOW_BATTERY_PAUSE_ENABLED = "low_battery_pause_enabled"
+        private const val KEY_LOW_BATTERY_PAUSED = "low_battery_paused"
+        private const val KEY_HEARTBEAT_INTERVAL_MINUTES = "heartbeat_interval_minutes"
+        private const val KEY_DOZE_MODE_TYPE = "doze_mode_type"
+        private const val KEY_DISABLE_APP_FREEZER = "disable_app_freezer"
     }
 }
