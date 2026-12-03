@@ -32,7 +32,14 @@
 
 ## 📥 Download & Install
 
-1. Open **[Releases → Latest](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Freleases%2Flatest)** and download `HyperPush-vX.X.X-release.apk` from **Assets**.
+1. Open <p>
+  <a href="https://github.com/Abed-01/HyperPush/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20APK-0B0B0D?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
+  </a>
+  <a href="https://github.com/RikkaApps/Shizuku/releases/latest">
+    <img src="https://img.shields.io/badge/Shizuku-Supported-141417?style=for-the-badge" alt="Shizuku Supported" />
+  </a>
+</p> and download `HyperPush-vX.X.X-release.apk` from **Assets**.
 2. Install the APK on your phone *(allow **Install unknown apps** if prompted)*.
 3. Future updates appear automatically inside **HyperPush** with a 1-tap **Download & Install** popup.
 
