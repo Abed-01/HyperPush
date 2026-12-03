@@ -76,6 +76,6 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: HyperPush v1.0.${{ github.run_number }}
-          generate_release_notes: true
+          body_path: CHANGELOG_LATEST.md
           make_latest: true
           files: HyperPush-v1.0.${{ github.run_number }}-release.apk
