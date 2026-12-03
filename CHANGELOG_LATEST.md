@@ -1,7 +1,12 @@
-### What's New in HyperPush v2
-- **Animated Power Core Orb:** Classic minimal centered ON/OFF power button with smooth ripple & orbit animations.
-- **Floating 3-Tab Pill Dock:** Clean rounded floating navigation bar with a dedicated top-right Settings gear.
-- **Live Console on Home:** Authentic obsidian telemetry console with `5228` port status, live pings, and 1-tap Run.
-- **Sleep Schedule (Night Auto-Doze):** Automatically pauses overnight to save standby battery and resumes in the morning.
-- **Smart Battery Guard:** Low-battery auto-pause (<15%), offline network-aware ping skip, 4m/8m/12m interval selector, Deep-Only Doze, and optional App Freezer.
-- 
+### What's New in HyperPush v3.0 — Zero-Lag Global Edition
+
+- **Zero-Lag Battery Architecture:** Keeps Android's kernel App Freezer active for unused background apps, defaults to Deep-Only Doze, and eliminates redundant Shizuku Heartbeat wake-ups so your phone stays cool, fast, and battery-friendly.
+- **Unified Sculpted Minimal UI:** Refined S2-C sculpted card depth and rounded corners across all screens, clean text-free switches, crisp monochrome vector icons (zero emojis), and unified minimal sans typography (monospace reserved exclusively for Live Console).
+- **Collapsible Settings & Precision Dial:** Reorganized Settings into clean collapsible groups (`China to Global` & `Battery & Engine`) paired with an interactive 31-tick circular **Heartbeat Interval Dial** (`4m–16m` + `Automatic`).
+- **Safe China ROM Bloatware Cleaner:** Curated, 100% reversible Shizuku debloater for RAM/battery-draining Chinese apps, ads, and background daemons (`analytics`, `msa`, `miui.daemon`, `bugreport`, GetApps, XiaoAi, Mi Browser, CN feeds & keyboards) with hardcoded anti-bootloop protection and 1-tap **Restore All**.
+- **Per-Feature App Control:** Keeps **Apps Guard** strictly for Notification Delay while letting you choose exact target apps individually for **Download Guard**, **Incoming Call Wake**, **Prevent App Freeze**, **On-Demand Contacts**, and **Photos & Drive Sync**.
+- **Background Download Guard:** Prevents Chrome, browsers, and System Download Manager from pausing or stopping downloads when minimized or screen-off.
+- **Gboard Everywhere & SMS OTP Fix:** Disables MIUI's forced Chinese Secure Keyboard in password fields and unlocks background SMS OTP auto-fill for banking/payment apps.
+- **Zero-Idle On-Demand Contacts Guard:** Fixes missing Google Contacts names in Dialer and WhatsApp (including Dual Apps) without continuous background polling, plus a 1-tap **Sync** action.
+- **Smart Battery Guard:** Adds **Night Doze Schedule** (`1:00 AM–7:00 AM`), **Low-Battery Auto-Pause** (`<15%`, auto-resumes on charge), offline/screen-on ping skip, and **Wi-Fi Always-On** during sleep.
+- **Auto-Reapply & Diagnostics:** Silent auto-reapply when Shizuku starts after reboot, 1-tap `Messaging`/`Downloads`/`VPN`/`Watch` presets, live `ACTIVE` standby bucket status, `GMS / GSF / 5228 / DOZE` Push Stack Health check, hidden 24-hour **Notification History** & **Default Apps** shortcuts, and **JSON Config Backup & Restore**.
