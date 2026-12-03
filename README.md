@@ -2,17 +2,16 @@
 
 **Instant Notification Delivery Engine for Xiaomi HyperOS / China ROM — No Root Required**
 
-&lt;p&gt;
-  &lt;a href=&quot;https://github.com/Abed-01/HyperPush/releases/latest&quot;&gt;
-    &lt;img src=&quot;https://img.shields.io/badge/Download-Latest%20APK-0B0B0D?style=for-the-badge&amp;logo=android&amp;logoColor=white&quot; alt=&quot;Download Latest APK&quot; /&gt;
-  &lt;/a&gt;
-  &lt;a href=&quot;https://github.com/RikkaApps/Shizuku/releases/latest&quot;&gt;
-    &lt;img src=&quot;https://img.shields.io/badge/Shizuku-Required%20for%20Turbo-141417?style=for-the-badge&quot; alt=&quot;Shizuku Supported&quot; /&gt;
-  &lt;/a&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/Android-8.0%2B-27272A?style=for-the-badge&quot; alt=&quot;Android 8.0+&quot; /&gt;
-&lt;/p&gt;
+<p>
+  <a href="https://github.com/Abed-01/HyperPush/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20APK-0B0B0D?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
+  </a>
+  <a href="https://github.com/RikkaApps/Shizuku/releases/latest">
+    <img src="https://img.shields.io/badge/Shizuku-Supported-141417?style=for-the-badge" alt="Shizuku Supported" />
+  </a>
+</p>
 
-> Built with a classic monochrome minimal UI, **Dual-Arc Telemetry Power Core**, Shizuku privileged engine, Xiaomi Dual Apps (`--user 999`) support, and smart battery protection.
+*Built with a classic monochrome minimal UI, Dual-Arc Telemetry Power Core, Shizuku privileged engine, Xiaomi Dual Apps (`--user 999`) support, and smart battery protection.*
 
 ---
 
