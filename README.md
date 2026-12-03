@@ -1,6 +1,7 @@
 # ⚡ HyperPush
 
 **Instant Notification Delivery Engine for Xiaomi HyperOS / China ROM — No Root Required**
+
 *Built with a classic monochrome minimal UI, Dual-Arc Telemetry Power Core, Shizuku privileged engine, Xiaomi Dual Apps (`--user 999`) support, and smart battery protection.*
 
 ---
