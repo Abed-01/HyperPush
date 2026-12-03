@@ -8,16 +8,15 @@
 
 ## ✨ Key Features
 
-- **3-Mode Push Engine:** Switch cleanly between **Shizuku**, **Normal Keep-Alive**, and **Max (PowerKeeper Off)** modes.
+- **3-Mode Push Engine:** Switch cleanly between **Shizuku**, **Normal Keep-Alive**, and **Max (PowerKeeper Off)** modes with an animated **Dual-Arc Telemetry Power Core**.
 - **Full Google Push Stack Lock:** Whitelists `com.google.android.gms`, `com.google.android.gsf`, and `com.android.vending` across Doze, standby buckets, AppOps, and background `netpolicy`.
-- **Xiaomi Dual Apps (`--user 999`) Support:** Automatically detects cloned Dual Apps with **`DUAL`** badges and applies user-999 UID protection.
-- **Live Telemetry Console:** Real-time command logs, `mtalk.google.com:5228` FCM port status, daily ping counter, and Doze state right on the Home screen.
-- **Smart Battery Guard:**
-  - **Sleep Schedule (Night Auto-Doze):** Pauses overnight to save standby battery and auto-resumes in the morning.
-  - **Low-Battery Auto-Pause (`<15%`):** Automatically pauses when low and resumes on charge (`≥20%`).
-  - **Network & Screen-Aware Heartbeat:** Skips wake-ups when offline, in Airplane mode, or while the screen is on.
-  - **Adaptive Intervals & Deep-Only Doze:** Choose `4m` / `8m` / `12m` intervals and `Deep Only` vs `All Doze`.
-- **Quick Settings Tile & In-App Updater:** Re-apply HyperPush in 1 tap from Xiaomi Control Center after a reboot, and get clean in-app update popups from GitHub Releases.
+- **Xiaomi Dual Apps (`--user 999`) Support:** Automatically detects cloned Dual Apps with **`DUAL`** badges, original full-color icons, and user-999 UID protection.
+- **Zero-Lag Per-Feature App Control:** Keeps Android's kernel App Freezer active for unused apps while letting you pick exact target apps individually for **Download Guard**, **Incoming Call Wake**, **Prevent App Freeze**, **On-Demand Contacts**, and **Photos & Drive Sync**.
+- **Safe China ROM Bloatware Cleaner:** Curated, 100% reversible Shizuku debloater for RAM/battery-draining Chinese apps, ads, and background daemons (`analytics`, `msa`, `miui.daemon`, GetApps, XiaoAi, CN feeds & keyboards) with hardcoded anti-bootloop protection and 1-tap **Restore All**.
+- **China → Global Daily Fixes:** Disables MIUI's forced Chinese Secure Keyboard in password fields (**Gboard Everywhere**), unlocks **SMS OTP Auto-Fill** for banking/payment apps, prevents screen-off Wi-Fi drops, and includes 1-tap **Notification History (24h)** & **Default Apps** shortcuts.
+- **Smart Battery Guard:** **Night Doze Schedule** (`1:00 AM–7:00 AM`), **Low-Battery Auto-Pause** (`<15%`), offline/screen-on ping skip, **Deep-Only Doze**, and an interactive 31-tick **Heartbeat Interval Dial** (`4m–16m` + `Automatic`).
+- **Live Telemetry Console & Diagnostics:** Real-time obsidian command log on Home, `mtalk.google.com:5228` port check, `GMS / GSF / 5228 / DOZE` Push Stack Health check, live `ACTIVE` standby bucket verification, and 1-tap `Messaging / Downloads / VPN / Watch` quick presets.
+- **Auto-Reapply, Quick Tile & In-App Updater:** Silent auto-reapply when Shizuku starts after reboot, Xiaomi Control Center **Quick Settings Tile**, **JSON Config Backup & Restore**, and clean in-app update popups with **Skip** support directly from GitHub Releases.
 
 ---
 
