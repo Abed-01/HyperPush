@@ -2,8 +2,12 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -14,10 +18,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,31 +49,40 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -79,9 +95,7 @@ import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
 import com.example.ui.components.LiveConsoleCard
 import com.example.ui.components.MonochromePillButton
-import com.example.ui.components.PowerCoreOrb
 import com.example.ui.theme.HeroPillSurface
-import com.example.ui.theme.HeroSheen
 import com.example.ui.theme.HeroTextMuted
 import com.example.ui.theme.HeroTextPrimary
 import com.example.ui.theme.HyperPushTheme
@@ -389,15 +403,6 @@ private fun ObsidianHeroCard(
                     colors = listOf(colors.heroStart, colors.heroEnd)
                 )
             )
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(HeroSheen, Color.Transparent),
-                        center = Offset(size.width * 0.5f, size.height * 0.35f),
-                        radius = size.width * 0.72f
-                    )
-                )
-            }
             .border(1.dp, colors.heroBorder, shape)
             .padding(20.dp)
     ) {
@@ -450,14 +455,14 @@ private fun ObsidianHeroCard(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Centerpiece: Animated Tactile Power Core Orb (108dp touch target)
+            // Centerpiece: Dual-Arc Telemetry Power Core
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                PowerCoreOrb(
+                DualArcTelemetryPowerCore(
                     isActive = isEngineActive,
-                    onToggle = onToggleEngineActive
+                    onClick = onToggleEngineActive
                 )
             }
 
@@ -494,6 +499,259 @@ private fun ObsidianHeroCard(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+    }
+}
+
+private val LeftWingHeights = listOf(10.dp, 18.dp, 28.dp, 36.dp, 22.dp)
+private val RightWingHeights = listOf(22.dp, 36.dp, 28.dp, 18.dp, 10.dp)
+private val PowerCoreActiveInk = Color(0xFF09090B)
+
+@Composable
+private fun DualArcTelemetryPowerCore(
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "dual_arc_press_scale"
+    )
+
+    val activeFraction by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "dual_arc_active_fraction"
+    )
+
+    val arc1Alpha by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0.18f,
+        animationSpec = tween(durationMillis = 300),
+        label = "dual_arc_1_alpha"
+    )
+    val arc2Alpha by animateFloatAsState(
+        targetValue = if (isActive) 0.55f else 0.18f,
+        animationSpec = tween(durationMillis = 300),
+        label = "dual_arc_2_alpha"
+    )
+
+    val outerAngle: Float
+    val innerAngle: Float
+    if (isActive) {
+        val orbitTransition = rememberInfiniteTransition(label = "dual_arc_orbit")
+        val cw by orbitTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6_500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "dual_arc_cw"
+        )
+        val ccw by orbitTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = -360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "dual_arc_ccw"
+        )
+        outerAngle = cw
+        innerAngle = ccw
+    } else {
+        outerAngle = 0f
+        innerAngle = 0f
+    }
+
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(5f, 12f), 0f) }
+
+    val a11yLabel = if (isActive) {
+        stringResource(R.string.cd_power_orb_stop)
+    } else {
+        stringResource(R.string.cd_power_orb_start)
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Left Signal Wing (staggered outward from center: index 4 nearest orb -> index 0 outermost)
+        TelemetrySignalWing(
+            baseHeights = LeftWingHeights,
+            isActive = isActive,
+            activeFraction = activeFraction,
+            reverseStagger = true
+        )
+
+        // Center Dual-Arc Power Orb (114dp box)
+        Box(
+            modifier = Modifier
+                .size(114.dp)
+                .testTag("hero_power_core_orb"),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+
+                // Outer clockwise rotating pair (radius = 49dp, strokeWidth = 1.8dp)
+                val outerRadius = 49.dp.toPx()
+                val outerTopLeft = Offset(center.x - outerRadius, center.y - outerRadius)
+                val outerSize = Size(outerRadius * 2f, outerRadius * 2f)
+                val outerStroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+
+                drawArc(
+                    color = Color.White.copy(alpha = arc1Alpha),
+                    startAngle = -90f + outerAngle,
+                    sweepAngle = 65f,
+                    useCenter = false,
+                    topLeft = outerTopLeft,
+                    size = outerSize,
+                    style = outerStroke
+                )
+                drawArc(
+                    color = Color.White.copy(alpha = arc2Alpha),
+                    startAngle = 90f + outerAngle,
+                    sweepAngle = 65f,
+                    useCenter = false,
+                    topLeft = outerTopLeft,
+                    size = outerSize,
+                    style = outerStroke
+                )
+
+                // Inner counter-rotating dashed orbit (radius = 43dp, strokeWidth = 1dp)
+                val innerRadius = 43.dp.toPx()
+                rotate(degrees = innerAngle, pivot = center) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.16f),
+                        radius = innerRadius,
+                        center = center,
+                        style = Stroke(
+                            width = 1.dp.toPx(),
+                            pathEffect = dashEffect
+                        )
+                    )
+                }
+            }
+
+            // Tactile Center Core Button (74dp, CircleShape)
+            Surface(
+                modifier = Modifier
+                    .size(74.dp)
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    }
+                    .semantics { contentDescription = a11yLabel }
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Switch,
+                        onClick = onClick
+                    ),
+                shape = CircleShape,
+                color = if (isActive) Color.White else Color.White.copy(alpha = 0.06f),
+                border = if (isActive) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                shadowElevation = if (isActive) 12.dp else 0.dp
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PowerSettingsNew,
+                        contentDescription = null,
+                        tint = if (isActive) PowerCoreActiveInk else Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (isActive) {
+                            stringResource(R.string.hero_orb_live)
+                        } else {
+                            stringResource(R.string.hero_orb_start)
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 8.5.sp,
+                            letterSpacing = 2.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (isActive) PowerCoreActiveInk else Color.White.copy(alpha = 0.82f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // Right Signal Wing (exact mirror: index 0 nearest orb -> index 4 outermost)
+        TelemetrySignalWing(
+            baseHeights = RightWingHeights,
+            isActive = isActive,
+            activeFraction = activeFraction,
+            reverseStagger = false
+        )
+    }
+}
+
+@Composable
+private fun TelemetrySignalWing(
+    baseHeights: List<Dp>,
+    isActive: Boolean,
+    activeFraction: Float,
+    reverseStagger: Boolean
+) {
+    val waveTransition = rememberInfiniteTransition(label = "telemetry_wing_wave")
+
+    val barScales = baseHeights.indices.map { index ->
+        val distFromCenter = if (reverseStagger) (baseHeights.lastIndex - index) else index
+        val phaseOffsetMs = distFromCenter * 185
+        val animated by waveTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1_150, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(
+                    offsetMillis = phaseOffsetMs,
+                    offsetType = StartOffsetType.FastForward
+                )
+            ),
+            label = "wing_bar_$index"
+        )
+        if (isActive) animated else 0.35f
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        baseHeights.forEachIndexed { index, baseHeight ->
+            val waveScale = barScales[index]
+            val activeHeight = baseHeight * waveScale
+            val targetHeight = 4.dp + (activeHeight - 4.dp) * activeFraction
+
+            val normalizedWave = ((waveScale - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val activeAlpha = 0.45f + 0.50f * normalizedWave
+            val barAlpha = 0.20f + (activeAlpha - 0.20f) * activeFraction
+
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(targetHeight.coerceAtLeast(4.dp))
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = barAlpha))
+            )
         }
     }
 }
