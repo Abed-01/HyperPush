@@ -92,23 +92,12 @@ Tap the **Settings (⚙)** icon in the top-right corner of **Home**:
 
 ## ❓ FAQ
 
-&lt;details&gt;
-&lt;summary&gt;&lt;strong&gt;Do I need to re-apply HyperPush after restarting my phone?&lt;/strong&gt;&lt;/summary&gt;
-&lt;br /&gt;
-Android resets Doze mode on reboot. &lt;strong&gt;HyperPush&lt;/strong&gt; sends a 1-tap reminder notification after restart — or simply swipe down Xiaomi Control Center and tap the &lt;strong&gt;HyperPush Quick Settings Tile&lt;/strong&gt;.
-&lt;/details&gt;
-
-&lt;details&gt;
-&lt;summary&gt;&lt;strong&gt;Why does PowerKeeper switch back to ENABLED on HyperOS China ROM?&lt;/strong&gt;&lt;/summary&gt;
-&lt;br /&gt;
-Newer HyperOS China ROM builds protect &lt;code&gt;com.miui.powerkeeper&lt;/code&gt; at the OS level against non-root shell commands. Use standard &lt;strong&gt;Shizuku Mode&lt;/strong&gt; with Autostart ON on your 3–4 main messaging apps for consistent instant notifications.
-&lt;/details&gt;
-
-&lt;details&gt;
-&lt;summary&gt;&lt;strong&gt;What does 5228 OK in the Live Console mean?&lt;/strong&gt;&lt;/summary&gt;
-&lt;br /&gt;
-Google Firebase Cloud Messaging (FCM) delivers push notifications over TCP port &lt;code&gt;5228&lt;/code&gt; (&lt;code&gt;mtalk.google.com&lt;/code&gt;). &lt;code&gt;5228 OK&lt;/code&gt; confirms your Wi-Fi or mobile network is not blocking Google&#39;s push channel.
-&lt;/details&gt;
+Q: Do I need to re-apply HyperPush after restarting my phone?
+Android resets Doze mode on reboot. HyperPush sends a 1-tap reminder notification after restart—or simply swipe down Xiaomi Control Center and tap the HyperPush Quick Settings Tile to re-apply instantly.
+​Q: Why does PowerKeeper switch back to ENABLED on my HyperOS China ROM?
+Newer HyperOS China ROM builds protect com.miui.powerkeeper at the OS level against non-root shell commands. Use standard Shizuku Mode + Autostart ON for your 3–4 main messaging apps for rock-solid, zero-bug instant notifications.
+​Q: Why is 5228 shown in the Live Console?
+Google Firebase Cloud Messaging (FCM) delivers push notifications over TCP port 5228 (mtalk.google.com). 5228 OK confirms your Wi-Fi or mobile carrier is not blocking Google's push channel.
 
 ---
 
