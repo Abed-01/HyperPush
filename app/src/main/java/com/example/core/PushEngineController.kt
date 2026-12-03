@@ -2,6 +2,9 @@ package com.example.core
 
 import android.content.Context
 import com.example.data.AppTargetKey
+import com.example.data.DebloatAppItem
+import com.example.data.DebloatCategory
+import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import com.example.service.HeartbeatReceiver
 import com.example.service.HyperPushService
@@ -33,8 +36,8 @@ data class EngineActionResult(
 )
 
 /**
- * Coordinates the real Shizuku privileged shell executor (including PowerKeeper controls)
- * and the Normal Mode foreground keep-alive + FCM heartbeat service.
+ * Coordinates the real Shizuku privileged shell executor (including PowerKeeper, CN Debloater,
+ * and per-feature China-to-Global rules) and the Normal Mode keep-alive + FCM heartbeat service.
  */
 class PushEngineController(context: Context) {
 
@@ -113,14 +116,9 @@ class PushEngineController(context: Context) {
                     HeartbeatReceiver.sendFcmHeartbeat(appContext, logToActivity = true)
                 }
 
-                val msg = if (pkRestored) {
-                    "PowerKeeper restored"
-                } else {
-                    batch.summary
-                }
                 EngineActionResult(
                     success = batch.allSucceeded,
-                    message = msg
+                    message = if (pkRestored) "PowerKeeper restored" else batch.summary
                 )
             }
 
@@ -223,7 +221,6 @@ class PushEngineController(context: Context) {
             )
         }
         if (preferences.getDozeModeType() == HyperPushPreferences.DOZE_MODE_DEEP_ONLY) {
-            // Re-enable light doze first before disabling deep only
             ShizukuShellExecutor.exec("dumpsys deviceidle enable light", preferences, recordLog = false)
         }
         val res = ShizukuShellExecutor.disableDoze(preferences)
@@ -231,32 +228,6 @@ class PushEngineController(context: Context) {
             success = res.success,
             message = if (res.success) {
                 "Doze mode applied ($label)"
-            } else {
-                res.error.ifBlank { "Shizuku command failed" }
-            }
-        )
-    }
-
-    suspend fun applyAppFreezerChange(
-        disableFreezer: Boolean,
-        isEngineActive: Boolean,
-        mode: PushMode
-    ): EngineActionResult = withContext(Dispatchers.IO) {
-        if (!isEngineActive || !mode.isShizukuBacked) {
-            return@withContext EngineActionResult(
-                success = true,
-                message = if (disableFreezer) "App Freezer disable saved" else "App Freezer default saved"
-            )
-        }
-        val res = if (disableFreezer) {
-            ShizukuShellExecutor.disableDoze(preferences)
-        } else {
-            ShizukuShellExecutor.restoreAppFreezer(preferences)
-        }
-        EngineActionResult(
-            success = res.success,
-            message = if (res.success) {
-                if (disableFreezer) "App Freezer disabled" else "App Freezer restored"
             } else {
                 res.error.ifBlank { "Shizuku command failed" }
             }
@@ -496,17 +467,10 @@ class PushEngineController(context: Context) {
             )
         }
         val res = ShizukuShellExecutor.enablePowerKeeper(preferences)
-        if (res.success) {
-            EngineActionResult(
-                success = true,
-                message = "PowerKeeper restored"
-            )
-        } else {
-            EngineActionResult(
-                success = false,
-                message = res.error.ifBlank { "Failed to restore PowerKeeper" }
-            )
-        }
+        EngineActionResult(
+            success = res.success,
+            message = if (res.success) "PowerKeeper restored" else res.error.ifBlank { "Failed to restore PowerKeeper" }
+        )
     }
 
     suspend fun refreshDozeStatusIfLinked(): String = withContext(Dispatchers.IO) {
@@ -545,49 +509,133 @@ class PushEngineController(context: Context) {
 
     suspend fun applyDownloadGuardToggle(
         enabled: Boolean,
-        isEngineActive: Boolean,
-        mode: PushMode
+        selectedAppKeys: Set<String>
     ): EngineActionResult = withContext(Dispatchers.IO) {
-        if (!isEngineActive || !mode.isShizukuBacked || !ShizukuShellExecutor.isShizukuReady()) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
             return@withContext EngineActionResult(
                 success = true,
-                message = if (enabled) "Background Download Guard enabled" else "Background Download Guard disabled"
+                message = if (enabled) "Download Guard saved" else "Download Guard disabled"
             )
         }
-        val results = ShizukuShellExecutor.applyDownloadGuard(appContext, enabled, preferences)
-        val ok = results.isEmpty() || results.any { it.success }
+        ShizukuShellExecutor.applyDownloadGuard(appContext, enabled, selectedAppKeys, preferences)
         EngineActionResult(
-            success = ok,
-            message = if (ok) {
-                if (enabled) "Background Download Guard locked" else "Background Download Guard removed"
-            } else {
-                results.firstOrNull { !it.success }?.error?.ifBlank { "Shizuku command failed" }
-                    ?: "Shizuku command failed"
-            }
+            success = true,
+            message = if (enabled) "Download Guard applied (${selectedAppKeys.size} apps)" else "Download Guard removed"
         )
     }
 
     suspend fun applyCallWakeFixToggle(
         enabled: Boolean,
-        isEngineActive: Boolean,
-        mode: PushMode,
-        protectedPackages: Set<String>
+        selectedAppKeys: Set<String>
     ): EngineActionResult = withContext(Dispatchers.IO) {
-        if (!enabled || !isEngineActive || !mode.isShizukuBacked || !ShizukuShellExecutor.isShizukuReady()) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
             return@withContext EngineActionResult(
                 success = true,
-                message = if (enabled) "Incoming Call Lock-Screen Wake enabled" else "Incoming Call Lock-Screen Wake disabled"
+                message = if (enabled) "Incoming Call Wake saved" else "Incoming Call Wake disabled"
             )
         }
-        protectedPackages.forEach { rawKey ->
-            val (userId, pkg) = AppTargetKey.parse(rawKey)
-            ShizukuShellExecutor.protectApp(appContext, pkg, userId, preferences)
+        if (selectedAppKeys.isEmpty()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "Call Wake enabled — select apps to apply" else "Incoming Call Wake disabled"
+            )
         }
+        ShizukuShellExecutor.applyCallWakeFix(enabled, selectedAppKeys, preferences)
         EngineActionResult(
             success = true,
-            message = "Call wake permissions applied to protected apps"
+            message = if (enabled) "Call Wake applied (${selectedAppKeys.size} apps)" else "Call Wake reset"
         )
     }
+
+    suspend fun applyAntiFreezeToggle(
+        enabled: Boolean,
+        selectedAppKeys: Set<String>
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "Prevent App Freeze saved" else "Prevent App Freeze disabled"
+            )
+        }
+        ShizukuShellExecutor.applyAntiFreeze(appContext, enabled, selectedAppKeys, preferences)
+        EngineActionResult(
+            success = true,
+            message = if (enabled) {
+                if (selectedAppKeys.isEmpty()) "Anti-Freeze ON — select apps to keep unfrozen"
+                else "Anti-Freeze locked (${selectedAppKeys.size} apps)"
+            } else {
+                "Per-app Anti-Freeze cleared"
+            }
+        )
+    }
+
+    suspend fun applyCloudBackupToggle(
+        enabled: Boolean,
+        selectedAppKeys: Set<String>
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "Photos & Drive Sync saved" else "Photos & Drive Sync disabled"
+            )
+        }
+        ShizukuShellExecutor.applyCloudBackupSync(appContext, enabled, selectedAppKeys, preferences)
+        EngineActionResult(
+            success = true,
+            message = if (enabled) "Cloud Backup Sync applied (${selectedAppKeys.size} apps)" else "Cloud Backup Sync cleared"
+        )
+    }
+
+    suspend fun applyContactsSyncGuardToggle(
+        enabled: Boolean,
+        selectedAppKeys: Set<String>
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "On-Demand Contacts Guard saved" else "On-Demand Contacts Guard disabled"
+            )
+        }
+        ShizukuShellExecutor.applyContactsSyncGuard(appContext, enabled, selectedAppKeys, preferences)
+        EngineActionResult(
+            success = true,
+            message = if (enabled) "Contacts Sync Guard applied (${selectedAppKeys.size} apps)" else "Contacts Sync Guard removed"
+        )
+    }
+
+    suspend fun applyGboardInPasswordsToggle(enabled: Boolean): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(
+                    success = true,
+                    message = if (enabled) "Gboard in Passwords saved" else "MIUI Secure Keyboard restored"
+                )
+            }
+            val res = ShizukuShellExecutor.applyGboardInPasswords(enabled, preferences)
+            EngineActionResult(
+                success = res.success,
+                message = if (res.success) {
+                    if (enabled) "Gboard enabled in password fields" else "MIUI Secure Keyboard restored"
+                } else {
+                    res.error.ifBlank { "Shizuku command failed" }
+                }
+            )
+        }
+
+    suspend fun applySmsOtpAutoFillToggle(enabled: Boolean): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(
+                    success = true,
+                    message = if (enabled) "SMS OTP Auto-Fill saved" else "SMS OTP Auto-Fill reset"
+                )
+            }
+            val res = ShizukuShellExecutor.applySmsOtpAutoFill(appContext, enabled, preferences)
+            EngineActionResult(
+                success = res.success,
+                message = if (enabled) "SMS OTP Auto-Fill allowed" else "SMS OTP Auto-Fill reset"
+            )
+        }
 
     suspend fun applyWifiAlwaysOnToggle(
         enabled: Boolean,
@@ -597,64 +645,99 @@ class PushEngineController(context: Context) {
         if (!isEngineActive || !mode.isShizukuBacked || !ShizukuShellExecutor.isShizukuReady()) {
             return@withContext EngineActionResult(
                 success = true,
-                message = if (enabled) "Wi-Fi Always-On During Sleep saved" else "Wi-Fi Sleep Policy default saved"
+                message = if (enabled) "Wi-Fi Always-On saved" else "Wi-Fi Sleep Policy default saved"
             )
         }
         val res = ShizukuShellExecutor.applyWifiSleepPolicy(enabled, preferences)
         EngineActionResult(
             success = res.success,
             message = if (res.success) {
-                if (enabled) "Wi-Fi sleep policy set to Always-On (2)" else "Wi-Fi sleep policy restored (0)"
+                if (enabled) "Wi-Fi sleep policy set to Always-On" else "Wi-Fi sleep policy restored"
             } else {
                 res.error.ifBlank { "Shizuku command failed" }
             }
         )
     }
 
-    suspend fun applyRamTuningToggle(
-        enabled: Boolean,
-        isEngineActive: Boolean,
-        mode: PushMode
-    ): EngineActionResult = withContext(Dispatchers.IO) {
-        if (!ShizukuShellExecutor.isShizukuReady()) {
-            return@withContext EngineActionResult(
-                success = true,
-                message = if (enabled) "RAM Killer Tuning (64 cached) saved" else "RAM Killer Tuning reset saved"
-            )
-        }
-        val res = ShizukuShellExecutor.applyRamTuning(enabled, preferences)
-        EngineActionResult(
-            success = res.success,
-            message = if (res.success) {
-                if (enabled) "Max cached processes set to 64" else "Max cached processes restored to default"
-            } else {
-                res.error.ifBlank { "Shizuku command failed" }
-            }
-        )
-    }
-
-    suspend fun applyAdCleanerToggle(enabled: Boolean): EngineActionResult =
+    suspend fun applyRamTuningToggle(enabled: Boolean): EngineActionResult =
         withContext(Dispatchers.IO) {
             if (!ShizukuShellExecutor.isShizukuReady()) {
                 return@withContext EngineActionResult(
-                    success = false,
-                    message = "Shizuku not linked — grant access first"
+                    success = true,
+                    message = if (enabled) "RAM Killer Tuning (64 cached) saved" else "RAM Killer Tuning reset saved"
                 )
             }
-            val results = ShizukuShellExecutor.applyAdCleaner(enabled, preferences)
-            val ok = results.any { it.success }
+            val res = ShizukuShellExecutor.applyRamTuning(enabled, preferences)
             EngineActionResult(
-                success = ok,
-                message = if (ok) {
-                    if (enabled) {
-                        "Xiaomi Ad & Analytics telemetry disabled"
-                    } else {
-                        "Xiaomi Ad & Analytics packages restored"
-                    }
+                success = res.success,
+                message = if (res.success) {
+                    if (enabled) "Max cached processes set to 64" else "Max cached processes restored to default"
                 } else {
-                    results.firstOrNull { !it.success }?.error?.ifBlank { "Ad Cleaner command failed" }
-                        ?: "Ad Cleaner command failed"
+                    res.error.ifBlank { "Shizuku command failed" }
                 }
+            )
+        }
+
+    suspend fun removeBloatPackage(pkg: String): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(false, "Shizuku not linked — grant access first")
+        }
+        val res = ShizukuShellExecutor.removeBloatPackage(pkg, preferences)
+        EngineActionResult(
+            success = res.success,
+            message = if (res.success) "Removed $pkg" else res.error.ifBlank { "Failed to remove $pkg" }
+        )
+    }
+
+    suspend fun restoreBloatPackage(pkg: String): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(false, "Shizuku not linked — grant access first")
+        }
+        val res = ShizukuShellExecutor.restoreBloatPackage(pkg, preferences)
+        EngineActionResult(
+            success = res.success,
+            message = if (res.success) "Restored $pkg" else res.error.ifBlank { "Failed to restore $pkg" }
+        )
+    }
+
+    suspend fun cleanSafeBloatware(
+        items: List<DebloatAppItem>,
+        hasAlternativeKeyboard: Boolean
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(false, "Shizuku not linked — grant access first")
+        }
+        val targets = items.filter { item ->
+            !item.isRemoved &&
+                (item.category != DebloatCategory.KEYBOARDS || hasAlternativeKeyboard)
+        }
+        var removedCount = 0
+        for (item in targets) {
+            if (ShizukuShellExecutor.removeBloatPackage(item.packageName, preferences).success) {
+                removedCount++
+            }
+        }
+        EngineActionResult(
+            success = true,
+            message = if (removedCount > 0) "Cleaned $removedCount CN bloatware packages" else "All safe CN bloatware already cleaned"
+        )
+    }
+
+    suspend fun restoreAllBloatware(items: List<DebloatAppItem>): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(false, "Shizuku not linked — grant access first")
+            }
+            val targets = items.filter { it.isRemoved }
+            var restoredCount = 0
+            for (item in targets) {
+                if (ShizukuShellExecutor.restoreBloatPackage(item.packageName, preferences).success) {
+                    restoredCount++
+                }
+            }
+            EngineActionResult(
+                success = true,
+                message = if (restoredCount > 0) "Restored $restoredCount packages" else "No removed packages to restore"
             )
         }
 
@@ -678,7 +761,7 @@ class PushEngineController(context: Context) {
     suspend fun autoReapplyOnShizukuStart(): EngineActionResult = withContext(Dispatchers.IO) {
         val res = applyActiveState()
         preferences.appendCommandLog(
-            com.example.data.EngineCommandLog(
+            EngineCommandLog(
                 timestampMs = System.currentTimeMillis(),
                 command = "auto-reapply --shizuku-ready",
                 success = res.success,
@@ -688,6 +771,14 @@ class PushEngineController(context: Context) {
         EngineActionResult(
             success = res.success,
             message = "Auto-reapplied on Shizuku start"
+        )
+    }
+
+    suspend fun triggerContactsSyncNow(): EngineActionResult = withContext(Dispatchers.IO) {
+        ShizukuShellExecutor.triggerContactsSyncNow(appContext, preferences)
+        EngineActionResult(
+            success = true,
+            message = "Contacts sync triggered"
         )
     }
 }

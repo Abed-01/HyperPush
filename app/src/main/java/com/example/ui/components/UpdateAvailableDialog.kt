@@ -58,7 +58,6 @@ import com.example.ui.theme.HeroSheen
 import com.example.ui.theme.HeroTextMuted
 import com.example.ui.theme.HeroTextPrimary
 import com.example.ui.theme.HyperPushTheme
-import com.example.ui.theme.JetBrainsMonoFamily
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -169,7 +168,6 @@ fun UpdateAvailableDialog(
                                         updateInfo.versionName
                                     ),
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFamily,
                                         fontSize = 10.5.sp
                                     ),
                                     color = HeroTextPrimary
@@ -182,7 +180,6 @@ fun UpdateAvailableDialog(
                         Text(
                             text = stringResource(R.string.update_dialog_new_release),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = JetBrainsMonoFamily,
                                 fontSize = 10.sp,
                                 letterSpacing = 1.4.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -225,7 +222,6 @@ fun UpdateAvailableDialog(
                                     Text(
                                         text = block.title,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFamily,
                                             fontSize = 10.sp,
                                             letterSpacing = 1.1.sp,
                                             fontWeight = FontWeight.SemiBold
@@ -298,7 +294,6 @@ fun UpdateAvailableDialog(
                             Text(
                                 text = progressLabel,
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = JetBrainsMonoFamily,
                                     fontWeight = FontWeight.Medium
                                 ),
                                 color = colors.primaryText

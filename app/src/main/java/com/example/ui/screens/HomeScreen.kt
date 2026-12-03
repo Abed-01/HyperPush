@@ -99,7 +99,6 @@ import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
 import com.example.ui.theme.HeroTextPrimary
 import com.example.ui.theme.HyperPushTheme
-import com.example.ui.theme.JetBrainsMonoFamily
 
 private val HeroLiveDotGreen = Color(0xFF22C55E)
 
@@ -431,7 +430,6 @@ private fun ObsidianHeroCard(
                     Text(
                         text = statusPillLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
                             fontSize = 10.sp,
                             letterSpacing = 0.7.sp
                         ),
@@ -443,7 +441,6 @@ private fun ObsidianHeroCard(
                 Text(
                     text = "$latencyLabel · $pushHealthPercent%",
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = JetBrainsMonoFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     ),
@@ -682,7 +679,6 @@ private fun DualArcTelemetryPowerCore(
                             stringResource(R.string.hero_orb_start)
                         },
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
                             fontSize = 8.5.sp,
                             letterSpacing = 2.sp,
                             fontWeight = FontWeight.SemiBold
@@ -897,7 +893,6 @@ private fun BentoMetricsRow(
                     Text(
                         text = "${heartbeatIntervalMinutes}m",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
                             fontSize = 10.sp
                         ),
                         color = colors.primaryText
@@ -1013,7 +1008,6 @@ private fun BentoMetricsRow(
                 Text(
                     text = "$pushHealthPercent%",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = colors.primaryText
@@ -1134,7 +1128,6 @@ private fun ProtectedAppsPreviewCard(
                                     Text(
                                         text = "2",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFamily,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.SemiBold
                                         ),

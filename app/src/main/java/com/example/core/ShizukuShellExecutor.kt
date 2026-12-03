@@ -1,8 +1,12 @@
 package com.example.core
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Bundle
+import android.provider.ContactsContract
 import com.example.data.AppTargetKey
+import com.example.data.CnDebloaterRepository
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +44,19 @@ data class PushDiagnosticResult(
 
 object ShizukuShellExecutor {
 
+    // HARD ANTI-BOOTLOOP GUARDRAIL: NEVER allow disabling, suspending, or uninstalling these packages
+    val BOOTLOOP_PROTECTED_PACKAGES: Set<String> = setOf(
+        "com.miui.securitycenter",
+        "com.xiaomi.finddevice",
+        "com.android.systemui",
+        "com.miui.home",
+        "com.xiaomi.account",
+        "com.miui.miwallpaper",
+        "com.xiaomi.xmsf",
+        "com.google.android.gms",
+        "com.google.android.gsf"
+    )
+
     private val GOOGLE_PUSH_PACKAGES = listOf(
         "com.google.android.gms",
         "com.google.android.gsf",
@@ -49,20 +66,35 @@ object ShizukuShellExecutor {
         "com.google.android.gms",
         "com.google.android.gsf"
     )
-    val DOWNLOAD_GUARD_PACKAGES = listOf(
+    private val SYSTEM_DOWNLOAD_PACKAGES = listOf(
         "com.android.providers.downloads",
-        "com.android.providers.downloads.ui",
+        "com.android.providers.downloads.ui"
+    )
+    val DEFAULT_DOWNLOAD_BROWSER_PACKAGES = listOf(
         "com.android.chrome",
         "com.brave.browser",
         "com.microsoft.emmx",
         "org.mozilla.firefox",
         "com.opera.browser"
     )
-    // Strictly limited ONLY to Xiaomi ad & analytics telemetry — NEVER touch securitycenter, finddevice, or systemui
+    val DEFAULT_CLOUD_BACKUP_PACKAGES = listOf(
+        "com.google.android.apps.photos",
+        "com.google.android.apps.docs"
+    )
+    private val SYSTEM_CONTACTS_PACKAGES = listOf(
+        "com.google.android.syncadapters.contacts",
+        "com.android.providers.contacts"
+    )
+    val DEFAULT_CONTACTS_USER_PACKAGES = listOf(
+        "com.whatsapp",
+        "com.google.android.contacts",
+        "com.android.contacts"
+    )
     val SAFE_AD_PACKAGES = listOf(
         "com.miui.analytics",
         "com.miui.systemAdSolution"
     )
+
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val COMMAND_TIMEOUT_MS = 10_000L
     private const val USER_DUAL_APPS = AppTargetKey.USER_DUAL
@@ -223,7 +255,6 @@ object ShizukuShellExecutor {
                     error = "Failed to spawn Shizuku shell process"
                 )
             } else {
-                // Close stdin immediately so sh never blocks waiting for input
                 try {
                     process.outputStream.close()
                 } catch (_: Throwable) {
@@ -292,6 +323,96 @@ object ShizukuShellExecutor {
             )
         }
         result
+    }
+
+    suspend fun removeBloatPackage(
+        pkg: String,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult = withContext(Dispatchers.IO) {
+        if (!VALID_PACKAGE_REGEX.matches(pkg) ||
+            pkg in BOOTLOOP_PROTECTED_PACKAGES ||
+            pkg !in CnDebloaterRepository.SAFE_DEBLOAT_ALLOWLIST
+        ) {
+            return@withContext ShellResult(
+                success = false,
+                exitCode = -1,
+                output = "",
+                error = "Blocked by anti-bootloop guardrail"
+            )
+        }
+
+        val candidates = listOf(
+            "pm uninstall -k --user 0 $pkg",
+            "pm disable-user --user 0 $pkg",
+            "pm suspend --user 0 $pkg"
+        )
+        if (!isShizukuReady()) {
+            return@withContext exec(candidates.first(), preferences, recordLog = true)
+        }
+
+        var lastCmd = candidates.first()
+        var lastRes = ShellResult(false, -1, "", "Failed to remove $pkg")
+        for (cmd in candidates) {
+            val res = exec(cmd, preferences, recordLog = false)
+            lastCmd = cmd
+            lastRes = res
+            if (res.success) {
+                preferences?.appendCommandLog(
+                    EngineCommandLog(
+                        timestampMs = System.currentTimeMillis(),
+                        command = cmd,
+                        success = true,
+                        detail = res.output
+                    )
+                )
+                return@withContext res
+            }
+        }
+
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = lastCmd,
+                success = false,
+                detail = lastRes.error
+            )
+        )
+        lastRes
+    }
+
+    suspend fun restoreBloatPackage(
+        pkg: String,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult = withContext(Dispatchers.IO) {
+        if (!VALID_PACKAGE_REGEX.matches(pkg) || pkg !in CnDebloaterRepository.SAFE_DEBLOAT_ALLOWLIST) {
+            return@withContext ShellResult(
+                success = false,
+                exitCode = -1,
+                output = "",
+                error = "Package not in debloater catalog"
+            )
+        }
+
+        val commands = listOf(
+            "cmd package install-existing $pkg",
+            "pm unsuspend --user 0 $pkg",
+            "pm enable $pkg"
+        )
+        if (!isShizukuReady()) {
+            return@withContext exec(commands.first(), preferences, recordLog = true)
+        }
+
+        val results = commands.map { cmd -> exec(cmd, preferences, recordLog = false) }
+        val best = results.lastOrNull { it.success } ?: results.last()
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "restore-package $pkg",
+                success = best.success,
+                detail = if (best.success) "Restored" else best.error
+            )
+        )
+        best
     }
 
     suspend fun disablePowerKeeper(preferences: HyperPushPreferences? = null): ShellResult {
@@ -396,9 +517,14 @@ object ShizukuShellExecutor {
         }
     }
 
+    suspend fun enforceKernelFreezerDefault(preferences: HyperPushPreferences? = null) {
+        if (!isShizukuReady()) return
+        exec("settings put global cached_apps_freezer default", preferences, recordLog = false)
+        exec("device_config delete activity_manager_native_boot use_freezer", preferences, recordLog = false)
+    }
+
     suspend fun disableDoze(preferences: HyperPushPreferences? = null): ShellResult {
         val dozeMode = preferences?.getDozeModeType() ?: HyperPushPreferences.DOZE_MODE_DEEP_ONLY
-        val disableFreezer = preferences?.isDisableAppFreezer() ?: false
         val dozeCommand = if (dozeMode == HyperPushPreferences.DOZE_MODE_ALL) {
             "dumpsys deviceidle disable all"
         } else {
@@ -410,15 +536,8 @@ object ShizukuShellExecutor {
         }
 
         val dozeRes = exec(dozeCommand, preferences)
-        var freezerRes: ShellResult? = null
-        var deviceConfigRes: ShellResult? = null
-        if (disableFreezer) {
-            freezerRes = exec("settings put global cached_apps_freezer disabled", preferences)
-            deviceConfigRes = exec(
-                "device_config put activity_manager_native_boot use_freezer false",
-                preferences
-            )
-        }
+        // Zero-Lag Battery Architecture: ALWAYS keep global Android Kernel App Freezer ON (default)
+        enforceKernelFreezerDefault(preferences)
         if (dozeRes.success) {
             val statusLabel = if (dozeMode == HyperPushPreferences.DOZE_MODE_ALL) {
                 "ALL OFF"
@@ -427,11 +546,7 @@ object ShizukuShellExecutor {
             }
             preferences?.setDozeStatusLabel(statusLabel)
         }
-        return if (dozeRes.success) {
-            dozeRes
-        } else {
-            listOfNotNull(dozeRes, freezerRes, deviceConfigRes).firstOrNull { it.success } ?: dozeRes
-        }
+        return dozeRes
     }
 
     suspend fun enableDoze(preferences: HyperPushPreferences? = null): ShellResult {
@@ -439,7 +554,7 @@ object ShizukuShellExecutor {
             return exec("dumpsys deviceidle enable all", preferences)
         }
         val dozeRes = exec("dumpsys deviceidle enable all", preferences)
-        exec("settings put global cached_apps_freezer default", preferences)
+        enforceKernelFreezerDefault(preferences)
         if (dozeRes.success) {
             preferences?.setDozeStatusLabel("ON")
         }
@@ -451,7 +566,7 @@ object ShizukuShellExecutor {
             return exec("settings put global cached_apps_freezer default", preferences)
         }
         val res = exec("settings put global cached_apps_freezer default", preferences)
-        exec("device_config put activity_manager_native_boot use_freezer true", preferences)
+        exec("device_config delete activity_manager_native_boot use_freezer", preferences, recordLog = false)
         return res
     }
 
@@ -513,7 +628,6 @@ object ShizukuShellExecutor {
             }
         }
 
-        // If Xiaomi Dual Apps user 999 exists, also lock GMS & GSF for user 999 silently
         if (hasDualAppsUser()) {
             val user999Pkgs = exec(
                 command = "pm list packages --user $USER_DUAL_APPS",
@@ -567,6 +681,9 @@ object ShizukuShellExecutor {
         return results
     }
 
+    /**
+     * Strictly applies Notification Delay push protection to a guarded app (Tab 2).
+     */
     suspend fun protectApp(
         context: Context,
         pkg: String,
@@ -580,7 +697,6 @@ object ShizukuShellExecutor {
             return listOf(exec("dumpsys deviceidle whitelist +$pkg", preferences))
         }
 
-        val callWakeFix = preferences?.isCallWakeFixEnabled() ?: true
         val baseUid = resolvePackageUid(context, pkg)
         val commands = if (userId == USER_DUAL_APPS) {
             val dualUid = baseUid?.let { computeDualUid(it) }
@@ -592,9 +708,6 @@ object ShizukuShellExecutor {
                 "cmd appops set --user $USER_DUAL_APPS $pkg START_FOREGROUND allow",
                 "cmd appops set --user $USER_DUAL_APPS $pkg WAKE_LOCK allow"
             ).apply {
-                if (callWakeFix) {
-                    add("cmd appops set --user $USER_DUAL_APPS $pkg SYSTEM_ALERT_WINDOW allow")
-                }
                 if (dualUid != null) {
                     add("cmd netpolicy add restrict-background-whitelist $dualUid")
                 }
@@ -610,9 +723,6 @@ object ShizukuShellExecutor {
                 "cmd appops set $pkg START_FOREGROUND allow",
                 "cmd appops set $pkg WAKE_LOCK allow"
             ).apply {
-                if (callWakeFix) {
-                    add("cmd appops set $pkg SYSTEM_ALERT_WINDOW allow")
-                }
                 if (baseUid != null) {
                     add("cmd netpolicy add restrict-background-whitelist $baseUid")
                 }
@@ -621,26 +731,6 @@ object ShizukuShellExecutor {
 
         val results = commands.map { exec(it, preferences) }
 
-        if (callWakeFix) {
-            val turnScreenOnCmd = if (userId == USER_DUAL_APPS) {
-                "cmd appops set --user $USER_DUAL_APPS $pkg TURN_SCREEN_ON allow"
-            } else {
-                "cmd appops set $pkg TURN_SCREEN_ON allow"
-            }
-            val turnScreenOnRes = exec(turnScreenOnCmd, preferences, recordLog = false)
-            if (turnScreenOnRes.success) {
-                preferences?.appendCommandLog(
-                    EngineCommandLog(
-                        timestampMs = System.currentTimeMillis(),
-                        command = turnScreenOnCmd,
-                        success = true,
-                        detail = turnScreenOnRes.output
-                    )
-                )
-            }
-        }
-
-        // Best-effort silent MIUI Autostart op: ignore failure and never log ERR if unsupported
         val miuiAutostartCmd = if (userId == USER_DUAL_APPS) {
             "cmd appops set --user $USER_DUAL_APPS $pkg 10008 allow"
         } else {
@@ -700,49 +790,263 @@ object ShizukuShellExecutor {
         }
     }
 
+    /**
+     * Download Guard: applies to system Download Manager + user-selected Download Guard apps.
+     */
     suspend fun applyDownloadGuard(
         context: Context,
         enabled: Boolean,
+        selectedAppKeys: Set<String>,
         preferences: HyperPushPreferences? = null
     ): List<ShellResult> = withContext(Dispatchers.IO) {
-        val installedTargets = DOWNLOAD_GUARD_PACKAGES.filter { isPackageInstalled(context, it) }
-        if (!isShizukuReady()) {
-            val fallbackPkg = installedTargets.firstOrNull() ?: "com.android.providers.downloads"
-            val cmd = if (enabled) {
-                "dumpsys deviceidle whitelist +$fallbackPkg"
-            } else {
-                "dumpsys deviceidle whitelist -$fallbackPkg"
-            }
-            return@withContext listOf(exec(cmd, preferences))
+        val targetKeys = LinkedHashSet<String>()
+        SYSTEM_DOWNLOAD_PACKAGES.filter { isPackageInstalled(context, it) }.forEach {
+            targetKeys.add(AppTargetKey.of(it, AppTargetKey.USER_PRIMARY))
+        }
+        selectedAppKeys.forEach { targetKeys.add(AppTargetKey.normalize(it)) }
+
+        if (!isShizukuReady() || targetKeys.isEmpty()) {
+            return@withContext emptyList()
         }
 
         val results = mutableListOf<ShellResult>()
-        for (pkg in installedTargets) {
-            val uid = resolvePackageUid(context, pkg)
+        val protectedSet = preferences?.getProtectedPackages().orEmpty()
+        for (rawKey in targetKeys) {
+            val (userId, pkg) = AppTargetKey.parse(rawKey)
+            if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+            val baseUid = resolvePackageUid(context, pkg)
+            val targetUid = baseUid?.let { if (userId == USER_DUAL_APPS) computeDualUid(it) else it }
+
             if (enabled) {
+                val userPrefix = if (userId == USER_DUAL_APPS) "--user $USER_DUAL_APPS " else ""
                 val commands = mutableListOf(
                     "dumpsys deviceidle whitelist +$pkg",
-                    "am set-standby-bucket $pkg active",
-                    "am set-inactive $pkg false",
-                    "cmd appops set $pkg RUN_IN_BACKGROUND allow",
-                    "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
-                    "cmd appops set $pkg START_FOREGROUND allow",
-                    "cmd appops set $pkg WAKE_LOCK allow"
+                    "am set-standby-bucket ${userPrefix}$pkg active",
+                    "am set-inactive ${userPrefix}$pkg false",
+                    "cmd appops set ${userPrefix}$pkg RUN_IN_BACKGROUND allow",
+                    "cmd appops set ${userPrefix}$pkg RUN_ANY_IN_BACKGROUND allow",
+                    "cmd appops set ${userPrefix}$pkg START_FOREGROUND allow",
+                    "cmd appops set ${userPrefix}$pkg WAKE_LOCK allow"
                 )
-                if (uid != null) {
-                    commands.add("cmd netpolicy add restrict-background-whitelist $uid")
+                if (targetUid != null) {
+                    commands.add("cmd netpolicy add restrict-background-whitelist $targetUid")
                 }
                 commands.forEach { cmd ->
-                    results.add(exec(cmd, preferences))
+                    val res = exec(cmd, preferences, recordLog = false)
+                    if (res.success) results.add(res)
                 }
             } else {
-                results.add(exec("dumpsys deviceidle whitelist -$pkg", preferences))
-                if (uid != null) {
-                    results.add(exec("cmd netpolicy remove restrict-background-whitelist $uid", preferences))
+                if (rawKey !in protectedSet) {
+                    results.add(exec("dumpsys deviceidle whitelist -$pkg", preferences, recordLog = false))
+                    if (targetUid != null) {
+                        results.add(exec("cmd netpolicy remove restrict-background-whitelist $targetUid", preferences, recordLog = false))
+                    }
                 }
             }
         }
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "download-guard ${if (enabled) "--lock" else "--clear"} (${targetKeys.size})",
+                success = true,
+                detail = if (enabled) "Applied to ${targetKeys.size} targets" else "Cleared"
+            )
+        )
         results
+    }
+
+    /**
+     * Incoming Call Wake: applies lock-screen ring & pop-up ops ONLY to selected Call Wake apps.
+     */
+    suspend fun applyCallWakeFix(
+        enabled: Boolean,
+        selectedAppKeys: Set<String>,
+        preferences: HyperPushPreferences? = null
+    ): List<ShellResult> = withContext(Dispatchers.IO) {
+        if (!isShizukuReady() || selectedAppKeys.isEmpty()) {
+            return@withContext emptyList()
+        }
+        val results = mutableListOf<ShellResult>()
+        val modeWord = if (enabled) "allow" else "default"
+        for (rawKey in selectedAppKeys) {
+            val (userId, pkg) = AppTargetKey.parse(rawKey)
+            if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+            val userFlag = if (userId == USER_DUAL_APPS) "--user $USER_DUAL_APPS " else ""
+            val ops = listOf("SYSTEM_ALERT_WINDOW", "TURN_SCREEN_ON", "WAKE_LOCK", "RUN_IN_BACKGROUND")
+            for (op in ops) {
+                val res = exec("cmd appops set ${userFlag}$pkg $op $modeWord", preferences, recordLog = false)
+                if (res.success) results.add(res)
+            }
+        }
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "call-wake ${if (enabled) "--allow" else "--default"} (${selectedAppKeys.size})",
+                success = true,
+                detail = "Updated ${selectedAppKeys.size} apps"
+            )
+        )
+        results
+    }
+
+    /**
+     * Per-App Anti-Freeze: keeps Global Kernel App Freezer ON (default), and unfreezes ONLY selected apps.
+     */
+    suspend fun applyAntiFreeze(
+        context: Context,
+        enabled: Boolean,
+        selectedAppKeys: Set<String>,
+        preferences: HyperPushPreferences? = null
+    ): List<ShellResult> = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) return@withContext emptyList()
+        enforceKernelFreezerDefault(preferences)
+        if (selectedAppKeys.isEmpty()) return@withContext emptyList()
+
+        val results = mutableListOf<ShellResult>()
+        val protectedSet = preferences?.getProtectedPackages().orEmpty()
+        for (rawKey in selectedAppKeys) {
+            val (userId, pkg) = AppTargetKey.parse(rawKey)
+            if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+            val baseUid = resolvePackageUid(context, pkg)
+            val targetUid = baseUid?.let { if (userId == USER_DUAL_APPS) computeDualUid(it) else it }
+            val userFlag = if (userId == USER_DUAL_APPS) "--user $USER_DUAL_APPS " else ""
+
+            if (enabled) {
+                val cmds = mutableListOf(
+                    "dumpsys deviceidle whitelist +$pkg",
+                    "am set-standby-bucket ${userFlag}$pkg active",
+                    "am set-inactive ${userFlag}$pkg false",
+                    "cmd appops set ${userFlag}$pkg RUN_IN_BACKGROUND allow",
+                    "cmd appops set ${userFlag}$pkg RUN_ANY_IN_BACKGROUND allow",
+                    "cmd appops set ${userFlag}$pkg START_FOREGROUND allow"
+                )
+                if (targetUid != null) {
+                    cmds.add("cmd netpolicy add restrict-background-whitelist $targetUid")
+                }
+                cmds.forEach { cmd ->
+                    val res = exec(cmd, preferences, recordLog = false)
+                    if (res.success) results.add(res)
+                }
+            } else if (rawKey !in protectedSet) {
+                results.add(exec("dumpsys deviceidle whitelist -$pkg", preferences, recordLog = false))
+                if (targetUid != null) {
+                    results.add(exec("cmd netpolicy remove restrict-background-whitelist $targetUid", preferences, recordLog = false))
+                }
+            }
+        }
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "anti-freeze ${if (enabled) "--lock" else "--clear"} (${selectedAppKeys.size})",
+                success = true,
+                detail = "Global freezer default; ${selectedAppKeys.size} apps"
+            )
+        )
+        results
+    }
+
+    /**
+     * Photos & Drive Cloud Backup Sync: screen-off background sync whitelist ONLY for selected apps.
+     */
+    suspend fun applyCloudBackupSync(
+        context: Context,
+        enabled: Boolean,
+        selectedAppKeys: Set<String>,
+        preferences: HyperPushPreferences? = null
+    ): List<ShellResult> = withContext(Dispatchers.IO) {
+        if (!isShizukuReady() || selectedAppKeys.isEmpty()) return@withContext emptyList()
+        val results = mutableListOf<ShellResult>()
+        val protectedSet = preferences?.getProtectedPackages().orEmpty()
+
+        for (rawKey in selectedAppKeys) {
+            val (userId, pkg) = AppTargetKey.parse(rawKey)
+            if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+            val baseUid = resolvePackageUid(context, pkg)
+            val targetUid = baseUid?.let { if (userId == USER_DUAL_APPS) computeDualUid(it) else it }
+            val userFlag = if (userId == USER_DUAL_APPS) "--user $USER_DUAL_APPS " else ""
+
+            if (enabled) {
+                val cmds = mutableListOf(
+                    "dumpsys deviceidle whitelist +$pkg",
+                    "am set-standby-bucket ${userFlag}$pkg active",
+                    "cmd appops set ${userFlag}$pkg RUN_IN_BACKGROUND allow",
+                    "cmd appops set ${userFlag}$pkg RUN_ANY_IN_BACKGROUND allow"
+                )
+                if (targetUid != null) {
+                    cmds.add("cmd netpolicy add restrict-background-whitelist $targetUid")
+                }
+                cmds.forEach { cmd ->
+                    val res = exec(cmd, preferences, recordLog = false)
+                    if (res.success) results.add(res)
+                }
+            } else if (rawKey !in protectedSet) {
+                results.add(exec("dumpsys deviceidle whitelist -$pkg", preferences, recordLog = false))
+                if (targetUid != null) {
+                    results.add(exec("cmd netpolicy remove restrict-background-whitelist $targetUid", preferences, recordLog = false))
+                }
+            }
+        }
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "cloud-backup ${if (enabled) "--allow" else "--clear"} (${selectedAppKeys.size})",
+                success = true,
+                detail = "Applied to ${selectedAppKeys.size} apps"
+            )
+        )
+        results
+    }
+
+    /**
+     * Gboard in Passwords: disables MIUI Secure Keyboard override in password fields.
+     */
+    suspend fun applyGboardInPasswords(
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult {
+        val value = if (enabled) 0 else 1
+        return exec("settings put secure enable_miui_security_ime $value", preferences)
+    }
+
+    /**
+     * SMS OTP Auto-Fill: allows Google SMS retriever / bank OTP verification smoothly on China ROM.
+     */
+    suspend fun applySmsOtpAutoFill(
+        context: Context,
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) {
+            return@withContext ShellResult(false, -1, "", "Shizuku not linked")
+        }
+        val modeWord = if (enabled) "allow" else "default"
+        val otpTargets = listOf(
+            "com.google.android.gms",
+            "com.google.android.apps.messaging",
+            "com.android.mms"
+        ).filter { isPackageInstalled(context, it) }
+
+        for (pkg in otpTargets) {
+            exec("cmd appops set $pkg READ_SMS $modeWord", preferences = null, recordLog = false)
+            exec("cmd appops set $pkg RECEIVE_SMS $modeWord", preferences = null, recordLog = false)
+            if (enabled) {
+                exec("cmd appops set $pkg RUN_IN_BACKGROUND allow", preferences = null, recordLog = false)
+            }
+        }
+        exec(
+            "settings put global miui_sms_otp_guard ${if (enabled) 0 else 1}",
+            preferences = null,
+            recordLog = false
+        )
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "sms-otp-autofill ${if (enabled) "--enabled" else "--default"}",
+                success = true,
+                detail = if (enabled) "OTP auto-fill allowed" else "OTP default"
+            )
+        )
+        ShellResult(true, 0, "OK", "")
     }
 
     suspend fun applyWifiSleepPolicy(
@@ -799,60 +1103,111 @@ object ShizukuShellExecutor {
         }
     }
 
-    suspend fun applyAdCleaner(
+    /**
+     * On-Demand Contacts Sync Guard: combines system contacts sync providers + selected user apps.
+     */
+    suspend fun applyContactsSyncGuard(
+        context: Context,
         enabled: Boolean,
+        selectedAppKeys: Set<String> = emptySet(),
         preferences: HyperPushPreferences? = null
     ): List<ShellResult> = withContext(Dispatchers.IO) {
-        if (!isShizukuReady()) {
-            val firstPkg = SAFE_AD_PACKAGES.first()
-            val cmd = if (enabled) {
-                "pm disable-user --user 0 $firstPkg"
-            } else {
-                "pm enable $firstPkg"
-            }
-            return@withContext listOf(exec(cmd, preferences))
+        if (!isShizukuReady()) return@withContext emptyList()
+
+        val effectiveKeys = LinkedHashSet<String>()
+        SYSTEM_CONTACTS_PACKAGES.filter { isPackageInstalled(context, it) }.forEach {
+            effectiveKeys.add(AppTargetKey.of(it, AppTargetKey.USER_PRIMARY))
         }
+        val userApps = if (selectedAppKeys.isNotEmpty()) {
+            selectedAppKeys
+        } else {
+            preferences?.getContactsGuardApps().orEmpty()
+        }
+        userApps.forEach { effectiveKeys.add(AppTargetKey.normalize(it)) }
 
         val results = mutableListOf<ShellResult>()
-        for (pkg in SAFE_AD_PACKAGES) {
-            if (enabled) {
-                val disableCandidates = listOf(
-                    "pm disable-user --user 0 $pkg",
-                    "pm uninstall -k --user 0 $pkg",
-                    "pm suspend --user 0 $pkg"
-                )
-                var chosenRes: ShellResult? = null
-                var chosenCmd: String = disableCandidates.first()
-                for (candidate in disableCandidates) {
-                    val res = exec(candidate, preferences, recordLog = false)
-                    chosenRes = res
-                    chosenCmd = candidate
-                    if (res.success) break
+        val protectedUserKeys = preferences?.getProtectedPackages() ?: emptySet()
+
+        if (enabled) {
+            val ops = listOf("RUN_IN_BACKGROUND", "READ_CONTACTS", "GET_ACCOUNTS")
+            for (rawKey in effectiveKeys) {
+                val (userId, pkg) = AppTargetKey.parse(rawKey)
+                if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+
+                val wlRes = exec("dumpsys deviceidle whitelist +$pkg", preferences, recordLog = false)
+                if (wlRes.success) results.add(wlRes)
+
+                for (op in ops) {
+                    val cmd = "cmd appops set --user $userId $pkg $op allow"
+                    val res = exec(cmd, preferences, recordLog = false)
+                    if (res.success) results.add(res)
                 }
-                val finalRes = chosenRes ?: ShellResult(false, -1, "", "Failed to disable $pkg")
-                preferences?.appendCommandLog(
-                    EngineCommandLog(
-                        timestampMs = System.currentTimeMillis(),
-                        command = chosenCmd,
-                        success = finalRes.success,
-                        detail = if (finalRes.success) finalRes.output else finalRes.error
-                    )
-                )
-                results.add(finalRes)
-            } else {
-                val restoreCommands = listOf(
-                    "cmd package install-existing $pkg",
-                    "pm unsuspend --user 0 $pkg",
-                    "pm enable $pkg"
-                )
-                val pkgResults = restoreCommands.map { cmd ->
-                    exec(cmd, preferences, recordLog = true)
+            }
+        } else {
+            val guardedPkgs = protectedUserKeys.map { AppTargetKey.parse(it).second }.toSet()
+            for (rawKey in effectiveKeys) {
+                val (_, pkg) = AppTargetKey.parse(rawKey)
+                if (pkg !in guardedPkgs && VALID_PACKAGE_REGEX.matches(pkg)) {
+                    val res = exec("dumpsys deviceidle whitelist -$pkg", preferences, recordLog = false)
+                    if (res.success) results.add(res)
                 }
-                val best = pkgResults.lastOrNull { it.success } ?: pkgResults.last()
-                results.add(best)
             }
         }
+
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "contacts-guard ${if (enabled) "--lock" else "--clear"} (${effectiveKeys.size})",
+                success = true,
+                detail = if (enabled) "Applied to ${effectiveKeys.size} targets" else "Cleared"
+            )
+        )
         results
+    }
+
+    suspend fun triggerContactsSyncNow(
+        context: Context,
+        preferences: HyperPushPreferences? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            ContentResolver.setMasterSyncAutomatically(true)
+        }
+        runCatching {
+            val extras = Bundle().apply {
+                putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+            }
+            ContentResolver.requestSync(null, ContactsContract.AUTHORITY, extras)
+        }
+
+        if (isShizukuReady()) {
+            if (preferences?.isContactsSyncGuardEnabled() != false) {
+                applyContactsSyncGuard(
+                    context = context,
+                    enabled = true,
+                    selectedAppKeys = preferences?.getContactsGuardApps().orEmpty(),
+                    preferences = preferences
+                )
+            }
+            val nudgeCommands = listOf(
+                "cmd content call --uri content://com.android.contacts --method sync",
+                "am broadcast -a com.android.sync.SYNC_CONN_STATUS_CHANGED",
+                "am broadcast -a android.intent.action.SYNC --es authority com.android.contacts"
+            )
+            nudgeCommands.forEach { cmd ->
+                exec(cmd, preferences = null, recordLog = false)
+            }
+        }
+
+        preferences?.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "contacts-sync --on-demand",
+                success = true,
+                detail = "Contacts sync triggered"
+            )
+        )
+        true
     }
 
     suspend fun runPushDiagnostic(
@@ -931,8 +1286,7 @@ object ShizukuShellExecutor {
                 } else {
                     "Deep Doze Off"
                 }
-                val freezerSuffix = if (prefs.isDisableAppFreezer()) " + Freezer Off" else ""
-                summaryParts.add("$dozeLabel$freezerSuffix")
+                summaryParts.add(dozeLabel)
             } else {
                 allOk = false
             }
@@ -945,30 +1299,49 @@ object ShizukuShellExecutor {
             }
         }
 
+        // Enforce Zero-Lag battery defaults
+        enforceKernelFreezerDefault(prefs)
+        if (!prefs.isRamTuningEnabled()) {
+            exec("device_config delete activity_manager max_cached_processes", prefs, recordLog = false)
+        } else {
+            applyRamTuning(enabled = true, preferences = prefs)
+        }
+
         var gmsLocked = false
         if (lockGms) {
             val gmsResults = lockGms(context, prefs)
             if (gmsResults.all { it.success }) {
                 gmsLocked = true
             } else {
-                if (gmsResults.any { it.success }) {
-                    gmsLocked = true
-                }
+                if (gmsResults.any { it.success }) gmsLocked = true
                 allOk = false
             }
         }
 
+        // Apply enabled China-to-Global & per-feature rules ONLY to their respective app sets
         if (prefs.isDownloadGuardEnabled()) {
-            applyDownloadGuard(context, enabled = true, preferences = prefs)
+            applyDownloadGuard(context, enabled = true, selectedAppKeys = prefs.getDownloadGuardApps(), preferences = prefs)
+        }
+        if (prefs.isCallWakeFixEnabled() && prefs.getCallWakeApps().isNotEmpty()) {
+            applyCallWakeFix(enabled = true, selectedAppKeys = prefs.getCallWakeApps(), preferences = prefs)
+        }
+        if (prefs.isPreventAppFreezeEnabled() && prefs.getAntiFreezeApps().isNotEmpty()) {
+            applyAntiFreeze(context, enabled = true, selectedAppKeys = prefs.getAntiFreezeApps(), preferences = prefs)
+        }
+        if (prefs.isCloudBackupSyncEnabled() && prefs.getCloudBackupApps().isNotEmpty()) {
+            applyCloudBackupSync(context, enabled = true, selectedAppKeys = prefs.getCloudBackupApps(), preferences = prefs)
+        }
+        if (prefs.isContactsSyncGuardEnabled()) {
+            applyContactsSyncGuard(context, enabled = true, selectedAppKeys = prefs.getContactsGuardApps(), preferences = prefs)
+        }
+        if (prefs.isGboardInPasswordsEnabled()) {
+            applyGboardInPasswords(enabled = true, preferences = prefs)
+        }
+        if (prefs.isSmsOtpAutoFillEnabled()) {
+            applySmsOtpAutoFill(context, enabled = true, preferences = prefs)
         }
         if (prefs.isWifiAlwaysOnEnabled()) {
             applyWifiSleepPolicy(enabled = true, preferences = prefs)
-        }
-        if (prefs.isRamTuningEnabled()) {
-            applyRamTuning(enabled = true, preferences = prefs)
-        }
-        if (prefs.isAdCleanerEnabled()) {
-            applyAdCleaner(enabled = true, preferences = prefs)
         }
 
         var lockedAppsCount = 0
@@ -978,9 +1351,7 @@ object ShizukuShellExecutor {
             if (appResults.all { it.success }) {
                 lockedAppsCount++
             } else {
-                if (appResults.any { it.success }) {
-                    lockedAppsCount++
-                }
+                if (appResults.any { it.success }) lockedAppsCount++
                 allOk = false
             }
         }

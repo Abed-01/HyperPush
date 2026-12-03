@@ -52,6 +52,9 @@ import com.example.core.ShizukuHelper
 import com.example.core.ShizukuState
 import com.example.service.HyperPushService
 import com.example.ui.HyperPushViewModel
+import com.example.ui.components.CnDebloaterSheet
+import com.example.ui.components.FeatureAppPickerSheet
+import com.example.ui.components.FeaturePickerType
 import com.example.ui.components.HyperBottomNavBar
 import com.example.ui.components.HyperTab
 import com.example.ui.components.UpdateAvailableDialog
@@ -138,6 +141,8 @@ private fun HyperPushAppShell(
 
     var selectedTab by rememberSaveable { mutableStateOf(HyperTab.HOME) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showDebloaterSheet by remember { mutableStateOf(false) }
+    var activeFeaturePicker by remember { mutableStateOf<FeaturePickerType?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -232,10 +237,30 @@ private fun HyperPushAppShell(
                         SettingsScreen(
                             uiState = uiState,
                             onNavigateBack = { showSettings = false },
+                            onOpenDebloater = {
+                                showDebloaterSheet = true
+                                viewModel.scanDebloatPackages()
+                            },
+                            onOpenFeatureAppPicker = { pickerType ->
+                                activeFeaturePicker = pickerType
+                            },
+                            onDownloadGuardChange = viewModel::setDownloadGuardEnabled,
+                            onCallWakeFixChange = viewModel::setCallWakeFixEnabled,
+                            onPreventAppFreezeChange = viewModel::setPreventAppFreezeEnabled,
+                            onContactsSyncGuardChange = viewModel::setContactsSyncGuardEnabled,
+                            onTriggerContactsSyncNow = viewModel::triggerContactsSyncNow,
+                            onCloudBackupSyncChange = viewModel::setCloudBackupSyncEnabled,
+                            onGboardInPasswordsChange = viewModel::setGboardInPasswordsEnabled,
+                            onSmsOtpAutoFillChange = viewModel::setSmsOtpAutoFillEnabled,
                             onSleepScheduleEnabledChange = viewModel::setSleepScheduleEnabled,
                             onSleepStartHourChange = viewModel::setSleepStartHour,
                             onSleepEndHourChange = viewModel::setSleepEndHour,
                             onLowBatteryPauseChange = viewModel::setLowBatteryPauseEnabled,
+                            onWifiAlwaysOnChange = viewModel::setWifiAlwaysOnEnabled,
+                            onAutoReapplyChange = viewModel::setAutoReapplyOnShizuku,
+                            onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
+                            onDozeModeTypeChange = viewModel::setDozeModeType,
+                            onRamTuningChange = viewModel::setRamTuningEnabled,
                             onHeartbeatPingChange = { enabled ->
                                 if (enabled && uiState.isEngineActive) {
                                     runWithNotificationPermissionCheck {
@@ -246,25 +271,13 @@ private fun HyperPushAppShell(
                                 }
                             },
                             onHeartbeatIntervalChange = viewModel::setHeartbeatIntervalMinutes,
-                            onDisableDeepDozeChange = viewModel::setDisableDeepDoze,
-                            onDozeModeTypeChange = viewModel::setDozeModeType,
-                            onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
-                            onDisableAppFreezerChange = viewModel::setDisableAppFreezer,
-                            onDownloadGuardChange = viewModel::setDownloadGuardEnabled,
-                            onCallWakeFixChange = viewModel::setCallWakeFixEnabled,
-                            onWifiAlwaysOnChange = viewModel::setWifiAlwaysOnEnabled,
-                            onRamTuningChange = viewModel::setRamTuningEnabled,
-                            onAutoReapplyChange = viewModel::setAutoReapplyOnShizuku,
-                            onAdCleanerChange = viewModel::requestAdCleanerToggle,
-                            onConfirmAdCleaner = viewModel::confirmEnableAdCleaner,
-                            onDismissAdCleanerDialog = viewModel::dismissAdCleanerDialog,
+                            onToggleTheme = viewModel::toggleTheme,
                             onExportConfigClick = {
                                 exportBackupLauncher.launch("hyperpush_backup.json")
                             },
                             onImportConfigClick = {
                                 importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                             },
-                            onToggleTheme = viewModel::toggleTheme,
                             onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
                             contentPadding = screenContentPadding
                         )
@@ -364,6 +377,9 @@ private fun HyperPushAppShell(
                                     onOpenNotificationHistory = {
                                         HyperOsIntentHelper.openNotificationHistory(context)
                                     },
+                                    onOpenDefaultApps = {
+                                        HyperOsIntentHelper.openDefaultAppsSettings(context)
+                                    },
                                     onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
                                     onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
                                     onRunPushDiagnostic = viewModel::runPushStackDiagnostic,
@@ -407,6 +423,34 @@ private fun HyperPushAppShell(
                 )
             }
         }
+    }
+
+    if (showDebloaterSheet) {
+        CnDebloaterSheet(
+            items = uiState.debloatItems,
+            isScanning = uiState.isScanningDebloat,
+            isRunningAction = uiState.isRunningDebloat,
+            hasAlternativeKeyboard = uiState.hasAlternativeKeyboard,
+            shizukuLinked = uiState.shizukuState == ShizukuState.LINKED,
+            onTogglePackage = viewModel::toggleBloatPackage,
+            onCleanSafeAll = viewModel::cleanSafeBloatware,
+            onRestoreAll = viewModel::restoreAllBloatware,
+            onDismiss = { showDebloaterSheet = false }
+        )
+    }
+
+    val currentPicker = activeFeaturePicker
+    if (currentPicker != null) {
+        FeatureAppPickerSheet(
+            pickerType = currentPicker,
+            installedApps = uiState.installedApps,
+            initialSelectedKeys = uiState.selectedAppsFor(currentPicker),
+            onConfirmSelection = { selectedKeys ->
+                viewModel.saveFeatureAppSelection(currentPicker, selectedKeys)
+                activeFeaturePicker = null
+            },
+            onDismiss = { activeFeaturePicker = null }
+        )
     }
 
     val availableUpdate = uiState.availableUpdate

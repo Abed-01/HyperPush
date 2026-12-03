@@ -17,11 +17,14 @@ import com.example.core.ShizukuShellExecutor
 import com.example.core.ShizukuState
 import com.example.core.UpdateChecker
 import com.example.data.AppTargetKey
+import com.example.data.CnDebloaterRepository
+import com.example.data.DebloatAppItem
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import com.example.data.InstalledAppInfo
 import com.example.data.InstalledAppRepository
 import com.example.service.SleepScheduleReceiver
+import com.example.ui.components.FeaturePickerType
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -114,7 +117,7 @@ enum class AppPresetCategory(
 
 data class WeeklyDeliveryPoint(
     val dayLabel: String,
-    val score: Float, // 0f..1f
+    val score: Float,
     val hasData: Boolean = false,
     val isToday: Boolean = false
 )
@@ -149,20 +152,31 @@ data class HyperPushUiState(
     val isCheckingForUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
     val updateDownloadProgress: Float? = null,
-    val sleepScheduleEnabled: Boolean = false,
+    val sleepScheduleEnabled: Boolean = true,
     val sleepStartHour: Int = HyperPushPreferences.DEFAULT_SLEEP_START_HOUR,
     val sleepEndHour: Int = HyperPushPreferences.DEFAULT_SLEEP_END_HOUR,
     val lowBatteryPauseEnabled: Boolean = true,
     val heartbeatIntervalMinutes: Int = HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES,
     val dozeModeType: String = HyperPushPreferences.DOZE_MODE_DEEP_ONLY,
-    val disableAppFreezer: Boolean = false,
     val downloadGuardEnabled: Boolean = true,
     val callWakeFixEnabled: Boolean = true,
+    val preventAppFreezeEnabled: Boolean = false,
+    val cloudBackupSyncEnabled: Boolean = false,
+    val gboardInPasswordsEnabled: Boolean = true,
+    val smsOtpAutoFillEnabled: Boolean = true,
     val wifiAlwaysOnEnabled: Boolean = true,
     val ramTuningEnabled: Boolean = false,
     val autoReapplyOnShizuku: Boolean = true,
-    val adCleanerEnabled: Boolean = false,
-    val showAdCleanerConfirmDialog: Boolean = false
+    val contactsSyncGuardEnabled: Boolean = true,
+    val downloadGuardApps: Set<String> = emptySet(),
+    val callWakeApps: Set<String> = emptySet(),
+    val antiFreezeApps: Set<String> = emptySet(),
+    val cloudBackupApps: Set<String> = emptySet(),
+    val contactsGuardApps: Set<String> = emptySet(),
+    val debloatItems: List<DebloatAppItem> = emptyList(),
+    val isScanningDebloat: Boolean = false,
+    val isRunningDebloat: Boolean = false,
+    val hasAlternativeKeyboard: Boolean = false
 ) {
     val activeProtectedCount: Int
         get() = protectedPackages.size
@@ -208,6 +222,14 @@ data class HyperPushUiState(
                 matchesFilter && matchesQuery
             }
         }
+
+    fun selectedAppsFor(type: FeaturePickerType): Set<String> = when (type) {
+        FeaturePickerType.DOWNLOAD_GUARD -> downloadGuardApps
+        FeaturePickerType.CALL_WAKE -> callWakeApps
+        FeaturePickerType.ANTI_FREEZE -> antiFreezeApps
+        FeaturePickerType.CLOUD_BACKUP -> cloudBackupApps
+        FeaturePickerType.CONTACTS_GUARD -> contactsGuardApps
+    }
 }
 
 class HyperPushViewModel(application: Application) : AndroidViewModel(application) {
@@ -243,13 +265,21 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             lowBatteryPauseEnabled = preferences.isLowBatteryPauseEnabled(),
             heartbeatIntervalMinutes = preferences.getHeartbeatIntervalMinutes(),
             dozeModeType = preferences.getDozeModeType(),
-            disableAppFreezer = preferences.isDisableAppFreezer(),
             downloadGuardEnabled = preferences.isDownloadGuardEnabled(),
             callWakeFixEnabled = preferences.isCallWakeFixEnabled(),
+            preventAppFreezeEnabled = preferences.isPreventAppFreezeEnabled(),
+            cloudBackupSyncEnabled = preferences.isCloudBackupSyncEnabled(),
+            gboardInPasswordsEnabled = preferences.isGboardInPasswordsEnabled(),
+            smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
             wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
             ramTuningEnabled = preferences.isRamTuningEnabled(),
             autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
-            adCleanerEnabled = preferences.isAdCleanerEnabled()
+            contactsSyncGuardEnabled = preferences.isContactsSyncGuardEnabled(),
+            downloadGuardApps = preferences.getDownloadGuardApps(),
+            callWakeApps = preferences.getCallWakeApps(),
+            antiFreezeApps = preferences.getAntiFreezeApps(),
+            cloudBackupApps = preferences.getCloudBackupApps(),
+            contactsGuardApps = preferences.getContactsGuardApps()
         )
     )
     val uiState: StateFlow<HyperPushUiState> = _uiState.asStateFlow()
@@ -437,11 +467,46 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             if (cleanedProtected != _uiState.value.protectedPackages) {
                 preferences.setProtectedPackages(cleanedProtected)
             }
+
+            // Auto-seed per-feature default app lists ONCE on first launch
+            var downloadApps = preferences.getDownloadGuardApps()
+            if (!preferences.isDownloadGuardSeeded()) {
+                val seeded = apps
+                    .filter { !it.isDualApp && it.packageName in ShizukuShellExecutor.DEFAULT_DOWNLOAD_BROWSER_PACKAGES }
+                    .map { it.uniqueKey }
+                    .toSet()
+                preferences.setDownloadGuardApps(seeded)
+                downloadApps = seeded
+            }
+
+            var cloudApps = preferences.getCloudBackupApps()
+            if (!preferences.isCloudBackupSeeded()) {
+                val seeded = apps
+                    .filter { !it.isDualApp && it.packageName in ShizukuShellExecutor.DEFAULT_CLOUD_BACKUP_PACKAGES }
+                    .map { it.uniqueKey }
+                    .toSet()
+                preferences.setCloudBackupApps(seeded)
+                cloudApps = seeded
+            }
+
+            var contactsApps = preferences.getContactsGuardApps()
+            if (!preferences.isContactsGuardSeeded()) {
+                val seeded = apps
+                    .filter { it.packageName in ShizukuShellExecutor.DEFAULT_CONTACTS_USER_PACKAGES }
+                    .map { it.uniqueKey }
+                    .toSet()
+                preferences.setContactsGuardApps(seeded)
+                contactsApps = seeded
+            }
+
             val hasDual = apps.any { it.isDualApp }
             _uiState.update { state ->
                 state.copy(
                     installedApps = apps,
                     protectedPackages = cleanedProtected,
+                    downloadGuardApps = downloadApps,
+                    cloudBackupApps = cloudApps,
+                    contactsGuardApps = contactsApps,
                     appsFilter = if (!hasDual && state.appsFilter == AppsFilter.DUAL) {
                         AppsFilter.ALL
                     } else {
@@ -449,6 +514,146 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     },
                     isLoadingApps = false
                 )
+            }
+        }
+    }
+
+    // --- CN Bloatware Cleaner ---
+    fun scanDebloatPackages() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isScanningDebloat = true) }
+            try {
+                val result = CnDebloaterRepository.scanDeviceBloatware(appContext)
+                _uiState.update {
+                    it.copy(
+                        debloatItems = result.items,
+                        hasAlternativeKeyboard = result.hasAlternativeKeyboard
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isScanningDebloat = false) }
+            }
+        }
+    }
+
+    fun toggleBloatPackage(item: DebloatAppItem) {
+        if (_uiState.value.isRunningDebloat) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRunningDebloat = true) }
+            try {
+                val res = if (item.isRemoved) {
+                    engineController.restoreBloatPackage(item.packageName)
+                } else {
+                    engineController.removeBloatPackage(item.packageName)
+                }
+                if (res.message.isNotBlank()) _toastEvents.tryEmit(res.message)
+                val scan = CnDebloaterRepository.scanDeviceBloatware(appContext)
+                _uiState.update {
+                    it.copy(
+                        debloatItems = scan.items,
+                        hasAlternativeKeyboard = scan.hasAlternativeKeyboard,
+                        recentCommandLogs = preferences.getRecentCommandLogs()
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isRunningDebloat = false) }
+            }
+        }
+    }
+
+    fun cleanSafeBloatware() {
+        if (_uiState.value.isRunningDebloat) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRunningDebloat = true) }
+            try {
+                val state = _uiState.value
+                val res = engineController.cleanSafeBloatware(
+                    items = state.debloatItems,
+                    hasAlternativeKeyboard = state.hasAlternativeKeyboard
+                )
+                if (res.message.isNotBlank()) _toastEvents.tryEmit(res.message)
+                val scan = CnDebloaterRepository.scanDeviceBloatware(appContext)
+                _uiState.update {
+                    it.copy(
+                        debloatItems = scan.items,
+                        hasAlternativeKeyboard = scan.hasAlternativeKeyboard,
+                        recentCommandLogs = preferences.getRecentCommandLogs()
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isRunningDebloat = false) }
+            }
+        }
+    }
+
+    fun restoreAllBloatware() {
+        if (_uiState.value.isRunningDebloat) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRunningDebloat = true) }
+            try {
+                val res = engineController.restoreAllBloatware(_uiState.value.debloatItems)
+                if (res.message.isNotBlank()) _toastEvents.tryEmit(res.message)
+                val scan = CnDebloaterRepository.scanDeviceBloatware(appContext)
+                _uiState.update {
+                    it.copy(
+                        debloatItems = scan.items,
+                        hasAlternativeKeyboard = scan.hasAlternativeKeyboard,
+                        recentCommandLogs = preferences.getRecentCommandLogs()
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isRunningDebloat = false) }
+            }
+        }
+    }
+
+    // --- Per-Feature App Selection ---
+    fun saveFeatureAppSelection(type: FeaturePickerType, selectedKeys: Set<String>) {
+        when (type) {
+            FeaturePickerType.DOWNLOAD_GUARD -> {
+                preferences.setDownloadGuardApps(selectedKeys)
+                _uiState.update { it.copy(downloadGuardApps = selectedKeys) }
+                if (_uiState.value.downloadGuardEnabled) {
+                    runEngineTask {
+                        engineController.applyDownloadGuardToggle(enabled = true, selectedAppKeys = selectedKeys)
+                    }
+                }
+            }
+            FeaturePickerType.CALL_WAKE -> {
+                preferences.setCallWakeApps(selectedKeys)
+                _uiState.update { it.copy(callWakeApps = selectedKeys) }
+                if (_uiState.value.callWakeFixEnabled) {
+                    runEngineTask {
+                        engineController.applyCallWakeFixToggle(enabled = true, selectedAppKeys = selectedKeys)
+                    }
+                }
+            }
+            FeaturePickerType.ANTI_FREEZE -> {
+                preferences.setAntiFreezeApps(selectedKeys)
+                _uiState.update { it.copy(antiFreezeApps = selectedKeys) }
+                if (_uiState.value.preventAppFreezeEnabled) {
+                    runEngineTask {
+                        engineController.applyAntiFreezeToggle(enabled = true, selectedAppKeys = selectedKeys)
+                    }
+                }
+            }
+            FeaturePickerType.CLOUD_BACKUP -> {
+                preferences.setCloudBackupApps(selectedKeys)
+                _uiState.update { it.copy(cloudBackupApps = selectedKeys) }
+                if (_uiState.value.cloudBackupSyncEnabled) {
+                    runEngineTask {
+                        engineController.applyCloudBackupToggle(enabled = true, selectedAppKeys = selectedKeys)
+                    }
+                }
+            }
+            FeaturePickerType.CONTACTS_GUARD -> {
+                preferences.setContactsGuardApps(selectedKeys)
+                _uiState.update { it.copy(contactsGuardApps = selectedKeys) }
+                if (_uiState.value.contactsSyncGuardEnabled) {
+                    runEngineTask {
+                        engineController.applyContactsSyncGuardToggle(enabled = true, selectedAppKeys = selectedKeys)
+                    }
+                }
             }
         }
     }
@@ -548,19 +753,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun setDisableDeepDoze(enabled: Boolean) {
-        preferences.setDisableDeepDoze(enabled)
-        _uiState.update { it.copy(disableDeepDoze = enabled) }
-        val state = _uiState.value
-        runEngineTask {
-            engineController.applyDeepDozeToggle(
-                enabled = enabled,
-                isEngineActive = state.isEngineActive,
-                mode = state.pushMode
-            )
-        }
-    }
-
     fun setGoogleFcmLock(enabled: Boolean) {
         preferences.setGoogleFcmLock(enabled)
         _uiState.update { it.copy(googleFcmLock = enabled) }
@@ -597,9 +789,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
         _uiState.update { it.copy(sleepScheduleEnabled = enabled) }
         val msg = if (enabled) {
-            "Sleep Schedule active (${String.format("%02d:00", _uiState.value.sleepStartHour)}–${String.format("%02d:00", _uiState.value.sleepEndHour)})"
+            "Night Doze active (${String.format("%02d:00", _uiState.value.sleepStartHour)}–${String.format("%02d:00", _uiState.value.sleepEndHour)})"
         } else {
-            "Sleep Schedule disabled"
+            "Night Doze disabled"
         }
         _toastEvents.tryEmit(msg)
     }
@@ -633,6 +825,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     fun setHeartbeatIntervalMinutes(minutes: Int) {
         preferences.setHeartbeatIntervalMinutes(minutes)
         val safe = preferences.getHeartbeatIntervalMinutes()
+        if (safe == _uiState.value.heartbeatIntervalMinutes) return
         _uiState.update { it.copy(heartbeatIntervalMinutes = safe) }
         val state = _uiState.value
         runEngineTask {
@@ -655,19 +848,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 isEngineActive = state.isEngineActive,
                 mode = state.pushMode,
                 dozeBlockerEnabled = state.disableDeepDoze
-            )
-        }
-    }
-
-    fun setDisableAppFreezer(enabled: Boolean) {
-        preferences.setDisableAppFreezer(enabled)
-        _uiState.update { it.copy(disableAppFreezer = enabled) }
-        val state = _uiState.value
-        runEngineTask {
-            engineController.applyAppFreezerChange(
-                disableFreezer = enabled,
-                isEngineActive = state.isEngineActive,
-                mode = state.pushMode
             )
         }
     }
@@ -750,12 +930,10 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     fun setDownloadGuardEnabled(enabled: Boolean) {
         preferences.setDownloadGuardEnabled(enabled)
         _uiState.update { it.copy(downloadGuardEnabled = enabled) }
-        val state = _uiState.value
         runEngineTask {
             engineController.applyDownloadGuardToggle(
                 enabled = enabled,
-                isEngineActive = state.isEngineActive,
-                mode = state.pushMode
+                selectedAppKeys = _uiState.value.downloadGuardApps
             )
         }
     }
@@ -763,14 +941,49 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     fun setCallWakeFixEnabled(enabled: Boolean) {
         preferences.setCallWakeFixEnabled(enabled)
         _uiState.update { it.copy(callWakeFixEnabled = enabled) }
-        val state = _uiState.value
         runEngineTask {
             engineController.applyCallWakeFixToggle(
                 enabled = enabled,
-                isEngineActive = state.isEngineActive,
-                mode = state.pushMode,
-                protectedPackages = state.protectedPackages
+                selectedAppKeys = _uiState.value.callWakeApps
             )
+        }
+    }
+
+    fun setPreventAppFreezeEnabled(enabled: Boolean) {
+        preferences.setPreventAppFreezeEnabled(enabled)
+        _uiState.update { it.copy(preventAppFreezeEnabled = enabled) }
+        runEngineTask {
+            engineController.applyAntiFreezeToggle(
+                enabled = enabled,
+                selectedAppKeys = _uiState.value.antiFreezeApps
+            )
+        }
+    }
+
+    fun setCloudBackupSyncEnabled(enabled: Boolean) {
+        preferences.setCloudBackupSyncEnabled(enabled)
+        _uiState.update { it.copy(cloudBackupSyncEnabled = enabled) }
+        runEngineTask {
+            engineController.applyCloudBackupToggle(
+                enabled = enabled,
+                selectedAppKeys = _uiState.value.cloudBackupApps
+            )
+        }
+    }
+
+    fun setGboardInPasswordsEnabled(enabled: Boolean) {
+        preferences.setGboardInPasswordsEnabled(enabled)
+        _uiState.update { it.copy(gboardInPasswordsEnabled = enabled) }
+        runEngineTask {
+            engineController.applyGboardInPasswordsToggle(enabled)
+        }
+    }
+
+    fun setSmsOtpAutoFillEnabled(enabled: Boolean) {
+        preferences.setSmsOtpAutoFillEnabled(enabled)
+        _uiState.update { it.copy(smsOtpAutoFillEnabled = enabled) }
+        runEngineTask {
+            engineController.applySmsOtpAutoFillToggle(enabled)
         }
     }
 
@@ -790,13 +1003,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     fun setRamTuningEnabled(enabled: Boolean) {
         preferences.setRamTuningEnabled(enabled)
         _uiState.update { it.copy(ramTuningEnabled = enabled) }
-        val state = _uiState.value
         runEngineTask {
-            engineController.applyRamTuningToggle(
-                enabled = enabled,
-                isEngineActive = state.isEngineActive,
-                mode = state.pushMode
-            )
+            engineController.applyRamTuningToggle(enabled)
         }
     }
 
@@ -805,41 +1013,21 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(autoReapplyOnShizuku = enabled) }
     }
 
-    fun requestAdCleanerToggle(enabled: Boolean) {
-        if (enabled) {
-            val shizukuDetected = ShizukuHelper.detectState(appContext)
-            _uiState.update { it.copy(shizukuState = shizukuDetected) }
-            if (shizukuDetected != ShizukuState.LINKED || !ShizukuShellExecutor.isShizukuReady()) {
-                _toastEvents.tryEmit("Connect Shizuku first to use Safe Ad Cleaner")
-                return
-            }
-            _uiState.update { it.copy(showAdCleanerConfirmDialog = true) }
-        } else {
-            preferences.setAdCleanerEnabled(false)
-            _uiState.update { it.copy(adCleanerEnabled = false) }
-            runEngineTask {
-                engineController.applyAdCleanerToggle(enabled = false)
-            }
-        }
-    }
-
-    fun confirmEnableAdCleaner() {
-        _uiState.update { it.copy(showAdCleanerConfirmDialog = false) }
-        val shizukuDetected = ShizukuHelper.detectState(appContext)
-        _uiState.update { it.copy(shizukuState = shizukuDetected) }
-        if (shizukuDetected != ShizukuState.LINKED || !ShizukuShellExecutor.isShizukuReady()) {
-            _toastEvents.tryEmit("Connect Shizuku first to use Safe Ad Cleaner")
-            return
-        }
-        preferences.setAdCleanerEnabled(true)
-        _uiState.update { it.copy(adCleanerEnabled = true) }
+    fun setContactsSyncGuardEnabled(enabled: Boolean) {
+        preferences.setContactsSyncGuardEnabled(enabled)
+        _uiState.update { it.copy(contactsSyncGuardEnabled = enabled) }
         runEngineTask {
-            engineController.applyAdCleanerToggle(enabled = true)
+            engineController.applyContactsSyncGuardToggle(
+                enabled = enabled,
+                selectedAppKeys = _uiState.value.contactsGuardApps
+            )
         }
     }
 
-    fun dismissAdCleanerDialog() {
-        _uiState.update { it.copy(showAdCleanerConfirmDialog = false) }
+    fun triggerContactsSyncNow() {
+        runEngineTask {
+            engineController.triggerContactsSyncNow()
+        }
     }
 
     fun exportBackupJson(): String = preferences.exportBackupJson()
@@ -879,13 +1067,21 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 lowBatteryPauseEnabled = preferences.isLowBatteryPauseEnabled(),
                 heartbeatIntervalMinutes = preferences.getHeartbeatIntervalMinutes(),
                 dozeModeType = preferences.getDozeModeType(),
-                disableAppFreezer = preferences.isDisableAppFreezer(),
                 downloadGuardEnabled = preferences.isDownloadGuardEnabled(),
                 callWakeFixEnabled = preferences.isCallWakeFixEnabled(),
+                preventAppFreezeEnabled = preferences.isPreventAppFreezeEnabled(),
+                cloudBackupSyncEnabled = preferences.isCloudBackupSyncEnabled(),
+                gboardInPasswordsEnabled = preferences.isGboardInPasswordsEnabled(),
+                smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
                 wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
                 ramTuningEnabled = preferences.isRamTuningEnabled(),
                 autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
-                adCleanerEnabled = preferences.isAdCleanerEnabled()
+                contactsSyncGuardEnabled = preferences.isContactsSyncGuardEnabled(),
+                downloadGuardApps = preferences.getDownloadGuardApps(),
+                callWakeApps = preferences.getCallWakeApps(),
+                antiFreezeApps = preferences.getAntiFreezeApps(),
+                cloudBackupApps = preferences.getCloudBackupApps(),
+                contactsGuardApps = preferences.getContactsGuardApps()
             )
         }
         _toastEvents.tryEmit(appContext.getString(R.string.toast_backup_imported))

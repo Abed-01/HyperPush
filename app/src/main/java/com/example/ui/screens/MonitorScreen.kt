@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BedtimeOff
 import androidx.compose.material.icons.rounded.DarkMode
@@ -68,7 +69,6 @@ import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.theme.HyperPushTheme
-import com.example.ui.theme.JetBrainsMonoFamily
 import kotlin.math.roundToInt
 
 private val BadgeOkGreen = Color(0xFF16A34A)
@@ -86,6 +86,7 @@ fun MonitorScreen(
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
     onOpenNotificationHistory: () -> Unit,
+    onOpenDefaultApps: () -> Unit,
     onCheckPowerKeeperStatus: () -> Unit,
     onRestorePowerKeeper: () -> Unit,
     onRunPushDiagnostic: () -> Unit,
@@ -183,7 +184,8 @@ fun MonitorScreen(
                 onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
                 onOpenSleepStandby = onOpenSleepStandby,
                 onOpenRecentsGuide = { showRecentsGuideSheet = true },
-                onOpenNotificationHistory = onOpenNotificationHistory
+                onOpenNotificationHistory = onOpenNotificationHistory,
+                onOpenDefaultApps = onOpenDefaultApps
             )
         }
     }
@@ -241,9 +243,7 @@ private fun WeeklyDeliveryChartCard(
                     } else {
                         stringResource(R.string.monitor_weekly_no_data)
                     },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = JetBrainsMonoFamily
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText
                 )
             }
@@ -257,7 +257,6 @@ private fun WeeklyDeliveryChartCard(
                 Text(
                     text = avgPercent?.let { "$it%" } ?: "--",
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = colors.primaryText
@@ -414,7 +413,6 @@ private fun PowerKeeperStatusCard(
                         stringResource(R.string.monitor_pk_enabled)
                     },
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = badgeTextColor
@@ -556,7 +554,6 @@ private fun DiagnosticStatusPill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = JetBrainsMonoFamily,
                 fontSize = 10.sp,
                 letterSpacing = 0.5.sp
             ),
@@ -575,7 +572,6 @@ private fun DiagnosticStatusPill(
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = JetBrainsMonoFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 11.5.sp
                 ),
@@ -592,7 +588,8 @@ private fun HyperOsChecklistCard(
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
     onOpenRecentsGuide: () -> Unit,
-    onOpenNotificationHistory: () -> Unit
+    onOpenNotificationHistory: () -> Unit,
+    onOpenDefaultApps: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
 
@@ -658,6 +655,15 @@ private fun HyperOsChecklistCard(
             subtitle = stringResource(R.string.fix_notif_history_desc),
             onClick = onOpenNotificationHistory,
             testTag = "fix_row_notification_history"
+        )
+        HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
+
+        ChecklistActionRow(
+            icon = Icons.Rounded.Apps,
+            title = stringResource(R.string.fix_default_apps_title),
+            subtitle = stringResource(R.string.fix_default_apps_desc),
+            onClick = onOpenDefaultApps,
+            testTag = "fix_row_default_apps"
         )
     }
 }

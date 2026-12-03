@@ -204,7 +204,7 @@
     <string name="settings_sleep_picker_start">Sleep Start Hour</string>
     <string name="settings_sleep_picker_end">Wake Resume Hour</string>
     <string name="settings_low_battery_title">Low-Battery Auto-Pause</string>
-    <string name="settings_low_battery_desc">Pause below 15%, auto-resume at 20% or charging</string>
+    <string name="settings_low_battery_desc" formatted="false">Pause below 15%, auto-resume at 20% or charging</string>
     <string name="settings_network_title">Network-Aware Heartbeat</string>
     <string name="settings_network_desc">Skips wake locks when offline or in Airplane mode</string>
     <string name="settings_auto_on_badge">AUTO ON</string>
@@ -236,7 +236,7 @@
     <string name="toast_preset_protected_fmt">Protected %1$d %2$s apps</string>
     <string name="toast_preset_none_fmt">No installed %1$s apps found</string>
 
-    <string name="monitor_diag_title">Push Stack Diagnostic</string>
+    <string name="monitor_diag_title">Push Stack Health</string>
     <string name="monitor_diag_subtitle">Live GMS, GSF, TCP 5228 &amp; Doze check</string>
     <string name="monitor_diag_check_btn">Check</string>
     <string name="monitor_diag_checking_btn">Checking…</string>
@@ -249,8 +249,10 @@
     <string name="monitor_diag_5228">5228</string>
     <string name="monitor_diag_doze">DOZE</string>
 
-    <string name="fix_notif_history_title">Notification History</string>
+    <string name="fix_notif_history_title">Notification History (24h)</string>
     <string name="fix_notif_history_desc">Open hidden 24-hour notification log on China ROM</string>
+    <string name="fix_default_apps_title">Default Apps</string>
+    <string name="fix_default_apps_desc">Set default browser, SMS, dialer &amp; launcher</string>
 
     <string name="settings_section_global_fixes">China → Global Fixes</string>
     <string name="settings_section_china_global">China → Global Fixes</string>
@@ -284,4 +286,104 @@
     <string name="toast_backup_failed">Failed to process configuration file</string>
     <string name="toast_backup_export_failed">Failed to export configuration file</string>
     <string name="toast_backup_import_failed">Invalid or unreadable backup JSON file</string>
+
+    <!-- On-Demand Contacts Sync Guard -->
+    <string name="settings_contacts_guard_title">On-Demand Contacts Guard</string>
+    <string name="settings_contacts_guard_desc">Unlocks Contacts &amp; WhatsApp sync with 0% idle drain</string>
+    <string name="settings_contacts_sync_now">Sync Now</string>
+    <string name="toast_contacts_sync_triggered">Contacts sync triggered</string>
+
+    <!-- v3.0 Zero-Lag Global Edition: Settings, Heartbeat Dial, Debloater & Pickers -->
+    <string name="settings_version_edition">HyperPush v3</string>
+    <string name="settings_tab_controls">Controls</string>
+    <string name="settings_tab_heartbeat">Heartbeat</string>
+    <string name="settings_group_china_global">China to Global</string>
+    <string name="settings_group_battery_engine">Battery &amp; Engine</string>
+    <string name="settings_group_system_updates">System &amp; Updates</string>
+    <string name="settings_action_open">Open</string>
+    <string name="settings_apps_count_pill_fmt">Apps (%1$d)</string>
+    <string name="settings_sync_pill">Sync</string>
+    <string name="settings_cn_debloater_title">CN Bloatware Cleaner</string>
+    <string name="settings_cn_debloater_desc">Remove useless CN apps &amp; daemons safely</string>
+    <string name="settings_download_guard_short">Download Guard</string>
+    <string name="settings_download_guard_sub">Chrome &amp; System Manager</string>
+    <string name="settings_call_wake_short">Incoming Call Wake</string>
+    <string name="settings_call_wake_sub">Lock-screen ring &amp; pop-up</string>
+    <string name="settings_prevent_freeze_title">Prevent App Freeze</string>
+    <string name="settings_prevent_freeze_sub">Keep selected apps unfrozen</string>
+    <string name="settings_contacts_short">On-Demand Contacts</string>
+    <string name="settings_contacts_sub">Zero idle drain</string>
+    <string name="settings_cloud_backup_title">Photos &amp; Drive Sync</string>
+    <string name="settings_cloud_backup_sub">Screen-off backup</string>
+    <string name="settings_gboard_passwords_title">Gboard in Passwords</string>
+    <string name="settings_gboard_passwords_sub">Disable MIUI secure keyboard in passwords</string>
+    <string name="settings_sms_otp_title">SMS OTP Auto-Fill</string>
+    <string name="settings_sms_otp_sub">bKash, Bank &amp; Google OTP</string>
+    <string name="settings_night_doze_title">Night Doze Schedule</string>
+    <string name="settings_night_doze_range_fmt">%1$s to %2$s</string>
+    <string name="settings_low_battery_short">Low-Battery Pause</string>
+    <string name="settings_low_battery_sub">Auto-pause below 15%</string>
+    <string name="settings_wifi_short">Wi-Fi Always-On</string>
+    <string name="settings_wifi_sub">Keep Wi-Fi awake during sleep</string>
+    <string name="settings_auto_reapply_short">Auto-Reapply Shizuku</string>
+    <string name="settings_auto_reapply_sub">Re-apply rules when Shizuku connects</string>
+    <string name="settings_fcm_lock_short">Google FCM Stack Lock</string>
+    <string name="settings_fcm_lock_sub">Keep GMS, GSF &amp; Play Store pinned</string>
+    <string name="settings_doze_level_title">Doze Level</string>
+    <string name="settings_doze_level_sub">Deep Only saves standby battery</string>
+    <string name="settings_ram_tuning_short">RAM Killer Tuning</string>
+    <string name="settings_ram_tuning_sub">Expand cached processes to 64</string>
+    <string name="settings_config_backup_short">Config Backup</string>
+    <string name="settings_config_backup_sub">Export or import JSON profile</string>
+    <string name="settings_version_label_fmt">Version %1$s</string>
+
+    <!-- Heartbeat Precision Dial -->
+    <string name="heartbeat_dial_title">Heartbeat Interval</string>
+    <string name="heartbeat_dial_subtitle">Adaptive NAT keep-alive cadence</string>
+    <string name="heartbeat_minutes_value_fmt">%1$d min</string>
+    <string name="heartbeat_profile_fast">Fast Push</string>
+    <string name="heartbeat_profile_balanced">Balanced</string>
+    <string name="heartbeat_profile_eco">Battery Eco</string>
+    <string name="heartbeat_automatic">Automatic</string>
+    <string name="heartbeat_night_doze_title">Night Doze</string>
+    <string name="heartbeat_low_pause_title">Low Pause</string>
+    <string name="heartbeat_low_pause_sub">&lt;15% Auto-Pause</string>
+    <string name="cd_decrease_heartbeat">Decrease heartbeat interval</string>
+    <string name="cd_increase_heartbeat">Increase heartbeat interval</string>
+
+    <!-- CN Bloatware Cleaner Sheet -->
+    <string name="debloat_sheet_title">CN Bloatware Cleaner</string>
+    <string name="debloat_scanning">Scanning device packages…</string>
+    <string name="debloat_cleaned_count_fmt">%1$d of %2$d cleaned</string>
+    <string name="debloat_clean_safe">Clean Safe</string>
+    <string name="debloat_restore_all">Restore All</string>
+    <string name="debloat_cat_all">All</string>
+    <string name="debloat_cat_daemons">Daemons &amp; Ads</string>
+    <string name="debloat_cat_cn_apps">CN Apps</string>
+    <string name="debloat_cat_keyboards">Keyboards</string>
+    <string name="debloat_keyboard_warning">Install and enable Gboard or another keyboard before removing Chinese keyboards.</string>
+    <string name="debloat_empty_state">No bloatware found</string>
+    <string name="debloat_empty_subtitle">None of the catalog packages exist in this category.</string>
+    <string name="debloat_status_removed">Removed</string>
+    <string name="debloat_status_active">Active</string>
+    <string name="debloat_clean_safe_dialog_title">Clean all safe CN bloatware?</string>
+    <string name="debloat_clean_safe_dialog_body">Removes detected ads, daemons, and CN apps for user 0. Critical system components are protected, and every package can be restored in one tap.</string>
+    <string name="debloat_restore_all_dialog_title">Restore all removed packages?</string>
+    <string name="debloat_restore_all_dialog_body">Re-installs and re-enables all previously cleaned packages from the system partition.</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="cd_close_sheet">Close sheet</string>
+
+    <!-- Per-Feature App Picker Sheet -->
+    <string name="picker_download_title">Download Guard Apps</string>
+    <string name="picker_download_subtitle">System Download Manager is always included automatically</string>
+    <string name="picker_call_wake_title">Incoming Call Wake Apps</string>
+    <string name="picker_call_wake_subtitle">Choose calling apps allowed to wake the lock screen</string>
+    <string name="picker_anti_freeze_title">Anti-Freeze Apps</string>
+    <string name="picker_anti_freeze_subtitle">Global kernel freezer stays ON; only selected apps stay unfrozen</string>
+    <string name="picker_cloud_backup_title">Photos &amp; Drive Sync Apps</string>
+    <string name="picker_cloud_backup_subtitle">Allow background uploads while screen is off</string>
+    <string name="picker_contacts_guard_title">Contacts Guard Apps</string>
+    <string name="picker_contacts_guard_subtitle">System Contacts Sync is always included automatically</string>
+    <string name="picker_selected_count_fmt">%1$d selected</string>
+    <string name="picker_done">Done</string>
 </resources>

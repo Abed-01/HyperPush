@@ -87,14 +87,10 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_HEARTBEAT_PING_4M, enabled).apply()
     }
 
-    fun getProtectedPackages(): Set<String> {
-        val stored = prefs.getStringSet(KEY_PROTECTED_PACKAGES, emptySet())
-        return stored?.mapTo(LinkedHashSet()) { AppTargetKey.normalize(it) } ?: emptySet()
-    }
+    fun getProtectedPackages(): Set<String> = readNormalizedKeySet(KEY_PROTECTED_PACKAGES)
 
     fun setProtectedPackages(packages: Set<String>) {
-        val normalized = packages.mapTo(LinkedHashSet()) { AppTargetKey.normalize(it) }
-        prefs.edit().putStringSet(KEY_PROTECTED_PACKAGES, normalized).apply()
+        writeNormalizedKeySet(KEY_PROTECTED_PACKAGES, packages)
     }
 
     fun getSkippedUpdateVersion(): String? = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, null)
@@ -109,7 +105,8 @@ class HyperPushPreferences(context: Context) {
         }.apply()
     }
 
-    fun isSleepScheduleEnabled(): Boolean = prefs.getBoolean(KEY_SLEEP_SCHEDULE_ENABLED, false)
+    // Zero-Lag Battery Default: Night Doze ON (1:00 AM -> 7:00 AM)
+    fun isSleepScheduleEnabled(): Boolean = prefs.getBoolean(KEY_SLEEP_SCHEDULE_ENABLED, true)
 
     fun setSleepScheduleEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SLEEP_SCHEDULE_ENABLED, enabled).apply()
@@ -147,11 +144,11 @@ class HyperPushPreferences(context: Context) {
 
     fun getHeartbeatIntervalMinutes(): Int {
         val raw = prefs.getInt(KEY_HEARTBEAT_INTERVAL_MINUTES, DEFAULT_HEARTBEAT_INTERVAL_MINUTES)
-        return if (raw in SUPPORTED_HEARTBEAT_INTERVALS) raw else DEFAULT_HEARTBEAT_INTERVAL_MINUTES
+        return raw.coerceIn(MIN_HEARTBEAT_INTERVAL_MINUTES, MAX_HEARTBEAT_INTERVAL_MINUTES)
     }
 
     fun setHeartbeatIntervalMinutes(minutes: Int) {
-        val safe = if (minutes in SUPPORTED_HEARTBEAT_INTERVALS) minutes else DEFAULT_HEARTBEAT_INTERVAL_MINUTES
+        val safe = minutes.coerceIn(MIN_HEARTBEAT_INTERVAL_MINUTES, MAX_HEARTBEAT_INTERVAL_MINUTES)
         prefs.edit().putInt(KEY_HEARTBEAT_INTERVAL_MINUTES, safe).apply()
     }
 
@@ -165,6 +162,7 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putString(KEY_DOZE_MODE_TYPE, safe).apply()
     }
 
+    // Legacy global app freezer flag — kept OFF in Zero-Lag v3.0
     fun isDisableAppFreezer(): Boolean = prefs.getBoolean(KEY_DISABLE_APP_FREEZER, false)
 
     fun setDisableAppFreezer(enabled: Boolean) {
@@ -207,9 +205,90 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_AD_CLEANER_ENABLED, enabled).apply()
     }
 
+    fun isContactsSyncGuardEnabled(): Boolean = prefs.getBoolean(KEY_CONTACTS_SYNC_GUARD_ENABLED, true)
+
+    fun setContactsSyncGuardEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONTACTS_SYNC_GUARD_ENABLED, enabled).apply()
+    }
+
+    // v3.0 Zero-Lag Global Edition toggles
+    fun isPreventAppFreezeEnabled(): Boolean = prefs.getBoolean(KEY_PREVENT_APP_FREEZE_ENABLED, false)
+
+    fun setPreventAppFreezeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PREVENT_APP_FREEZE_ENABLED, enabled).apply()
+    }
+
+    fun isCloudBackupSyncEnabled(): Boolean = prefs.getBoolean(KEY_CLOUD_BACKUP_SYNC_ENABLED, false)
+
+    fun setCloudBackupSyncEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CLOUD_BACKUP_SYNC_ENABLED, enabled).apply()
+    }
+
+    fun isGboardInPasswordsEnabled(): Boolean = prefs.getBoolean(KEY_GBOARD_IN_PASSWORDS_ENABLED, true)
+
+    fun setGboardInPasswordsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GBOARD_IN_PASSWORDS_ENABLED, enabled).apply()
+    }
+
+    fun isSmsOtpAutoFillEnabled(): Boolean = prefs.getBoolean(KEY_SMS_OTP_AUTOFILL_ENABLED, true)
+
+    fun setSmsOtpAutoFillEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SMS_OTP_AUTOFILL_ENABLED, enabled).apply()
+    }
+
+    // Per-feature app target sets ("userId:packageName")
+    fun getDownloadGuardApps(): Set<String> = readNormalizedKeySet(KEY_DOWNLOAD_GUARD_APPS)
+
+    fun setDownloadGuardApps(apps: Set<String>) {
+        writeNormalizedKeySet(KEY_DOWNLOAD_GUARD_APPS, apps)
+        prefs.edit().putBoolean(KEY_DOWNLOAD_GUARD_SEEDED, true).apply()
+    }
+
+    fun isDownloadGuardSeeded(): Boolean = prefs.getBoolean(KEY_DOWNLOAD_GUARD_SEEDED, false)
+
+    fun getCallWakeApps(): Set<String> = readNormalizedKeySet(KEY_CALL_WAKE_APPS)
+
+    fun setCallWakeApps(apps: Set<String>) {
+        writeNormalizedKeySet(KEY_CALL_WAKE_APPS, apps)
+    }
+
+    fun getAntiFreezeApps(): Set<String> = readNormalizedKeySet(KEY_ANTI_FREEZE_APPS)
+
+    fun setAntiFreezeApps(apps: Set<String>) {
+        writeNormalizedKeySet(KEY_ANTI_FREEZE_APPS, apps)
+    }
+
+    fun getCloudBackupApps(): Set<String> = readNormalizedKeySet(KEY_CLOUD_BACKUP_APPS)
+
+    fun setCloudBackupApps(apps: Set<String>) {
+        writeNormalizedKeySet(KEY_CLOUD_BACKUP_APPS, apps)
+        prefs.edit().putBoolean(KEY_CLOUD_BACKUP_SEEDED, true).apply()
+    }
+
+    fun isCloudBackupSeeded(): Boolean = prefs.getBoolean(KEY_CLOUD_BACKUP_SEEDED, false)
+
+    fun getContactsGuardApps(): Set<String> = readNormalizedKeySet(KEY_CONTACTS_GUARD_APPS)
+
+    fun setContactsGuardApps(apps: Set<String>) {
+        writeNormalizedKeySet(KEY_CONTACTS_GUARD_APPS, apps)
+        prefs.edit().putBoolean(KEY_CONTACTS_GUARD_SEEDED, true).apply()
+    }
+
+    fun isContactsGuardSeeded(): Boolean = prefs.getBoolean(KEY_CONTACTS_GUARD_SEEDED, false)
+
+    private fun readNormalizedKeySet(key: String): Set<String> {
+        val stored = prefs.getStringSet(key, emptySet())
+        return stored?.mapTo(LinkedHashSet()) { AppTargetKey.normalize(it) } ?: emptySet()
+    }
+
+    private fun writeNormalizedKeySet(key: String, values: Set<String>) {
+        val normalized = values.mapTo(LinkedHashSet()) { AppTargetKey.normalize(it) }
+        prefs.edit().putStringSet(key, normalized).apply()
+    }
+
     fun exportBackupJson(): String {
         val root = JSONObject().apply {
-            put("schemaVersion", 3)
+            put("schemaVersion", 4)
             put("exportedAtMs", System.currentTimeMillis())
             put(KEY_DARK_THEME, isDarkTheme())
             put(KEY_ENGINE_ACTIVE, isEngineActive())
@@ -230,11 +309,37 @@ class HyperPushPreferences(context: Context) {
             put(KEY_RAM_TUNING_ENABLED, isRamTuningEnabled())
             put(KEY_AUTO_REAPPLY_ON_SHIZUKU, isAutoReapplyOnShizuku())
             put(KEY_AD_CLEANER_ENABLED, isAdCleanerEnabled())
-            val pkgArray = JSONArray()
-            getProtectedPackages().sorted().forEach { pkgArray.put(it) }
-            put(KEY_PROTECTED_PACKAGES, pkgArray)
+            put(KEY_CONTACTS_SYNC_GUARD_ENABLED, isContactsSyncGuardEnabled())
+            put(KEY_PREVENT_APP_FREEZE_ENABLED, isPreventAppFreezeEnabled())
+            put(KEY_CLOUD_BACKUP_SYNC_ENABLED, isCloudBackupSyncEnabled())
+            put(KEY_GBOARD_IN_PASSWORDS_ENABLED, isGboardInPasswordsEnabled())
+            put(KEY_SMS_OTP_AUTOFILL_ENABLED, isSmsOtpAutoFillEnabled())
+
+            put(KEY_PROTECTED_PACKAGES, toJsonArray(getProtectedPackages()))
+            put(KEY_DOWNLOAD_GUARD_APPS, toJsonArray(getDownloadGuardApps()))
+            put(KEY_CALL_WAKE_APPS, toJsonArray(getCallWakeApps()))
+            put(KEY_ANTI_FREEZE_APPS, toJsonArray(getAntiFreezeApps()))
+            put(KEY_CLOUD_BACKUP_APPS, toJsonArray(getCloudBackupApps()))
+            put(KEY_CONTACTS_GUARD_APPS, toJsonArray(getContactsGuardApps()))
         }
         return root.toString(2)
+    }
+
+    private fun toJsonArray(items: Set<String>): JSONArray {
+        val arr = JSONArray()
+        items.sorted().forEach { arr.put(it) }
+        return arr
+    }
+
+    private fun parseJsonKeySet(array: JSONArray): LinkedHashSet<String> {
+        val importedSet = LinkedHashSet<String>()
+        for (i in 0 until array.length()) {
+            val rawKey = array.optString(i, "").trim()
+            if (rawKey.isNotEmpty()) {
+                importedSet.add(AppTargetKey.normalize(rawKey))
+            }
+        }
+        return importedSet
     }
 
     fun importBackupJson(rawJson: String): Boolean {
@@ -253,13 +358,13 @@ class HyperPushPreferences(context: Context) {
             if (obj.has(KEY_DISABLE_DEEP_DOZE)) editor.putBoolean(KEY_DISABLE_DEEP_DOZE, obj.optBoolean(KEY_DISABLE_DEEP_DOZE, true))
             if (obj.has(KEY_GOOGLE_FCM_LOCK)) editor.putBoolean(KEY_GOOGLE_FCM_LOCK, obj.optBoolean(KEY_GOOGLE_FCM_LOCK, true))
             if (obj.has(KEY_HEARTBEAT_PING_4M)) editor.putBoolean(KEY_HEARTBEAT_PING_4M, obj.optBoolean(KEY_HEARTBEAT_PING_4M, false))
-            if (obj.has(KEY_SLEEP_SCHEDULE_ENABLED)) editor.putBoolean(KEY_SLEEP_SCHEDULE_ENABLED, obj.optBoolean(KEY_SLEEP_SCHEDULE_ENABLED, false))
+            if (obj.has(KEY_SLEEP_SCHEDULE_ENABLED)) editor.putBoolean(KEY_SLEEP_SCHEDULE_ENABLED, obj.optBoolean(KEY_SLEEP_SCHEDULE_ENABLED, true))
             if (obj.has(KEY_SLEEP_START_HOUR)) editor.putInt(KEY_SLEEP_START_HOUR, obj.optInt(KEY_SLEEP_START_HOUR, DEFAULT_SLEEP_START_HOUR).coerceIn(0, 23))
             if (obj.has(KEY_SLEEP_END_HOUR)) editor.putInt(KEY_SLEEP_END_HOUR, obj.optInt(KEY_SLEEP_END_HOUR, DEFAULT_SLEEP_END_HOUR).coerceIn(0, 23))
             if (obj.has(KEY_LOW_BATTERY_PAUSE_ENABLED)) editor.putBoolean(KEY_LOW_BATTERY_PAUSE_ENABLED, obj.optBoolean(KEY_LOW_BATTERY_PAUSE_ENABLED, true))
             if (obj.has(KEY_HEARTBEAT_INTERVAL_MINUTES)) {
                 val interval = obj.optInt(KEY_HEARTBEAT_INTERVAL_MINUTES, DEFAULT_HEARTBEAT_INTERVAL_MINUTES)
-                val safeInterval = if (interval in SUPPORTED_HEARTBEAT_INTERVALS) interval else DEFAULT_HEARTBEAT_INTERVAL_MINUTES
+                val safeInterval = interval.coerceIn(MIN_HEARTBEAT_INTERVAL_MINUTES, MAX_HEARTBEAT_INTERVAL_MINUTES)
                 editor.putInt(KEY_HEARTBEAT_INTERVAL_MINUTES, safeInterval)
             }
             if (obj.has(KEY_DOZE_MODE_TYPE)) {
@@ -273,17 +378,32 @@ class HyperPushPreferences(context: Context) {
             if (obj.has(KEY_RAM_TUNING_ENABLED)) editor.putBoolean(KEY_RAM_TUNING_ENABLED, obj.optBoolean(KEY_RAM_TUNING_ENABLED, false))
             if (obj.has(KEY_AUTO_REAPPLY_ON_SHIZUKU)) editor.putBoolean(KEY_AUTO_REAPPLY_ON_SHIZUKU, obj.optBoolean(KEY_AUTO_REAPPLY_ON_SHIZUKU, true))
             if (obj.has(KEY_AD_CLEANER_ENABLED)) editor.putBoolean(KEY_AD_CLEANER_ENABLED, obj.optBoolean(KEY_AD_CLEANER_ENABLED, false))
+            if (obj.has(KEY_CONTACTS_SYNC_GUARD_ENABLED)) editor.putBoolean(KEY_CONTACTS_SYNC_GUARD_ENABLED, obj.optBoolean(KEY_CONTACTS_SYNC_GUARD_ENABLED, true))
+            if (obj.has(KEY_PREVENT_APP_FREEZE_ENABLED)) editor.putBoolean(KEY_PREVENT_APP_FREEZE_ENABLED, obj.optBoolean(KEY_PREVENT_APP_FREEZE_ENABLED, false))
+            if (obj.has(KEY_CLOUD_BACKUP_SYNC_ENABLED)) editor.putBoolean(KEY_CLOUD_BACKUP_SYNC_ENABLED, obj.optBoolean(KEY_CLOUD_BACKUP_SYNC_ENABLED, false))
+            if (obj.has(KEY_GBOARD_IN_PASSWORDS_ENABLED)) editor.putBoolean(KEY_GBOARD_IN_PASSWORDS_ENABLED, obj.optBoolean(KEY_GBOARD_IN_PASSWORDS_ENABLED, true))
+            if (obj.has(KEY_SMS_OTP_AUTOFILL_ENABLED)) editor.putBoolean(KEY_SMS_OTP_AUTOFILL_ENABLED, obj.optBoolean(KEY_SMS_OTP_AUTOFILL_ENABLED, true))
 
-            val pkgArray = obj.optJSONArray(KEY_PROTECTED_PACKAGES)
-            if (pkgArray != null) {
-                val importedSet = LinkedHashSet<String>()
-                for (i in 0 until pkgArray.length()) {
-                    val rawKey = pkgArray.optString(i, "").trim()
-                    if (rawKey.isNotEmpty()) {
-                        importedSet.add(AppTargetKey.normalize(rawKey))
-                    }
-                }
-                editor.putStringSet(KEY_PROTECTED_PACKAGES, importedSet)
+            obj.optJSONArray(KEY_PROTECTED_PACKAGES)?.let {
+                editor.putStringSet(KEY_PROTECTED_PACKAGES, parseJsonKeySet(it))
+            }
+            obj.optJSONArray(KEY_DOWNLOAD_GUARD_APPS)?.let {
+                editor.putStringSet(KEY_DOWNLOAD_GUARD_APPS, parseJsonKeySet(it))
+                editor.putBoolean(KEY_DOWNLOAD_GUARD_SEEDED, true)
+            }
+            obj.optJSONArray(KEY_CALL_WAKE_APPS)?.let {
+                editor.putStringSet(KEY_CALL_WAKE_APPS, parseJsonKeySet(it))
+            }
+            obj.optJSONArray(KEY_ANTI_FREEZE_APPS)?.let {
+                editor.putStringSet(KEY_ANTI_FREEZE_APPS, parseJsonKeySet(it))
+            }
+            obj.optJSONArray(KEY_CLOUD_BACKUP_APPS)?.let {
+                editor.putStringSet(KEY_CLOUD_BACKUP_APPS, parseJsonKeySet(it))
+                editor.putBoolean(KEY_CLOUD_BACKUP_SEEDED, true)
+            }
+            obj.optJSONArray(KEY_CONTACTS_GUARD_APPS)?.let {
+                editor.putStringSet(KEY_CONTACTS_GUARD_APPS, parseJsonKeySet(it))
+                editor.putBoolean(KEY_CONTACTS_GUARD_SEEDED, true)
             }
             editor.apply()
             true
@@ -345,7 +465,6 @@ class HyperPushPreferences(context: Context) {
     fun appendCommandLogs(entries: List<EngineCommandLog>) {
         if (entries.isEmpty()) return
         val current = getRecentCommandLogs().toMutableList()
-        // Prepend newest first
         entries.forEach { current.add(0, it) }
         val trimmed = current.take(MAX_LOG_ENTRIES)
         saveCommandLogs(trimmed)
@@ -409,7 +528,6 @@ class HyperPushPreferences(context: Context) {
             .putString(KEY_PULSE_CYCLES, cyclesJson)
             .putLong(KEY_TELEMETRY_UPDATED, nowMs)
 
-        // Prune daily counters older than the 7-day rolling window
         prefs.all.keys.forEach { key ->
             val datePart = when {
                 key.startsWith(KEY_DAILY_OK_PREFIX) -> key.removePrefix(KEY_DAILY_OK_PREFIX)
@@ -498,8 +616,9 @@ class HyperPushPreferences(context: Context) {
         const val DOZE_MODE_ALL = "ALL"
         const val DEFAULT_SLEEP_START_HOUR = 1
         const val DEFAULT_SLEEP_END_HOUR = 7
+        const val MIN_HEARTBEAT_INTERVAL_MINUTES = 4
+        const val MAX_HEARTBEAT_INTERVAL_MINUTES = 16
         const val DEFAULT_HEARTBEAT_INTERVAL_MINUTES = 8
-        val SUPPORTED_HEARTBEAT_INTERVALS = listOf(4, 8, 12)
 
         private const val KEY_SLEEP_SCHEDULE_ENABLED = "sleep_schedule_enabled"
         private const val KEY_SLEEP_START_HOUR = "sleep_start_hour"
@@ -517,5 +636,20 @@ class HyperPushPreferences(context: Context) {
         private const val KEY_RAM_TUNING_ENABLED = "ram_tuning_enabled"
         private const val KEY_AUTO_REAPPLY_ON_SHIZUKU = "auto_reapply_on_shizuku"
         private const val KEY_AD_CLEANER_ENABLED = "ad_cleaner_enabled"
+        private const val KEY_CONTACTS_SYNC_GUARD_ENABLED = "contacts_sync_guard_enabled"
+
+        private const val KEY_PREVENT_APP_FREEZE_ENABLED = "prevent_app_freeze_enabled"
+        private const val KEY_CLOUD_BACKUP_SYNC_ENABLED = "cloud_backup_sync_enabled"
+        private const val KEY_GBOARD_IN_PASSWORDS_ENABLED = "gboard_in_passwords_enabled"
+        private const val KEY_SMS_OTP_AUTOFILL_ENABLED = "sms_otp_autofill_enabled"
+
+        private const val KEY_DOWNLOAD_GUARD_APPS = "download_guard_apps"
+        private const val KEY_DOWNLOAD_GUARD_SEEDED = "download_guard_seeded"
+        private const val KEY_CALL_WAKE_APPS = "call_wake_apps"
+        private const val KEY_ANTI_FREEZE_APPS = "anti_freeze_apps"
+        private const val KEY_CLOUD_BACKUP_APPS = "cloud_backup_apps"
+        private const val KEY_CLOUD_BACKUP_SEEDED = "cloud_backup_seeded"
+        private const val KEY_CONTACTS_GUARD_APPS = "contacts_guard_apps"
+        private const val KEY_CONTACTS_GUARD_SEEDED = "contacts_guard_seeded"
     }
 }

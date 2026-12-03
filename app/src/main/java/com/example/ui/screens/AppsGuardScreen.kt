@@ -59,7 +59,6 @@ import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
 import com.example.ui.theme.HyperPushTheme
-import com.example.ui.theme.JetBrainsMonoFamily
 
 @Composable
 fun AppsGuardScreen(
@@ -105,9 +104,7 @@ fun AppsGuardScreen(
                             R.string.apps_active_count_fmt,
                             uiState.activeProtectedCount
                         ),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = JetBrainsMonoFamily
-                        ),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.mutedText
                     )
                 }
@@ -172,7 +169,6 @@ fun AppsGuardScreen(
                     Text(
                         text = stringResource(R.string.apps_presets_label),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
                             letterSpacing = 0.6.sp
                         ),
                         color = colors.mutedText,
@@ -506,7 +502,6 @@ private fun LiveBucketPill(bucketLabel: String) {
         Text(
             text = bucketLabel,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = JetBrainsMonoFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 9.5.sp,
                 letterSpacing = 0.5.sp
@@ -531,7 +526,6 @@ private fun DualAppBadge() {
         Text(
             text = stringResource(R.string.badge_dual),
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = JetBrainsMonoFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 letterSpacing = 0.6.sp

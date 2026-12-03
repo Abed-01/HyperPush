@@ -1,0 +1,496 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.HyperPushPreferences
+import com.example.ui.theme.HyperPushTheme
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private const val DIAL_MIN_MINUTES = HyperPushPreferences.MIN_HEARTBEAT_INTERVAL_MINUTES // 4
+private const val DIAL_MAX_MINUTES = HyperPushPreferences.MAX_HEARTBEAT_INTERVAL_MINUTES // 16
+private const val DIAL_TICK_COUNT = 31
+private const val DIAL_START_ANGLE_DEG = 135f
+private const val DIAL_SWEEP_ANGLE_DEG = 270f
+
+@Composable
+fun HeartbeatDialPanel(
+    intervalMinutes: Int,
+    heartbeatEnabled: Boolean,
+    sleepScheduleEnabled: Boolean,
+    sleepStartHour: Int,
+    sleepEndHour: Int,
+    lowBatteryPauseEnabled: Boolean,
+    onIntervalChange: (Int) -> Unit,
+    onHeartbeatToggle: (Boolean) -> Unit,
+    onNightDozeToggle: (Boolean) -> Unit,
+    onLowBatteryPauseToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    val clamped = intervalMinutes.coerceIn(DIAL_MIN_MINUTES, DIAL_MAX_MINUTES)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Precision 31-tick Heartbeat Dial Card
+        HyperCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 28.dp,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.heartbeat_dial_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.primaryText
+                        )
+                        Text(
+                            text = stringResource(R.string.heartbeat_dial_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedText
+                        )
+                    }
+                    MonochromeSwitch(
+                        checked = heartbeatEnabled,
+                        onCheckedChange = onHeartbeatToggle,
+                        contentDescriptionText = stringResource(R.string.heartbeat_dial_title),
+                        testTag = "switch_heartbeat_dial_enabled"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                PrecisionTickDial(
+                    intervalMinutes = clamped,
+                    onIntervalChange = onIntervalChange,
+                    modifier = Modifier
+                        .size(230.dp)
+                        .testTag("heartbeat_precision_dial")
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Bottom stepper row: Automatic | - | +
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MonochromePillButton(
+                        text = stringResource(R.string.heartbeat_automatic),
+                        onClick = { onIntervalChange(HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES) },
+                        filled = clamped == HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES,
+                        leadingIcon = Icons.Rounded.AutoAwesome,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("heartbeat_automatic_button"),
+                        height = 44.dp
+                    )
+
+                    DialStepperButton(
+                        icon = Icons.Rounded.Remove,
+                        contentDescription = stringResource(R.string.cd_decrease_heartbeat),
+                        enabled = clamped > DIAL_MIN_MINUTES,
+                        onClick = { onIntervalChange((clamped - 1).coerceAtLeast(DIAL_MIN_MINUTES)) },
+                        testTag = "heartbeat_minus_button"
+                    )
+
+                    DialStepperButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.cd_increase_heartbeat),
+                        enabled = clamped < DIAL_MAX_MINUTES,
+                        onClick = { onIntervalChange((clamped + 1).coerceAtMost(DIAL_MAX_MINUTES)) },
+                        testTag = "heartbeat_plus_button"
+                    )
+                }
+            }
+        }
+
+        // Side-by-side sculpted Night Doze & Low Pause cards
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            HyperCard(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("heartbeat_night_doze_card"),
+                cornerRadius = 24.dp,
+                contentPadding = PaddingValues(16.dp),
+                onClick = { onNightDozeToggle(!sleepScheduleEnabled) }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.subtleSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bedtime,
+                                contentDescription = null,
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        MonochromeSwitch(
+                            checked = sleepScheduleEnabled,
+                            onCheckedChange = onNightDozeToggle,
+                            contentDescriptionText = stringResource(R.string.heartbeat_night_doze_title),
+                            testTag = "switch_heartbeat_night_doze"
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.heartbeat_night_doze_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.primaryText
+                        )
+                        Text(
+                            text = "${formatDialHour(sleepStartHour)} – ${formatDialHour(sleepEndHour)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            }
+
+            HyperCard(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("heartbeat_low_pause_card"),
+                cornerRadius = 24.dp,
+                contentPadding = PaddingValues(16.dp),
+                onClick = { onLowBatteryPauseToggle(!lowBatteryPauseEnabled) }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.subtleSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BatteryAlert,
+                                contentDescription = null,
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        MonochromeSwitch(
+                            checked = lowBatteryPauseEnabled,
+                            onCheckedChange = onLowBatteryPauseToggle,
+                            contentDescriptionText = stringResource(R.string.heartbeat_low_pause_title),
+                            testTag = "switch_heartbeat_low_pause"
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.heartbeat_low_pause_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.primaryText
+                        )
+                        Text(
+                            text = stringResource(R.string.heartbeat_low_pause_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrecisionTickDial(
+    intervalMinutes: Int,
+    onIntervalChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    val latestCallback by rememberUpdatedState(onIntervalChange)
+    val fraction = ((intervalMinutes - DIAL_MIN_MINUTES).toFloat() /
+        (DIAL_MAX_MINUTES - DIAL_MIN_MINUTES).toFloat()).coerceIn(0f, 1f)
+    val activeTicks = (fraction * (DIAL_TICK_COUNT - 1)).roundToInt()
+
+    val primaryColor = colors.primaryText
+    val trackColor = colors.primaryText.copy(alpha = 0.14f)
+    val knobFill = colors.card
+
+    Box(
+        modifier = modifier
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val mapped = mapTouchToMinutes(offset, size.width.toFloat(), size.height.toFloat())
+                    if (mapped != null) latestCallback(mapped)
+                }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    val mapped = mapTouchToMinutes(change.position, size.width.toFloat(), size.height.toFloat())
+                    if (mapped != null) latestCallback(mapped)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outerRadius = size.minDimension * 0.45f
+            val innerArcRadius = size.minDimension * 0.34f
+
+            // 31 precision radial tick marks
+            for (i in 0 until DIAL_TICK_COUNT) {
+                val tickFraction = i.toFloat() / (DIAL_TICK_COUNT - 1).toFloat()
+                val angleDeg = DIAL_START_ANGLE_DEG + tickFraction * DIAL_SWEEP_ANGLE_DEG
+                val angleRad = angleDeg * PI.toFloat() / 180f
+                val isMajor = i % 5 == 0
+                val isActive = i <= activeTicks
+                val tickLength = if (isMajor) 14.dp.toPx() else 8.dp.toPx()
+                val startR = outerRadius - tickLength
+                val endR = outerRadius
+
+                val start = Offset(
+                    x = center.x + startR * cos(angleRad),
+                    y = center.y + startR * sin(angleRad)
+                )
+                val end = Offset(
+                    x = center.x + endR * cos(angleRad),
+                    y = center.y + endR * sin(angleRad)
+                )
+                drawLine(
+                    color = if (isActive) primaryColor else trackColor,
+                    start = start,
+                    end = end,
+                    strokeWidth = if (isMajor) 2.4.dp.toPx() else 1.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Inner track arc
+            val arcTopLeft = Offset(center.x - innerArcRadius, center.y - innerArcRadius)
+            val arcSize = Size(innerArcRadius * 2f, innerArcRadius * 2f)
+            drawArc(
+                color = trackColor,
+                startAngle = DIAL_START_ANGLE_DEG,
+                sweepAngle = DIAL_SWEEP_ANGLE_DEG,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Active progress arc
+            val sweep = DIAL_SWEEP_ANGLE_DEG * fraction
+            if (sweep > 0.5f) {
+                drawArc(
+                    color = primaryColor,
+                    startAngle = DIAL_START_ANGLE_DEG,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            // Indicator thumb dot on active arc end
+            val thumbAngleRad = (DIAL_START_ANGLE_DEG + sweep) * PI.toFloat() / 180f
+            val thumbCenter = Offset(
+                x = center.x + innerArcRadius * cos(thumbAngleRad),
+                y = center.y + innerArcRadius * sin(thumbAngleRad)
+            )
+            drawCircle(
+                color = primaryColor,
+                radius = 7.dp.toPx(),
+                center = thumbCenter
+            )
+            drawCircle(
+                color = knobFill,
+                radius = 3.dp.toPx(),
+                center = thumbCenter
+            )
+        }
+
+        // Center tabular sans readout
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = stringResource(R.string.heartbeat_minutes_value_fmt, intervalMinutes),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.8).sp
+                ),
+                color = colors.primaryText
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = when {
+                    intervalMinutes <= 6 -> stringResource(R.string.heartbeat_profile_fast)
+                    intervalMinutes <= 10 -> stringResource(R.string.heartbeat_profile_balanced)
+                    else -> stringResource(R.string.heartbeat_profile_eco)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.mutedText
+            )
+        }
+
+        // Bottom range markers (4m / 16m)
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(0.58f)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "${DIAL_MIN_MINUTES}m",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.mutedText
+            )
+            Text(
+                text = "${DIAL_MAX_MINUTES}m",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.mutedText
+            )
+        }
+    }
+}
+
+private fun mapTouchToMinutes(offset: Offset, width: Float, height: Float): Int? {
+    val cx = width / 2f
+    val cy = height / 2f
+    val dx = offset.x - cx
+    val dy = offset.y - cy
+    val distSq = dx * dx + dy * dy
+    if (distSq < 18f * 18f) return null
+
+    var angleDeg = (atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI).toFloat()
+    if (angleDeg < 0f) angleDeg += 360f
+
+    // Shift relative to start angle (135 deg)
+    var relative = angleDeg - DIAL_START_ANGLE_DEG
+    if (relative < 0f) relative += 360f
+
+    val clampedSweep = if (relative > DIAL_SWEEP_ANGLE_DEG) {
+        val deadGap = 360f - DIAL_SWEEP_ANGLE_DEG
+        if (relative - DIAL_SWEEP_ANGLE_DEG < deadGap / 2f) DIAL_SWEEP_ANGLE_DEG else 0f
+    } else {
+        relative
+    }
+
+    val fraction = (clampedSweep / DIAL_SWEEP_ANGLE_DEG).coerceIn(0f, 1f)
+    return (DIAL_MIN_MINUTES + fraction * (DIAL_MAX_MINUTES - DIAL_MIN_MINUTES))
+        .roundToInt()
+        .coerceIn(DIAL_MIN_MINUTES, DIAL_MAX_MINUTES)
+}
+
+@Composable
+private fun DialStepperButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = HyperPushTheme.colors
+    Box(
+        modifier = Modifier
+            .testTag(testTag)
+            .minimumInteractiveComponentSize()
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(colors.subtleSurface)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) colors.primaryText else colors.mutedText.copy(alpha = 0.4f),
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+private fun formatDialHour(hour: Int): String {
+    val safe = hour.coerceIn(0, 23)
+    val amPm = if (safe < 12) "AM" else "PM"
+    val h12 = when {
+        safe == 0 -> 12
+        safe > 12 -> safe - 12
+        else -> safe
+    }
+    return "$h12:00 $amPm"
+}

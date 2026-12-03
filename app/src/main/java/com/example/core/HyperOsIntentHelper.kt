@@ -83,6 +83,24 @@ object HyperOsIntentHelper {
         }
     }
 
+    fun openDefaultAppsSettings(context: Context) {
+        val defaultAppsIntent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(defaultAppsIntent)
+        } catch (_: Throwable) {
+            val appsIntent = Intent(Settings.ACTION_APPLICATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(appsIntent)
+            } catch (_: Throwable) {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
     fun openAppDetailsSettings(context: Context) {
         val fallbackIntent = Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
