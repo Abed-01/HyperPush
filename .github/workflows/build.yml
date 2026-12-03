@@ -74,8 +74,8 @@ jobs:
       - name: Publish Release with Assets & Changelog
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: HyperPush v1.0.${{ github.run_number }}
+          tag_name: v2.0.${{ github.run_number }}
+          name: HyperPush v2.0.${{ github.run_number }}
           body_path: CHANGELOG_LATEST.md
           make_latest: true
-          files: HyperPush-v1.0.${{ github.run_number }}-release.apk
+          files: HyperPush-v2.0.${{ github.run_number }}-release.apk
