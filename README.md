@@ -1,16 +1,18 @@
-&lt;div align=&quot;center&quot;&gt;
-
 # ⚡ HyperPush
 
 **Instant Notification Delivery Engine for Xiaomi HyperOS / China ROM — No Root Required**
 
-[Download Latest APK](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Freleases%2Flatest)
-[](#requirements)
-[Shizuku](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FRikkaApps%2FShizuku%2Freleases%2Flatest)
+<p>
+  <a href="https://github.com/Abed-01/HyperPush/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20APK-0B0B0D?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
+  </a>
+  <a href="https://github.com/RikkaApps/Shizuku/releases/latest">
+    <img src="https://img.shields.io/badge/Shizuku-Supported-141417?style=for-the-badge" alt="Shizuku Supported" />
+  </a>
+</p>
 
 *Built with a classic monochrome minimal UI, Dual-Arc Telemetry Power Core, Shizuku privileged engine, Xiaomi Dual Apps (`--user 999`) support, and smart battery protection.*
 
-&lt;/div&gt;
 
 ---
 
@@ -102,6 +104,4 @@ Google Firebase Cloud Messaging (FCM) delivers push notifications over TCP port 
 
 ---
 
-&lt;div align=&quot;center&quot;&gt;
 Made with ⚡ for Xiaomi HyperOS users
-&lt;/div&gt;
