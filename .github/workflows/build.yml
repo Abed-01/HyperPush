@@ -83,6 +83,7 @@ jobs:
           tag_name: v2.0.${{ github.run_number }}
           name: HyperPush v2.0.${{ github.run_number }}
           body_path: CHANGELOG_LATEST.md
+          draft: true
           make_latest: true
           fail_on_unmatched_files: true
           files: HyperPush-v2.0.${{ github.run_number }}-release.apk
