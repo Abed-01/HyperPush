@@ -74,11 +74,11 @@ class MainActivity : ComponentActivity() {
         }
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        viewModel.refreshShizukuState()
+        viewModel.onShizukuBinderReceived()
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        viewModel.refreshShizukuState()
+        viewModel.onShizukuBinderDead()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,6 +146,37 @@ private fun HyperPushAppShell(
         val action = pendingNotificationAction
         pendingNotificationAction = null
         action?.invoke()
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                val json = viewModel.exportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } != null
+            }.getOrDefault(false)
+            viewModel.notifyBackupExportResult(ok)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val rawJson = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                }
+            }.getOrNull()
+            if (!rawJson.isNullOrBlank()) {
+                viewModel.importBackupJson(rawJson)
+            } else {
+                viewModel.importBackupJson("")
+            }
+        }
     }
 
     fun runWithNotificationPermissionCheck(action: () -> Unit) {
@@ -219,6 +250,20 @@ private fun HyperPushAppShell(
                             onDozeModeTypeChange = viewModel::setDozeModeType,
                             onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
                             onDisableAppFreezerChange = viewModel::setDisableAppFreezer,
+                            onDownloadGuardChange = viewModel::setDownloadGuardEnabled,
+                            onCallWakeFixChange = viewModel::setCallWakeFixEnabled,
+                            onWifiAlwaysOnChange = viewModel::setWifiAlwaysOnEnabled,
+                            onRamTuningChange = viewModel::setRamTuningEnabled,
+                            onAutoReapplyChange = viewModel::setAutoReapplyOnShizuku,
+                            onAdCleanerChange = viewModel::requestAdCleanerToggle,
+                            onConfirmAdCleaner = viewModel::confirmEnableAdCleaner,
+                            onDismissAdCleanerDialog = viewModel::dismissAdCleanerDialog,
+                            onExportConfigClick = {
+                                exportBackupLauncher.launch("hyperpush_backup.json")
+                            },
+                            onImportConfigClick = {
+                                importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                            },
                             onToggleTheme = viewModel::toggleTheme,
                             onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
                             contentPadding = screenContentPadding
@@ -296,6 +341,7 @@ private fun HyperPushAppShell(
                                     onSearchQueryChange = viewModel::updateSearchQuery,
                                     onFilterChange = viewModel::selectAppsFilter,
                                     onToggleAppProtected = viewModel::toggleAppProtected,
+                                    onApplyPreset = viewModel::applyPresetCategory,
                                     onApplyAllClick = viewModel::applyAllProtectedApps,
                                     contentPadding = screenContentPadding
                                 )
@@ -315,8 +361,12 @@ private fun HyperPushAppShell(
                                     onOpenSleepStandby = {
                                         HyperOsIntentHelper.openSleepStandbySettings(context)
                                     },
+                                    onOpenNotificationHistory = {
+                                        HyperOsIntentHelper.openNotificationHistory(context)
+                                    },
                                     onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
                                     onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
+                                    onRunPushDiagnostic = viewModel::runPushStackDiagnostic,
                                     contentPadding = screenContentPadding
                                 )
                             }

@@ -542,4 +542,152 @@ class PushEngineController(context: Context) {
 
     suspend fun checkFcmSocketReachable(): Boolean =
         ShizukuShellExecutor.checkFcmSocketReachable(preferences)
+
+    suspend fun applyDownloadGuardToggle(
+        enabled: Boolean,
+        isEngineActive: Boolean,
+        mode: PushMode
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!isEngineActive || !mode.isShizukuBacked || !ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "Background Download Guard enabled" else "Background Download Guard disabled"
+            )
+        }
+        val results = ShizukuShellExecutor.applyDownloadGuard(appContext, enabled, preferences)
+        val ok = results.isEmpty() || results.any { it.success }
+        EngineActionResult(
+            success = ok,
+            message = if (ok) {
+                if (enabled) "Background Download Guard locked" else "Background Download Guard removed"
+            } else {
+                results.firstOrNull { !it.success }?.error?.ifBlank { "Shizuku command failed" }
+                    ?: "Shizuku command failed"
+            }
+        )
+    }
+
+    suspend fun applyCallWakeFixToggle(
+        enabled: Boolean,
+        isEngineActive: Boolean,
+        mode: PushMode,
+        protectedPackages: Set<String>
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!enabled || !isEngineActive || !mode.isShizukuBacked || !ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "Incoming Call Lock-Screen Wake enabled" else "Incoming Call Lock-Screen Wake disabled"
+            )
+        }
+        protectedPackages.forEach { rawKey ->
+            val (userId, pkg) = AppTargetKey.parse(rawKey)
+            ShizukuShellExecutor.protectApp(appContext, pkg, userId, preferences)
+        }
+        EngineActionResult(
+            success = true,
+            message = "Call wake permissions applied to protected apps"
+        )
+    }
+
+    suspend fun applyWifiAlwaysOnToggle(
+        enabled: Boolean,
+        isEngineActive: Boolean,
+        mode: PushMode
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!isEngineActive || !mode.isShizukuBacked || !ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "Wi-Fi Always-On During Sleep saved" else "Wi-Fi Sleep Policy default saved"
+            )
+        }
+        val res = ShizukuShellExecutor.applyWifiSleepPolicy(enabled, preferences)
+        EngineActionResult(
+            success = res.success,
+            message = if (res.success) {
+                if (enabled) "Wi-Fi sleep policy set to Always-On (2)" else "Wi-Fi sleep policy restored (0)"
+            } else {
+                res.error.ifBlank { "Shizuku command failed" }
+            }
+        )
+    }
+
+    suspend fun applyRamTuningToggle(
+        enabled: Boolean,
+        isEngineActive: Boolean,
+        mode: PushMode
+    ): EngineActionResult = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(
+                success = true,
+                message = if (enabled) "RAM Killer Tuning (64 cached) saved" else "RAM Killer Tuning reset saved"
+            )
+        }
+        val res = ShizukuShellExecutor.applyRamTuning(enabled, preferences)
+        EngineActionResult(
+            success = res.success,
+            message = if (res.success) {
+                if (enabled) "Max cached processes set to 64" else "Max cached processes restored to default"
+            } else {
+                res.error.ifBlank { "Shizuku command failed" }
+            }
+        )
+    }
+
+    suspend fun applyAdCleanerToggle(enabled: Boolean): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(
+                    success = false,
+                    message = "Shizuku not linked — grant access first"
+                )
+            }
+            val results = ShizukuShellExecutor.applyAdCleaner(enabled, preferences)
+            val ok = results.any { it.success }
+            EngineActionResult(
+                success = ok,
+                message = if (ok) {
+                    if (enabled) {
+                        "Xiaomi Ad & Analytics telemetry disabled"
+                    } else {
+                        "Xiaomi Ad & Analytics packages restored"
+                    }
+                } else {
+                    results.firstOrNull { !it.success }?.error?.ifBlank { "Ad Cleaner command failed" }
+                        ?: "Ad Cleaner command failed"
+                }
+            )
+        }
+
+    suspend fun runPushDiagnostic(): PushDiagnosticResult =
+        ShizukuShellExecutor.runPushDiagnostic(appContext, preferences)
+
+    suspend fun fetchStandbyBuckets(packages: Set<String>): Map<String, String> =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady() || packages.isEmpty()) {
+                return@withContext emptyMap()
+            }
+            val result = mutableMapOf<String, String>()
+            for (rawKey in packages) {
+                val (userId, pkg) = AppTargetKey.parse(rawKey)
+                val bucket = ShizukuShellExecutor.getStandbyBucket(pkg, userId)
+                result[rawKey] = bucket
+            }
+            result
+        }
+
+    suspend fun autoReapplyOnShizukuStart(): EngineActionResult = withContext(Dispatchers.IO) {
+        val res = applyActiveState()
+        preferences.appendCommandLog(
+            com.example.data.EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "auto-reapply --shizuku-ready",
+                success = res.success,
+                detail = "Auto-reapplied on Shizuku start"
+            )
+        )
+        EngineActionResult(
+            success = res.success,
+            message = "Auto-reapplied on Shizuku start"
+        )
+    }
 }

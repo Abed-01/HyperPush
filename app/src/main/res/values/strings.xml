@@ -225,4 +225,63 @@
     <string name="settings_dark_theme_desc">Switch between Minimal Light and Obsidian Dark</string>
     <string name="settings_check_updates_title">Check for Updates</string>
     <string name="settings_version_badge_fmt">v%1$s</string>
+
+    <!-- v3.0 Global Feel Edition -->
+    <string name="preset_label_prefix">PRESETS</string>
+    <string name="apps_presets_label">PRESETS</string>
+    <string name="preset_messaging">Messaging</string>
+    <string name="preset_downloads">Downloads</string>
+    <string name="preset_vpn">VPN</string>
+    <string name="preset_watch">Watch</string>
+    <string name="toast_preset_protected_fmt">Protected %1$d %2$s apps</string>
+    <string name="toast_preset_none_fmt">No installed %1$s apps found</string>
+
+    <string name="monitor_diag_title">Push Stack Diagnostic</string>
+    <string name="monitor_diag_subtitle">Live GMS, GSF, TCP 5228 &amp; Doze check</string>
+    <string name="monitor_diag_check_btn">Check</string>
+    <string name="monitor_diag_checking_btn">Checking…</string>
+    <string name="monitor_diag_pill_gms">GMS</string>
+    <string name="monitor_diag_pill_gsf">GSF</string>
+    <string name="monitor_diag_pill_5228">5228</string>
+    <string name="monitor_diag_pill_doze">DOZE</string>
+    <string name="monitor_diag_gms">GMS</string>
+    <string name="monitor_diag_gsf">GSF</string>
+    <string name="monitor_diag_5228">5228</string>
+    <string name="monitor_diag_doze">DOZE</string>
+
+    <string name="fix_notif_history_title">Notification History</string>
+    <string name="fix_notif_history_desc">Open hidden 24-hour notification log on China ROM</string>
+
+    <string name="settings_section_global_fixes">China → Global Fixes</string>
+    <string name="settings_section_china_global">China → Global Fixes</string>
+    <string name="settings_download_guard_title">Background Download Guard</string>
+    <string name="settings_download_guard_desc">Keep Chrome, browsers &amp; system downloads active</string>
+    <string name="settings_call_wake_title">Incoming Call Lock-Screen Wake</string>
+    <string name="settings_call_wake_desc">Grant lock-screen wake &amp; overlay alert ops to guarded apps</string>
+    <string name="settings_wifi_sleep_title">Wi-Fi Always-On During Sleep</string>
+    <string name="settings_wifi_sleep_desc">Force wifi_sleep_policy=2 so push sockets never drop</string>
+    <string name="settings_wifi_always_on_title">Wi-Fi Always-On During Sleep</string>
+    <string name="settings_wifi_always_on_desc">Force wifi_sleep_policy=2 so push sockets never drop</string>
+    <string name="settings_ram_tuning_title">RAM Killer Tuning (64 cached)</string>
+    <string name="settings_ram_tuning_desc">Expand max_cached_processes to reduce HyperOS background kills</string>
+    <string name="settings_auto_reapply_title">Auto-Reapply on Shizuku Start</string>
+    <string name="settings_auto_reapply_desc">Re-lock rules automatically whenever Shizuku binder connects</string>
+    <string name="settings_ad_cleaner_title">Safe Ad &amp; Telemetry Cleaner</string>
+    <string name="settings_ad_cleaner_desc">Disable msa (systemAdSolution) &amp; MIUI analytics only</string>
+
+    <string name="ad_cleaner_dialog_title">Disable MIUI Ads &amp; Analytics?</string>
+    <string name="ad_cleaner_dialog_message">This safely disables com.miui.systemAdSolution (msa) and com.miui.analytics via Shizuku without touching Security Center or system apps. Turning this toggle OFF restores both in 1 tap.</string>
+    <string name="ad_cleaner_dialog_body">This safely disables com.miui.systemAdSolution (msa) and com.miui.analytics via Shizuku without touching Security Center or system apps. Turning this toggle OFF restores both in 1 tap.</string>
+    <string name="ad_cleaner_dialog_cancel">Cancel</string>
+    <string name="ad_cleaner_dialog_confirm">Disable Ads</string>
+
+    <string name="settings_backup_title">Backup &amp; Restore Config</string>
+    <string name="settings_backup_desc">Save or load guarded apps &amp; engine settings as JSON</string>
+    <string name="settings_backup_export">Export</string>
+    <string name="settings_backup_import">Import</string>
+    <string name="toast_backup_exported">Configuration exported to JSON</string>
+    <string name="toast_backup_imported">Configuration imported &amp; applied</string>
+    <string name="toast_backup_failed">Failed to process configuration file</string>
+    <string name="toast_backup_export_failed">Failed to export configuration file</string>
+    <string name="toast_backup_import_failed">Invalid or unreadable backup JSON file</string>
 </resources>

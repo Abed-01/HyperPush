@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.R
 import com.example.core.EngineActionResult
+import com.example.core.PushDiagnosticResult
 import com.example.core.PushEngineConfig
 import com.example.core.PushEngineController
 import com.example.core.PushMode
@@ -38,6 +39,79 @@ enum class AppsFilter {
     DUAL
 }
 
+enum class AppPresetCategory(
+    val labelResId: Int,
+    val displayName: String,
+    val packages: Set<String>
+) {
+    MESSAGING(
+        labelResId = R.string.preset_messaging,
+        displayName = "Messaging",
+        packages = setOf(
+            "com.whatsapp",
+            "com.whatsapp.w4b",
+            "com.facebook.orca",
+            "org.telegram.messenger",
+            "org.telegram.messenger.web",
+            "org.thunderdog.challegram",
+            "com.viber.voip",
+            "org.thoughtcrime.securesms",
+            "com.discord",
+            "com.google.android.gm",
+            "com.microsoft.office.outlook",
+            "com.tencent.mm",
+            "com.tencent.mobileqq",
+            "jp.naver.line.android",
+            "com.instagram.android",
+            "com.snapchat.android"
+        )
+    ),
+    DOWNLOADS(
+        labelResId = R.string.preset_downloads,
+        displayName = "Downloads",
+        packages = setOf(
+            "com.android.chrome",
+            "com.brave.browser",
+            "com.microsoft.emmx",
+            "org.mozilla.firefox",
+            "com.opera.browser",
+            "com.dv.adm",
+            "com.dv.get",
+            "idm.internet.download.manager",
+            "idm.internet.download.manager.plus",
+            "com.android.providers.downloads",
+            "com.android.providers.downloads.ui"
+        )
+    ),
+    VPN(
+        labelResId = R.string.preset_vpn,
+        displayName = "VPN",
+        packages = setOf(
+            "com.cloudflare.onedotonedotonedotone",
+            "ch.protonvpn.android",
+            "com.adguard.android",
+            "moe.nb4a",
+            "com.v2ray.ang",
+            "com.wireguard.android",
+            "com.tailscale.ipn",
+            "net.openvpn.openvpn"
+        )
+    ),
+    WATCH(
+        labelResId = R.string.preset_watch,
+        displayName = "Watch",
+        packages = setOf(
+            "com.huami.watch.hmwatchmanager",
+            "com.xiaomi.wearable",
+            "com.mi.health",
+            "com.samsung.android.app.watchmanager",
+            "com.huawei.health",
+            "nodomain.freeyourgadget.gadgetbridge",
+            "com.google.android.apps.fitness"
+        )
+    )
+}
+
 data class WeeklyDeliveryPoint(
     val dayLabel: String,
     val score: Float, // 0f..1f
@@ -56,6 +130,7 @@ data class HyperPushUiState(
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val isLoadingApps: Boolean = true,
     val protectedPackages: Set<String> = emptySet(),
+    val appStandbyBuckets: Map<String, String> = emptyMap(),
     val searchQuery: String = "",
     val appsFilter: AppsFilter = AppsFilter.ALL,
     val totalPingsToday: Int = 0,
@@ -64,6 +139,8 @@ data class HyperPushUiState(
     val isPowerKeeperDisabled: Boolean = false,
     val showPowerKeeperConfirmDialog: Boolean = false,
     val fcmPortReachable: Boolean? = null,
+    val pushDiagnostic: PushDiagnosticResult? = null,
+    val isRunningDiagnostic: Boolean = false,
     val recentCommandLogs: List<EngineCommandLog> = emptyList(),
     val fcmPulseBars: List<Float> = List(7) { 0f },
     val weeklyDelivery: List<WeeklyDeliveryPoint> = emptyList(),
@@ -78,7 +155,14 @@ data class HyperPushUiState(
     val lowBatteryPauseEnabled: Boolean = true,
     val heartbeatIntervalMinutes: Int = HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES,
     val dozeModeType: String = HyperPushPreferences.DOZE_MODE_DEEP_ONLY,
-    val disableAppFreezer: Boolean = false
+    val disableAppFreezer: Boolean = false,
+    val downloadGuardEnabled: Boolean = true,
+    val callWakeFixEnabled: Boolean = true,
+    val wifiAlwaysOnEnabled: Boolean = true,
+    val ramTuningEnabled: Boolean = false,
+    val autoReapplyOnShizuku: Boolean = true,
+    val adCleanerEnabled: Boolean = false,
+    val showAdCleanerConfirmDialog: Boolean = false
 ) {
     val activeProtectedCount: Int
         get() = protectedPackages.size
@@ -134,6 +218,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private val engineController = PushEngineController(appContext)
     private val engineMutex = Mutex()
     private var hasScannedDualAppsWithShizuku = false
+    private var hasAutoReappliedThisBinderSession = false
 
     private val _uiState = MutableStateFlow(
         HyperPushUiState(
@@ -158,7 +243,13 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             lowBatteryPauseEnabled = preferences.isLowBatteryPauseEnabled(),
             heartbeatIntervalMinutes = preferences.getHeartbeatIntervalMinutes(),
             dozeModeType = preferences.getDozeModeType(),
-            disableAppFreezer = preferences.isDisableAppFreezer()
+            disableAppFreezer = preferences.isDisableAppFreezer(),
+            downloadGuardEnabled = preferences.isDownloadGuardEnabled(),
+            callWakeFixEnabled = preferences.isCallWakeFixEnabled(),
+            wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
+            ramTuningEnabled = preferences.isRamTuningEnabled(),
+            autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
+            adCleanerEnabled = preferences.isAdCleanerEnabled()
         )
     )
     val uiState: StateFlow<HyperPushUiState> = _uiState.asStateFlow()
@@ -184,6 +275,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         preferences.registerListener(prefsListener)
         loadInstalledApps()
         refreshSystemStatuses()
+        refreshStandbyBuckets()
         checkForUpdates(manual = false)
     }
 
@@ -192,18 +284,70 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         super.onCleared()
     }
 
-    fun refreshShizukuState() {
+    fun onShizukuBinderReceived() {
+        refreshShizukuState(fromBinderReceived = true)
+    }
+
+    fun onShizukuBinderDead() {
+        hasAutoReappliedThisBinderSession = false
+        refreshShizukuState(fromBinderReceived = false)
+    }
+
+    fun refreshShizukuState(fromBinderReceived: Boolean = false) {
         val previous = _uiState.value.shizukuState
         val detected = ShizukuHelper.detectState(appContext)
         _uiState.update { it.copy(shizukuState = detected) }
         refreshTelemetryFromPrefs()
-        if (detected == ShizukuState.LINKED) {
+        if (detected == ShizukuState.LINKED && ShizukuShellExecutor.isShizukuReady()) {
             refreshSystemStatuses()
+            refreshStandbyBuckets()
             if (previous != ShizukuState.LINKED || !hasScannedDualAppsWithShizuku) {
                 loadInstalledApps()
             }
+            if (!hasAutoReappliedThisBinderSession &&
+                (fromBinderReceived || previous != ShizukuState.LINKED)
+            ) {
+                hasAutoReappliedThisBinderSession = true
+                if (preferences.isAutoReapplyOnShizuku() && preferences.isEngineEnabled()) {
+                    runEngineTask {
+                        val res = engineController.autoReapplyOnShizukuStart()
+                        refreshStandbyBuckets()
+                        res
+                    }
+                }
+            }
         } else {
             hasScannedDualAppsWithShizuku = false
+            hasAutoReappliedThisBinderSession = false
+        }
+    }
+
+    fun refreshStandbyBuckets(targetKeys: Set<String> = _uiState.value.protectedPackages) {
+        if (!ShizukuShellExecutor.isShizukuReady()) return
+        viewModelScope.launch {
+            val buckets = engineController.fetchStandbyBuckets(targetKeys)
+            _uiState.update { it.copy(appStandbyBuckets = buckets) }
+        }
+    }
+
+    fun runPushStackDiagnostic() {
+        if (_uiState.value.isRunningDiagnostic) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRunningDiagnostic = true) }
+            try {
+                val diag = engineController.runPushDiagnostic()
+                _uiState.update {
+                    it.copy(
+                        pushDiagnostic = diag,
+                        fcmPortReachable = diag.port5228Reachable,
+                        dozeStatusLabel = diag.dozeLabel,
+                        fcmPulseBars = preferences.getRecentPulseCycles(),
+                        weeklyDelivery = loadWeeklyDeliveryPoints()
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isRunningDiagnostic = false) }
+            }
         }
     }
 
@@ -537,26 +681,222 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(protectedPackages = updated) }
         val state = _uiState.value
         runEngineTask {
-            engineController.applyAppProtectionChange(
+            val res = engineController.applyAppProtectionChange(
                 appKey = normalizedKey,
                 protect = willProtect,
                 isEngineActive = state.isEngineActive,
                 mode = state.pushMode,
                 remainingProtectedKeys = updated
             )
+            refreshStandbyBuckets(updated)
+            res
+        }
+    }
+
+    fun applyPresetCategory(category: AppPresetCategory) {
+        val state = _uiState.value
+        val matchedKeys = state.installedApps
+            .filter { it.packageName in category.packages }
+            .map { it.uniqueKey }
+            .toSet()
+
+        if (matchedKeys.isEmpty()) {
+            _toastEvents.tryEmit(
+                appContext.getString(R.string.toast_preset_none_fmt, category.displayName)
+            )
+            return
+        }
+
+        val updated = state.protectedPackages + matchedKeys
+        preferences.setProtectedPackages(updated)
+        _uiState.update { it.copy(protectedPackages = updated) }
+
+        val count = matchedKeys.size
+        val toastMsg = appContext.getString(
+            R.string.toast_preset_protected_fmt,
+            count,
+            category.displayName
+        )
+
+        if (state.isEngineActive && state.pushMode.isShizukuBacked && ShizukuShellExecutor.isShizukuReady()) {
+            runEngineTask {
+                engineController.applyAllProtectedApps(currentConfig())
+                refreshStandbyBuckets(updated)
+                EngineActionResult(success = true, message = toastMsg)
+            }
+        } else {
+            refreshStandbyBuckets(updated)
+            _toastEvents.tryEmit(toastMsg)
         }
     }
 
     fun applyAllProtectedApps() {
         runEngineTask {
-            engineController.applyAllProtectedApps(currentConfig())
+            val res = engineController.applyAllProtectedApps(currentConfig())
+            refreshStandbyBuckets()
+            res
         }
     }
 
     fun runDiagnosticsNow() {
         checkFcmPortReachability()
         runEngineTask {
-            engineController.runDiagnosticsNow(currentConfig())
+            val res = engineController.runDiagnosticsNow(currentConfig())
+            refreshStandbyBuckets()
+            res
+        }
+    }
+
+    fun setDownloadGuardEnabled(enabled: Boolean) {
+        preferences.setDownloadGuardEnabled(enabled)
+        _uiState.update { it.copy(downloadGuardEnabled = enabled) }
+        val state = _uiState.value
+        runEngineTask {
+            engineController.applyDownloadGuardToggle(
+                enabled = enabled,
+                isEngineActive = state.isEngineActive,
+                mode = state.pushMode
+            )
+        }
+    }
+
+    fun setCallWakeFixEnabled(enabled: Boolean) {
+        preferences.setCallWakeFixEnabled(enabled)
+        _uiState.update { it.copy(callWakeFixEnabled = enabled) }
+        val state = _uiState.value
+        runEngineTask {
+            engineController.applyCallWakeFixToggle(
+                enabled = enabled,
+                isEngineActive = state.isEngineActive,
+                mode = state.pushMode,
+                protectedPackages = state.protectedPackages
+            )
+        }
+    }
+
+    fun setWifiAlwaysOnEnabled(enabled: Boolean) {
+        preferences.setWifiAlwaysOnEnabled(enabled)
+        _uiState.update { it.copy(wifiAlwaysOnEnabled = enabled) }
+        val state = _uiState.value
+        runEngineTask {
+            engineController.applyWifiAlwaysOnToggle(
+                enabled = enabled,
+                isEngineActive = state.isEngineActive,
+                mode = state.pushMode
+            )
+        }
+    }
+
+    fun setRamTuningEnabled(enabled: Boolean) {
+        preferences.setRamTuningEnabled(enabled)
+        _uiState.update { it.copy(ramTuningEnabled = enabled) }
+        val state = _uiState.value
+        runEngineTask {
+            engineController.applyRamTuningToggle(
+                enabled = enabled,
+                isEngineActive = state.isEngineActive,
+                mode = state.pushMode
+            )
+        }
+    }
+
+    fun setAutoReapplyOnShizuku(enabled: Boolean) {
+        preferences.setAutoReapplyOnShizuku(enabled)
+        _uiState.update { it.copy(autoReapplyOnShizuku = enabled) }
+    }
+
+    fun requestAdCleanerToggle(enabled: Boolean) {
+        if (enabled) {
+            val shizukuDetected = ShizukuHelper.detectState(appContext)
+            _uiState.update { it.copy(shizukuState = shizukuDetected) }
+            if (shizukuDetected != ShizukuState.LINKED || !ShizukuShellExecutor.isShizukuReady()) {
+                _toastEvents.tryEmit("Connect Shizuku first to use Safe Ad Cleaner")
+                return
+            }
+            _uiState.update { it.copy(showAdCleanerConfirmDialog = true) }
+        } else {
+            preferences.setAdCleanerEnabled(false)
+            _uiState.update { it.copy(adCleanerEnabled = false) }
+            runEngineTask {
+                engineController.applyAdCleanerToggle(enabled = false)
+            }
+        }
+    }
+
+    fun confirmEnableAdCleaner() {
+        _uiState.update { it.copy(showAdCleanerConfirmDialog = false) }
+        val shizukuDetected = ShizukuHelper.detectState(appContext)
+        _uiState.update { it.copy(shizukuState = shizukuDetected) }
+        if (shizukuDetected != ShizukuState.LINKED || !ShizukuShellExecutor.isShizukuReady()) {
+            _toastEvents.tryEmit("Connect Shizuku first to use Safe Ad Cleaner")
+            return
+        }
+        preferences.setAdCleanerEnabled(true)
+        _uiState.update { it.copy(adCleanerEnabled = true) }
+        runEngineTask {
+            engineController.applyAdCleanerToggle(enabled = true)
+        }
+    }
+
+    fun dismissAdCleanerDialog() {
+        _uiState.update { it.copy(showAdCleanerConfirmDialog = false) }
+    }
+
+    fun exportBackupJson(): String = preferences.exportBackupJson()
+
+    fun notifyBackupExportResult(success: Boolean) {
+        val msg = if (success) {
+            appContext.getString(R.string.toast_backup_exported)
+        } else {
+            appContext.getString(R.string.toast_backup_export_failed)
+        }
+        _toastEvents.tryEmit(msg)
+    }
+
+    fun importBackupJson(rawJson: String) {
+        val ok = preferences.importBackupJson(rawJson)
+        if (!ok) {
+            _toastEvents.tryEmit(appContext.getString(R.string.toast_backup_import_failed))
+            return
+        }
+        if (preferences.isSleepScheduleEnabled()) {
+            SleepScheduleReceiver.scheduleNextAlarms(appContext)
+        } else {
+            SleepScheduleReceiver.cancelAlarms(appContext)
+        }
+        _uiState.update {
+            it.copy(
+                isDarkTheme = preferences.isDarkTheme(),
+                isEngineActive = preferences.isEngineActive(),
+                pushMode = preferences.getPushMode(),
+                disableDeepDoze = preferences.isDisableDeepDoze(),
+                googleFcmLock = preferences.isGoogleFcmLock(),
+                heartbeatPing4m = preferences.isHeartbeatPing4m(),
+                protectedPackages = preferences.getProtectedPackages(),
+                sleepScheduleEnabled = preferences.isSleepScheduleEnabled(),
+                sleepStartHour = preferences.getSleepStartHour(),
+                sleepEndHour = preferences.getSleepEndHour(),
+                lowBatteryPauseEnabled = preferences.isLowBatteryPauseEnabled(),
+                heartbeatIntervalMinutes = preferences.getHeartbeatIntervalMinutes(),
+                dozeModeType = preferences.getDozeModeType(),
+                disableAppFreezer = preferences.isDisableAppFreezer(),
+                downloadGuardEnabled = preferences.isDownloadGuardEnabled(),
+                callWakeFixEnabled = preferences.isCallWakeFixEnabled(),
+                wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
+                ramTuningEnabled = preferences.isRamTuningEnabled(),
+                autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
+                adCleanerEnabled = preferences.isAdCleanerEnabled()
+            )
+        }
+        _toastEvents.tryEmit(appContext.getString(R.string.toast_backup_imported))
+        if (preferences.isEngineActive()) {
+            runEngineTask {
+                val res = engineController.applyEngineConfig(currentConfig())
+                refreshStandbyBuckets()
+                res
+            }
+        } else {
+            refreshStandbyBuckets()
         }
     }
 

@@ -25,8 +25,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BedtimeOff
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Settings
@@ -57,7 +59,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.PushDiagnosticResult
 import com.example.ui.HyperPushUiState
 import com.example.ui.WeeklyDeliveryPoint
 import com.example.ui.components.HeaderCircleIconButton
@@ -81,8 +85,10 @@ fun MonitorScreen(
     onOpenAutostart: () -> Unit,
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
+    onOpenNotificationHistory: () -> Unit,
     onCheckPowerKeeperStatus: () -> Unit,
     onRestorePowerKeeper: () -> Unit,
+    onRunPushDiagnostic: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -91,6 +97,7 @@ fun MonitorScreen(
 
     LaunchedEffect(Unit) {
         onCheckPowerKeeperStatus()
+        onRunPushDiagnostic()
     }
 
     LazyColumn(
@@ -147,6 +154,14 @@ fun MonitorScreen(
             }
         }
 
+        item(key = "push_stack_diagnostic") {
+            PushStackDiagnosticCard(
+                diagnostic = uiState.pushDiagnostic,
+                isChecking = uiState.isRunningDiagnostic,
+                onCheckClick = onRunPushDiagnostic
+            )
+        }
+
         item(key = "weekly_delivery_chart") {
             WeeklyDeliveryChartCard(
                 points = uiState.weeklyDelivery,
@@ -167,7 +182,8 @@ fun MonitorScreen(
                 onOpenAutostart = onOpenAutostart,
                 onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
                 onOpenSleepStandby = onOpenSleepStandby,
-                onOpenRecentsGuide = { showRecentsGuideSheet = true }
+                onOpenRecentsGuide = { showRecentsGuideSheet = true },
+                onOpenNotificationHistory = onOpenNotificationHistory
             )
         }
     }
@@ -423,11 +439,160 @@ private fun PowerKeeperStatusCard(
 }
 
 @Composable
+private fun PushStackDiagnosticCard(
+    diagnostic: PushDiagnosticResult?,
+    isChecking: Boolean,
+    onCheckClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("push_stack_diagnostic_card"),
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.monitor_diag_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.primaryText
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.monitor_diag_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText
+                )
+            }
+
+            MonochromePillButton(
+                text = if (isChecking) "..." else stringResource(R.string.monitor_diag_check_btn),
+                onClick = { if (!isChecking) onCheckClick() },
+                modifier = Modifier.testTag("monitor_diag_check_button"),
+                leadingIcon = Icons.Rounded.Refresh,
+                horizontalPadding = 14.dp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            DiagnosticStatusPill(
+                label = stringResource(R.string.monitor_diag_gms),
+                value = when {
+                    diagnostic == null -> "--"
+                    diagnostic.gmsInstalled -> "OK"
+                    else -> "MISS"
+                },
+                isOk = diagnostic?.gmsInstalled == true,
+                modifier = Modifier.weight(1f)
+            )
+            DiagnosticStatusPill(
+                label = stringResource(R.string.monitor_diag_gsf),
+                value = when {
+                    diagnostic == null -> "--"
+                    diagnostic.gsfInstalled -> "OK"
+                    else -> "MISS"
+                },
+                isOk = diagnostic?.gsfInstalled == true,
+                modifier = Modifier.weight(1f)
+            )
+            DiagnosticStatusPill(
+                label = stringResource(R.string.monitor_diag_5228),
+                value = when {
+                    diagnostic == null -> "--"
+                    diagnostic.port5228Reachable -> "OPEN"
+                    else -> "BLOCK"
+                },
+                isOk = diagnostic?.port5228Reachable == true,
+                modifier = Modifier.weight(1f)
+            )
+            DiagnosticStatusPill(
+                label = stringResource(R.string.monitor_diag_doze),
+                value = when {
+                    diagnostic == null -> "--"
+                    diagnostic.dozeDisabled -> "OFF"
+                    else -> "ON"
+                },
+                isOk = diagnostic?.dozeDisabled == true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticStatusPill(
+    label: String,
+    value: String,
+    isOk: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    val dotColor = if (isOk) {
+        if (colors.isDark) BadgeOkGreenDark else BadgeOkGreen
+    } else {
+        colors.mutedText.copy(alpha = 0.55f)
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.subtleSurface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+            .padding(vertical = 10.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 10.sp,
+                letterSpacing = 0.5.sp
+            ),
+            color = colors.mutedText
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp
+                ),
+                color = colors.primaryText,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun HyperOsChecklistCard(
     onOpenAutostart: () -> Unit,
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
-    onOpenRecentsGuide: () -> Unit
+    onOpenRecentsGuide: () -> Unit,
+    onOpenNotificationHistory: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
 
@@ -484,6 +649,15 @@ private fun HyperOsChecklistCard(
             subtitle = stringResource(R.string.fix_recents_desc),
             onClick = onOpenRecentsGuide,
             testTag = "fix_row_lock_recents"
+        )
+        HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
+
+        ChecklistActionRow(
+            icon = Icons.Rounded.History,
+            title = stringResource(R.string.fix_notif_history_title),
+            subtitle = stringResource(R.string.fix_notif_history_desc),
+            onClick = onOpenNotificationHistory,
+            testTag = "fix_row_notification_history"
         )
     }
 }

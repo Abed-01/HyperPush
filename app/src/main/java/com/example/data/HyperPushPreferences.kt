@@ -53,6 +53,8 @@ class HyperPushPreferences(context: Context) {
 
     fun isEngineActive(): Boolean = prefs.getBoolean(KEY_ENGINE_ACTIVE, false)
 
+    fun isEngineEnabled(): Boolean = isEngineActive()
+
     fun setEngineActive(active: Boolean) {
         prefs.edit().putBoolean(KEY_ENGINE_ACTIVE, active).apply()
     }
@@ -167,6 +169,125 @@ class HyperPushPreferences(context: Context) {
 
     fun setDisableAppFreezer(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DISABLE_APP_FREEZER, enabled).apply()
+    }
+
+    fun isDownloadGuardEnabled(): Boolean = prefs.getBoolean(KEY_DOWNLOAD_GUARD_ENABLED, true)
+
+    fun setDownloadGuardEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DOWNLOAD_GUARD_ENABLED, enabled).apply()
+    }
+
+    fun isCallWakeFixEnabled(): Boolean = prefs.getBoolean(KEY_CALL_WAKE_FIX_ENABLED, true)
+
+    fun setCallWakeFixEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CALL_WAKE_FIX_ENABLED, enabled).apply()
+    }
+
+    fun isWifiAlwaysOnEnabled(): Boolean = prefs.getBoolean(KEY_WIFI_ALWAYS_ON_ENABLED, true)
+
+    fun setWifiAlwaysOnEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WIFI_ALWAYS_ON_ENABLED, enabled).apply()
+    }
+
+    fun isRamTuningEnabled(): Boolean = prefs.getBoolean(KEY_RAM_TUNING_ENABLED, false)
+
+    fun setRamTuningEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RAM_TUNING_ENABLED, enabled).apply()
+    }
+
+    fun isAutoReapplyOnShizuku(): Boolean = prefs.getBoolean(KEY_AUTO_REAPPLY_ON_SHIZUKU, true)
+
+    fun setAutoReapplyOnShizuku(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_REAPPLY_ON_SHIZUKU, enabled).apply()
+    }
+
+    fun isAdCleanerEnabled(): Boolean = prefs.getBoolean(KEY_AD_CLEANER_ENABLED, false)
+
+    fun setAdCleanerEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AD_CLEANER_ENABLED, enabled).apply()
+    }
+
+    fun exportBackupJson(): String {
+        val root = JSONObject().apply {
+            put("schemaVersion", 3)
+            put("exportedAtMs", System.currentTimeMillis())
+            put(KEY_DARK_THEME, isDarkTheme())
+            put(KEY_ENGINE_ACTIVE, isEngineActive())
+            put(KEY_PUSH_MODE, getPushMode().name)
+            put(KEY_DISABLE_DEEP_DOZE, isDisableDeepDoze())
+            put(KEY_GOOGLE_FCM_LOCK, isGoogleFcmLock())
+            put(KEY_HEARTBEAT_PING_4M, isHeartbeatPing4m())
+            put(KEY_SLEEP_SCHEDULE_ENABLED, isSleepScheduleEnabled())
+            put(KEY_SLEEP_START_HOUR, getSleepStartHour())
+            put(KEY_SLEEP_END_HOUR, getSleepEndHour())
+            put(KEY_LOW_BATTERY_PAUSE_ENABLED, isLowBatteryPauseEnabled())
+            put(KEY_HEARTBEAT_INTERVAL_MINUTES, getHeartbeatIntervalMinutes())
+            put(KEY_DOZE_MODE_TYPE, getDozeModeType())
+            put(KEY_DISABLE_APP_FREEZER, isDisableAppFreezer())
+            put(KEY_DOWNLOAD_GUARD_ENABLED, isDownloadGuardEnabled())
+            put(KEY_CALL_WAKE_FIX_ENABLED, isCallWakeFixEnabled())
+            put(KEY_WIFI_ALWAYS_ON_ENABLED, isWifiAlwaysOnEnabled())
+            put(KEY_RAM_TUNING_ENABLED, isRamTuningEnabled())
+            put(KEY_AUTO_REAPPLY_ON_SHIZUKU, isAutoReapplyOnShizuku())
+            put(KEY_AD_CLEANER_ENABLED, isAdCleanerEnabled())
+            val pkgArray = JSONArray()
+            getProtectedPackages().sorted().forEach { pkgArray.put(it) }
+            put(KEY_PROTECTED_PACKAGES, pkgArray)
+        }
+        return root.toString(2)
+    }
+
+    fun importBackupJson(rawJson: String): Boolean {
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            if (!obj.has(KEY_PROTECTED_PACKAGES) && !obj.has("schemaVersion") && !obj.has(KEY_PUSH_MODE)) {
+                return false
+            }
+            val editor = prefs.edit()
+            if (obj.has(KEY_DARK_THEME)) editor.putBoolean(KEY_DARK_THEME, obj.optBoolean(KEY_DARK_THEME, isDarkTheme()))
+            if (obj.has(KEY_ENGINE_ACTIVE)) editor.putBoolean(KEY_ENGINE_ACTIVE, obj.optBoolean(KEY_ENGINE_ACTIVE, isEngineActive()))
+            if (obj.has(KEY_PUSH_MODE)) {
+                val parsedMode = runCatching { PushMode.valueOf(obj.optString(KEY_PUSH_MODE)) }.getOrNull()
+                if (parsedMode != null) editor.putString(KEY_PUSH_MODE, parsedMode.name)
+            }
+            if (obj.has(KEY_DISABLE_DEEP_DOZE)) editor.putBoolean(KEY_DISABLE_DEEP_DOZE, obj.optBoolean(KEY_DISABLE_DEEP_DOZE, true))
+            if (obj.has(KEY_GOOGLE_FCM_LOCK)) editor.putBoolean(KEY_GOOGLE_FCM_LOCK, obj.optBoolean(KEY_GOOGLE_FCM_LOCK, true))
+            if (obj.has(KEY_HEARTBEAT_PING_4M)) editor.putBoolean(KEY_HEARTBEAT_PING_4M, obj.optBoolean(KEY_HEARTBEAT_PING_4M, false))
+            if (obj.has(KEY_SLEEP_SCHEDULE_ENABLED)) editor.putBoolean(KEY_SLEEP_SCHEDULE_ENABLED, obj.optBoolean(KEY_SLEEP_SCHEDULE_ENABLED, false))
+            if (obj.has(KEY_SLEEP_START_HOUR)) editor.putInt(KEY_SLEEP_START_HOUR, obj.optInt(KEY_SLEEP_START_HOUR, DEFAULT_SLEEP_START_HOUR).coerceIn(0, 23))
+            if (obj.has(KEY_SLEEP_END_HOUR)) editor.putInt(KEY_SLEEP_END_HOUR, obj.optInt(KEY_SLEEP_END_HOUR, DEFAULT_SLEEP_END_HOUR).coerceIn(0, 23))
+            if (obj.has(KEY_LOW_BATTERY_PAUSE_ENABLED)) editor.putBoolean(KEY_LOW_BATTERY_PAUSE_ENABLED, obj.optBoolean(KEY_LOW_BATTERY_PAUSE_ENABLED, true))
+            if (obj.has(KEY_HEARTBEAT_INTERVAL_MINUTES)) {
+                val interval = obj.optInt(KEY_HEARTBEAT_INTERVAL_MINUTES, DEFAULT_HEARTBEAT_INTERVAL_MINUTES)
+                val safeInterval = if (interval in SUPPORTED_HEARTBEAT_INTERVALS) interval else DEFAULT_HEARTBEAT_INTERVAL_MINUTES
+                editor.putInt(KEY_HEARTBEAT_INTERVAL_MINUTES, safeInterval)
+            }
+            if (obj.has(KEY_DOZE_MODE_TYPE)) {
+                val rawDoze = obj.optString(KEY_DOZE_MODE_TYPE, DOZE_MODE_DEEP_ONLY)
+                editor.putString(KEY_DOZE_MODE_TYPE, if (rawDoze == DOZE_MODE_ALL) DOZE_MODE_ALL else DOZE_MODE_DEEP_ONLY)
+            }
+            if (obj.has(KEY_DISABLE_APP_FREEZER)) editor.putBoolean(KEY_DISABLE_APP_FREEZER, obj.optBoolean(KEY_DISABLE_APP_FREEZER, false))
+            if (obj.has(KEY_DOWNLOAD_GUARD_ENABLED)) editor.putBoolean(KEY_DOWNLOAD_GUARD_ENABLED, obj.optBoolean(KEY_DOWNLOAD_GUARD_ENABLED, true))
+            if (obj.has(KEY_CALL_WAKE_FIX_ENABLED)) editor.putBoolean(KEY_CALL_WAKE_FIX_ENABLED, obj.optBoolean(KEY_CALL_WAKE_FIX_ENABLED, true))
+            if (obj.has(KEY_WIFI_ALWAYS_ON_ENABLED)) editor.putBoolean(KEY_WIFI_ALWAYS_ON_ENABLED, obj.optBoolean(KEY_WIFI_ALWAYS_ON_ENABLED, true))
+            if (obj.has(KEY_RAM_TUNING_ENABLED)) editor.putBoolean(KEY_RAM_TUNING_ENABLED, obj.optBoolean(KEY_RAM_TUNING_ENABLED, false))
+            if (obj.has(KEY_AUTO_REAPPLY_ON_SHIZUKU)) editor.putBoolean(KEY_AUTO_REAPPLY_ON_SHIZUKU, obj.optBoolean(KEY_AUTO_REAPPLY_ON_SHIZUKU, true))
+            if (obj.has(KEY_AD_CLEANER_ENABLED)) editor.putBoolean(KEY_AD_CLEANER_ENABLED, obj.optBoolean(KEY_AD_CLEANER_ENABLED, false))
+
+            val pkgArray = obj.optJSONArray(KEY_PROTECTED_PACKAGES)
+            if (pkgArray != null) {
+                val importedSet = LinkedHashSet<String>()
+                for (i in 0 until pkgArray.length()) {
+                    val rawKey = pkgArray.optString(i, "").trim()
+                    if (rawKey.isNotEmpty()) {
+                        importedSet.add(AppTargetKey.normalize(rawKey))
+                    }
+                }
+                editor.putStringSet(KEY_PROTECTED_PACKAGES, importedSet)
+            }
+            editor.apply()
+            true
+        }.getOrDefault(false)
     }
 
     fun getTotalPingsToday(): Int {
@@ -389,5 +510,12 @@ class HyperPushPreferences(context: Context) {
         private const val KEY_HEARTBEAT_INTERVAL_MINUTES = "heartbeat_interval_minutes"
         private const val KEY_DOZE_MODE_TYPE = "doze_mode_type"
         private const val KEY_DISABLE_APP_FREEZER = "disable_app_freezer"
+
+        private const val KEY_DOWNLOAD_GUARD_ENABLED = "download_guard_enabled"
+        private const val KEY_CALL_WAKE_FIX_ENABLED = "call_wake_fix_enabled"
+        private const val KEY_WIFI_ALWAYS_ON_ENABLED = "wifi_always_on_enabled"
+        private const val KEY_RAM_TUNING_ENABLED = "ram_tuning_enabled"
+        private const val KEY_AUTO_REAPPLY_ON_SHIZUKU = "auto_reapply_on_shizuku"
+        private const val KEY_AD_CLEANER_ENABLED = "ad_cleaner_enabled"
     }
 }

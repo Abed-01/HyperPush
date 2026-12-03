@@ -49,7 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.ShizukuState
 import com.example.data.InstalledAppInfo
+import com.example.ui.AppPresetCategory
 import com.example.ui.AppsFilter
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
@@ -65,6 +67,7 @@ fun AppsGuardScreen(
     onSearchQueryChange: (String) -> Unit,
     onFilterChange: (AppsFilter) -> Unit,
     onToggleAppProtected: (String) -> Unit,
+    onApplyPreset: (AppPresetCategory) -> Unit,
     onApplyAllClick: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -158,6 +161,31 @@ fun AppsGuardScreen(
                         )
                     }
                 }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.apps_presets_label),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = colors.mutedText,
+                        modifier = Modifier.padding(start = 4.dp, end = 2.dp)
+                    )
+                    AppPresetCategory.entries.forEach { preset ->
+                        QuickPresetChip(
+                            label = "+ ${stringResource(preset.labelResId)}",
+                            onClick = { onApplyPreset(preset) },
+                            testTag = "preset_chip_${preset.name.lowercase()}"
+                        )
+                    }
+                }
             }
         }
 
@@ -231,9 +259,15 @@ fun AppsGuardScreen(
                 key = { it.uniqueKey }
             ) { app ->
                 val isProtected = app.uniqueKey in uiState.protectedPackages
+                val bucketLabel = if (isProtected && uiState.shizukuState == ShizukuState.LINKED) {
+                    uiState.appStandbyBuckets[app.uniqueKey]
+                } else {
+                    null
+                }
                 AppGuardRowCard(
                     app = app,
                     isProtected = isProtected,
+                    bucketLabel = bucketLabel,
                     onToggle = { onToggleAppProtected(app.uniqueKey) }
                 )
             }
@@ -346,9 +380,36 @@ private fun FilterPill(
 }
 
 @Composable
+private fun QuickPresetChip(
+    label: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = HyperPushTheme.colors
+    Box(
+        modifier = Modifier
+            .testTag(testTag)
+            .clip(CircleShape)
+            .background(colors.subtleSurface)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.primaryText,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
 private fun AppGuardRowCard(
     app: InstalledAppInfo,
     isProtected: Boolean,
+    bucketLabel: String?,
     onToggle: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
@@ -391,6 +452,9 @@ private fun AppGuardRowCard(
                     if (app.isDualApp) {
                         DualAppBadge()
                     }
+                    if (isProtected && !bucketLabel.isNullOrBlank()) {
+                        LiveBucketPill(bucketLabel = bucketLabel)
+                    }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -419,6 +483,37 @@ private fun AppGuardRowCard(
                 testTag = "switch_app_${app.uniqueKey}"
             )
         }
+    }
+}
+
+@Composable
+private fun LiveBucketPill(bucketLabel: String) {
+    val colors = HyperPushTheme.colors
+    val isRestricted = bucketLabel == "RARE" || bucketLabel == "RESTRICTED"
+    val bgColor = if (isRestricted) {
+        colors.primaryText.copy(alpha = 0.14f)
+    } else {
+        colors.subtleSurface
+    }
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = bucketLabel,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.5.sp
+            ),
+            color = colors.primaryText,
+            maxLines = 1
+        )
     }
 }
 

@@ -60,6 +60,7 @@ import com.example.data.HyperPushPreferences
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
+import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
 import com.example.ui.theme.HyperPushTheme
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -81,6 +82,16 @@ fun SettingsScreen(
     onDozeModeTypeChange: (String) -> Unit,
     onGoogleFcmLockChange: (Boolean) -> Unit,
     onDisableAppFreezerChange: (Boolean) -> Unit,
+    onDownloadGuardChange: (Boolean) -> Unit,
+    onCallWakeFixChange: (Boolean) -> Unit,
+    onWifiAlwaysOnChange: (Boolean) -> Unit,
+    onRamTuningChange: (Boolean) -> Unit,
+    onAutoReapplyChange: (Boolean) -> Unit,
+    onAdCleanerChange: (Boolean) -> Unit,
+    onConfirmAdCleaner: () -> Unit,
+    onDismissAdCleanerDialog: () -> Unit,
+    onExportConfigClick: () -> Unit,
+    onImportConfigClick: () -> Unit,
     onToggleTheme: () -> Unit,
     onCheckUpdates: () -> Unit,
     contentPadding: PaddingValues,
@@ -333,7 +344,82 @@ fun SettingsScreen(
             }
         }
 
-        // Card 3: Appearance & Updates
+        // Card 3: China -> Global Fixes
+        item(key = "settings_china_global_fixes") {
+            HyperCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_china_global_card"),
+                contentPadding = PaddingValues(18.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_section_china_global),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.primaryText
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                SettingsToggleRow(
+                    title = stringResource(R.string.settings_download_guard_title),
+                    subtitle = stringResource(R.string.settings_download_guard_desc),
+                    checked = uiState.downloadGuardEnabled,
+                    onCheckedChange = onDownloadGuardChange,
+                    testTag = "switch_download_guard"
+                )
+
+                HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
+
+                SettingsToggleRow(
+                    title = stringResource(R.string.settings_call_wake_title),
+                    subtitle = stringResource(R.string.settings_call_wake_desc),
+                    checked = uiState.callWakeFixEnabled,
+                    onCheckedChange = onCallWakeFixChange,
+                    testTag = "switch_call_wake_fix"
+                )
+
+                HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
+
+                SettingsToggleRow(
+                    title = stringResource(R.string.settings_wifi_always_on_title),
+                    subtitle = stringResource(R.string.settings_wifi_always_on_desc),
+                    checked = uiState.wifiAlwaysOnEnabled,
+                    onCheckedChange = onWifiAlwaysOnChange,
+                    testTag = "switch_wifi_always_on"
+                )
+
+                HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
+
+                SettingsToggleRow(
+                    title = stringResource(R.string.settings_ram_tuning_title),
+                    subtitle = stringResource(R.string.settings_ram_tuning_desc),
+                    checked = uiState.ramTuningEnabled,
+                    onCheckedChange = onRamTuningChange,
+                    testTag = "switch_ram_tuning"
+                )
+
+                HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
+
+                SettingsToggleRow(
+                    title = stringResource(R.string.settings_auto_reapply_title),
+                    subtitle = stringResource(R.string.settings_auto_reapply_desc),
+                    checked = uiState.autoReapplyOnShizuku,
+                    onCheckedChange = onAutoReapplyChange,
+                    testTag = "switch_auto_reapply_shizuku"
+                )
+
+                HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
+
+                SettingsToggleRow(
+                    title = stringResource(R.string.settings_ad_cleaner_title),
+                    subtitle = stringResource(R.string.settings_ad_cleaner_desc),
+                    checked = uiState.adCleanerEnabled,
+                    onCheckedChange = onAdCleanerChange,
+                    testTag = "switch_ad_cleaner"
+                )
+            }
+        }
+
+        // Card 4: Appearance & Updates (+ Backup & Restore Config)
         item(key = "settings_appearance_updates") {
             HyperCard(
                 modifier = Modifier
@@ -355,6 +441,49 @@ fun SettingsScreen(
                     onCheckedChange = { onToggleTheme() },
                     testTag = "switch_dark_theme"
                 )
+
+                HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_backup_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.primaryText
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.settings_backup_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedText
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MonochromePillButton(
+                            text = stringResource(R.string.settings_backup_export),
+                            onClick = onExportConfigClick,
+                            modifier = Modifier.testTag("settings_export_config_button"),
+                            containerColor = colors.subtleSurface,
+                            contentColor = colors.primaryText,
+                            horizontalPadding = 12.dp
+                        )
+                        MonochromePillButton(
+                            text = stringResource(R.string.settings_backup_import),
+                            onClick = onImportConfigClick,
+                            modifier = Modifier.testTag("settings_import_config_button"),
+                            containerColor = colors.pillSelectedBg,
+                            contentColor = colors.pillSelectedText,
+                            horizontalPadding = 12.dp
+                        )
+                    }
+                }
 
                 HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
 
@@ -442,6 +571,13 @@ fun SettingsScreen(
         }
     }
 
+    if (uiState.showAdCleanerConfirmDialog) {
+        AdCleanerConfirmDialog(
+            onConfirm = onConfirmAdCleaner,
+            onDismiss = onDismissAdCleanerDialog
+        )
+    }
+
     val activeTarget = pickerTarget
     if (activeTarget != null) {
         val selectedHour = if (activeTarget == SleepPickerTarget.START) {
@@ -466,6 +602,63 @@ fun SettingsScreen(
             },
             onDismiss = { pickerTarget = null }
         )
+    }
+}
+
+@Composable
+private fun AdCleanerConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.card,
+            contentColor = colors.primaryText,
+            border = BorderStroke(1.dp, colors.cardBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.ad_cleaner_dialog_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.primaryText
+                )
+                Text(
+                    text = stringResource(R.string.ad_cleaner_dialog_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.mutedText
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MonochromePillButton(
+                        text = stringResource(R.string.ad_cleaner_dialog_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ad_cleaner_dialog_cancel_button"),
+                        containerColor = colors.subtleSurface,
+                        contentColor = colors.primaryText
+                    )
+                    MonochromePillButton(
+                        text = stringResource(R.string.ad_cleaner_dialog_confirm),
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ad_cleaner_dialog_confirm_button"),
+                        containerColor = colors.pillSelectedBg,
+                        contentColor = colors.pillSelectedText
+                    )
+                }
+            }
+        }
     }
 }
 

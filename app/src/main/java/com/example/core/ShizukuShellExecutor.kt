@@ -30,6 +30,14 @@ data class BatchApplyResult(
     val dozeStatus: String
 )
 
+data class PushDiagnosticResult(
+    val gmsInstalled: Boolean = false,
+    val gsfInstalled: Boolean = false,
+    val port5228Reachable: Boolean = false,
+    val dozeDisabled: Boolean = false,
+    val dozeLabel: String = "UNK"
+)
+
 object ShizukuShellExecutor {
 
     private val GOOGLE_PUSH_PACKAGES = listOf(
@@ -41,11 +49,42 @@ object ShizukuShellExecutor {
         "com.google.android.gms",
         "com.google.android.gsf"
     )
+    val DOWNLOAD_GUARD_PACKAGES = listOf(
+        "com.android.providers.downloads",
+        "com.android.providers.downloads.ui",
+        "com.android.chrome",
+        "com.brave.browser",
+        "com.microsoft.emmx",
+        "org.mozilla.firefox",
+        "com.opera.browser"
+    )
+    // Strictly limited ONLY to Xiaomi ad & analytics telemetry — NEVER touch securitycenter, finddevice, or systemui
+    val SAFE_AD_PACKAGES = listOf(
+        "com.miui.analytics",
+        "com.miui.systemAdSolution"
+    )
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val COMMAND_TIMEOUT_MS = 10_000L
     private const val USER_DUAL_APPS = AppTargetKey.USER_DUAL
     private val VALID_PACKAGE_REGEX = Regex("^[a-zA-Z0-9._]+$")
     private val USER_999_REGEX = Regex("\\b999\\b")
+
+    fun isPackageInstalled(context: Context, pkg: String): Boolean {
+        return try {
+            context.packageManager.getApplicationInfo(pkg, 0)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun isPackageInstalledAndEnabled(context: Context, pkg: String): Boolean {
+        return try {
+            context.packageManager.getApplicationInfo(pkg, 0).enabled
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
     private fun resolvePackageUid(context: Context, pkg: String): Int? {
         return try {
@@ -541,6 +580,7 @@ object ShizukuShellExecutor {
             return listOf(exec("dumpsys deviceidle whitelist +$pkg", preferences))
         }
 
+        val callWakeFix = preferences?.isCallWakeFixEnabled() ?: true
         val baseUid = resolvePackageUid(context, pkg)
         val commands = if (userId == USER_DUAL_APPS) {
             val dualUid = baseUid?.let { computeDualUid(it) }
@@ -552,6 +592,9 @@ object ShizukuShellExecutor {
                 "cmd appops set --user $USER_DUAL_APPS $pkg START_FOREGROUND allow",
                 "cmd appops set --user $USER_DUAL_APPS $pkg WAKE_LOCK allow"
             ).apply {
+                if (callWakeFix) {
+                    add("cmd appops set --user $USER_DUAL_APPS $pkg SYSTEM_ALERT_WINDOW allow")
+                }
                 if (dualUid != null) {
                     add("cmd netpolicy add restrict-background-whitelist $dualUid")
                 }
@@ -567,6 +610,9 @@ object ShizukuShellExecutor {
                 "cmd appops set $pkg START_FOREGROUND allow",
                 "cmd appops set $pkg WAKE_LOCK allow"
             ).apply {
+                if (callWakeFix) {
+                    add("cmd appops set $pkg SYSTEM_ALERT_WINDOW allow")
+                }
                 if (baseUid != null) {
                     add("cmd netpolicy add restrict-background-whitelist $baseUid")
                 }
@@ -574,6 +620,25 @@ object ShizukuShellExecutor {
         }
 
         val results = commands.map { exec(it, preferences) }
+
+        if (callWakeFix) {
+            val turnScreenOnCmd = if (userId == USER_DUAL_APPS) {
+                "cmd appops set --user $USER_DUAL_APPS $pkg TURN_SCREEN_ON allow"
+            } else {
+                "cmd appops set $pkg TURN_SCREEN_ON allow"
+            }
+            val turnScreenOnRes = exec(turnScreenOnCmd, preferences, recordLog = false)
+            if (turnScreenOnRes.success) {
+                preferences?.appendCommandLog(
+                    EngineCommandLog(
+                        timestampMs = System.currentTimeMillis(),
+                        command = turnScreenOnCmd,
+                        success = true,
+                        detail = turnScreenOnRes.output
+                    )
+                )
+            }
+        }
 
         // Best-effort silent MIUI Autostart op: ignore failure and never log ERR if unsupported
         val miuiAutostartCmd = if (userId == USER_DUAL_APPS) {
@@ -632,6 +697,201 @@ object ShizukuShellExecutor {
             whitelistRes != null && !whitelistRes.success -> whitelistRes
             netPolicyRes != null && !netPolicyRes.success -> netPolicyRes
             else -> whitelistRes ?: netPolicyRes ?: ShellResult(true, 0, "", "")
+        }
+    }
+
+    suspend fun applyDownloadGuard(
+        context: Context,
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): List<ShellResult> = withContext(Dispatchers.IO) {
+        val installedTargets = DOWNLOAD_GUARD_PACKAGES.filter { isPackageInstalled(context, it) }
+        if (!isShizukuReady()) {
+            val fallbackPkg = installedTargets.firstOrNull() ?: "com.android.providers.downloads"
+            val cmd = if (enabled) {
+                "dumpsys deviceidle whitelist +$fallbackPkg"
+            } else {
+                "dumpsys deviceidle whitelist -$fallbackPkg"
+            }
+            return@withContext listOf(exec(cmd, preferences))
+        }
+
+        val results = mutableListOf<ShellResult>()
+        for (pkg in installedTargets) {
+            val uid = resolvePackageUid(context, pkg)
+            if (enabled) {
+                val commands = mutableListOf(
+                    "dumpsys deviceidle whitelist +$pkg",
+                    "am set-standby-bucket $pkg active",
+                    "am set-inactive $pkg false",
+                    "cmd appops set $pkg RUN_IN_BACKGROUND allow",
+                    "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
+                    "cmd appops set $pkg START_FOREGROUND allow",
+                    "cmd appops set $pkg WAKE_LOCK allow"
+                )
+                if (uid != null) {
+                    commands.add("cmd netpolicy add restrict-background-whitelist $uid")
+                }
+                commands.forEach { cmd ->
+                    results.add(exec(cmd, preferences))
+                }
+            } else {
+                results.add(exec("dumpsys deviceidle whitelist -$pkg", preferences))
+                if (uid != null) {
+                    results.add(exec("cmd netpolicy remove restrict-background-whitelist $uid", preferences))
+                }
+            }
+        }
+        results
+    }
+
+    suspend fun applyWifiSleepPolicy(
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult {
+        val value = if (enabled) 2 else 0
+        return exec("settings put global wifi_sleep_policy $value", preferences)
+    }
+
+    suspend fun applyRamTuning(
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult {
+        val cmd = if (enabled) {
+            "device_config put activity_manager max_cached_processes 64"
+        } else {
+            "device_config delete activity_manager max_cached_processes"
+        }
+        return exec(cmd, preferences)
+    }
+
+    suspend fun getStandbyBucket(
+        pkg: String,
+        userId: Int = AppTargetKey.USER_PRIMARY
+    ): String = withContext(Dispatchers.IO) {
+        if (!VALID_PACKAGE_REGEX.matches(pkg) || !isShizukuReady()) {
+            return@withContext "UNK"
+        }
+        val res = exec(
+            command = "am get-standby-bucket --user $userId $pkg",
+            preferences = null,
+            recordLog = false
+        )
+        if (!res.success || res.output.isBlank()) {
+            return@withContext "UNK"
+        }
+        val raw = res.output.trim().lowercase()
+        val num = raw.filter { it.isDigit() }.toIntOrNull()
+        when {
+            num != null -> when {
+                num <= 10 -> "ACTIVE"
+                num <= 20 -> "WORKING"
+                num <= 30 -> "FREQUENT"
+                num <= 40 -> "RARE"
+                else -> "RESTRICTED"
+            }
+            raw.contains("active") -> "ACTIVE"
+            raw.contains("working") -> "WORKING"
+            raw.contains("frequent") -> "FREQUENT"
+            raw.contains("rare") -> "RARE"
+            raw.contains("restricted") || raw.contains("never") -> "RESTRICTED"
+            else -> "UNK"
+        }
+    }
+
+    suspend fun applyAdCleaner(
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): List<ShellResult> = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) {
+            val firstPkg = SAFE_AD_PACKAGES.first()
+            val cmd = if (enabled) {
+                "pm disable-user --user 0 $firstPkg"
+            } else {
+                "pm enable $firstPkg"
+            }
+            return@withContext listOf(exec(cmd, preferences))
+        }
+
+        val results = mutableListOf<ShellResult>()
+        for (pkg in SAFE_AD_PACKAGES) {
+            if (enabled) {
+                val disableCandidates = listOf(
+                    "pm disable-user --user 0 $pkg",
+                    "pm uninstall -k --user 0 $pkg",
+                    "pm suspend --user 0 $pkg"
+                )
+                var chosenRes: ShellResult? = null
+                var chosenCmd: String = disableCandidates.first()
+                for (candidate in disableCandidates) {
+                    val res = exec(candidate, preferences, recordLog = false)
+                    chosenRes = res
+                    chosenCmd = candidate
+                    if (res.success) break
+                }
+                val finalRes = chosenRes ?: ShellResult(false, -1, "", "Failed to disable $pkg")
+                preferences?.appendCommandLog(
+                    EngineCommandLog(
+                        timestampMs = System.currentTimeMillis(),
+                        command = chosenCmd,
+                        success = finalRes.success,
+                        detail = if (finalRes.success) finalRes.output else finalRes.error
+                    )
+                )
+                results.add(finalRes)
+            } else {
+                val restoreCommands = listOf(
+                    "cmd package install-existing $pkg",
+                    "pm unsuspend --user 0 $pkg",
+                    "pm enable $pkg"
+                )
+                val pkgResults = restoreCommands.map { cmd ->
+                    exec(cmd, preferences, recordLog = true)
+                }
+                val best = pkgResults.lastOrNull { it.success } ?: pkgResults.last()
+                results.add(best)
+            }
+        }
+        results
+    }
+
+    suspend fun runPushDiagnostic(
+        context: Context,
+        preferences: HyperPushPreferences? = null
+    ): PushDiagnosticResult = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val gmsDeferred = async {
+                isPackageInstalledAndEnabled(context, "com.google.android.gms")
+            }
+            val gsfDeferred = async {
+                isPackageInstalledAndEnabled(context, "com.google.android.gsf")
+            }
+            val portDeferred = async {
+                checkFcmSocketReachable(preferences)
+            }
+            val dozeDeferred = async {
+                if (isShizukuReady()) {
+                    checkDozeStatus(preferences, recordLog = false)
+                } else {
+                    preferences?.getDozeStatusLabel() ?: "Unknown"
+                }
+            }
+
+            val gmsOk = gmsDeferred.await()
+            val gsfOk = gsfDeferred.await()
+            val portOk = portDeferred.await()
+            val dozeLabel = dozeDeferred.await()
+            val dozeOff = dozeLabel.equals("DEEP OFF", ignoreCase = true) ||
+                dozeLabel.equals("ALL OFF", ignoreCase = true) ||
+                dozeLabel.equals("Disabled", ignoreCase = true)
+
+            PushDiagnosticResult(
+                gmsInstalled = gmsOk,
+                gsfInstalled = gsfOk,
+                port5228Reachable = portOk,
+                dozeDisabled = dozeOff,
+                dozeLabel = dozeLabel
+            )
         }
     }
 
@@ -696,6 +956,19 @@ object ShizukuShellExecutor {
                 }
                 allOk = false
             }
+        }
+
+        if (prefs.isDownloadGuardEnabled()) {
+            applyDownloadGuard(context, enabled = true, preferences = prefs)
+        }
+        if (prefs.isWifiAlwaysOnEnabled()) {
+            applyWifiSleepPolicy(enabled = true, preferences = prefs)
+        }
+        if (prefs.isRamTuningEnabled()) {
+            applyRamTuning(enabled = true, preferences = prefs)
+        }
+        if (prefs.isAdCleanerEnabled()) {
+            applyAdCleaner(enabled = true, preferences = prefs)
         }
 
         var lockedAppsCount = 0

@@ -64,6 +64,25 @@ object HyperOsIntentHelper {
         }
     }
 
+    fun openNotificationHistory(context: Context) {
+        val historyIntent = Intent("android.settings.NOTIFICATION_HISTORY").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(historyIntent)
+        } catch (_: Throwable) {
+            val appNotifIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(appNotifIntent)
+            } catch (_: Throwable) {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
     fun openAppDetailsSettings(context: Context) {
         val fallbackIntent = Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
