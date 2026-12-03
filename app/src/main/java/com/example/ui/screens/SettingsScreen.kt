@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -32,7 +35,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
@@ -51,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +120,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val context = LocalContext.current
     var activeTab by rememberSaveable { mutableStateOf(SettingsModeTab.CONTROLS) }
     var chinaToGlobalExpanded by rememberSaveable { mutableStateOf(true) }
     var batteryEngineExpanded by rememberSaveable { mutableStateOf(false) }
@@ -540,6 +549,43 @@ fun SettingsScreen(
                             height = 36.dp
                         )
                     }
+                }
+            }
+
+            // Bottom Sculpted Community & Support Card
+            item(key = "group_community_support") {
+                HyperCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 28.dp,
+                    contentPadding = PaddingValues(18.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_group_community_support),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    SettingsExternalLinkRow(
+                        icon = Icons.AutoMirrored.Rounded.Send,
+                        title = stringResource(R.string.settings_support_channel_title),
+                        subtitle = stringResource(R.string.settings_support_channel_sub),
+                        onClick = { openExternalUrl(context, TELEGRAM_SUPPORT_CHANNEL_URL) },
+                        testTag = "settings_link_support_channel"
+                    )
+
+                    HorizontalDivider(
+                        color = colors.divider,
+                        modifier = Modifier.padding(start = 50.dp, top = 4.dp, bottom = 4.dp)
+                    )
+
+                    SettingsExternalLinkRow(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = stringResource(R.string.settings_discussion_group_title),
+                        subtitle = stringResource(R.string.settings_discussion_group_sub),
+                        onClick = { openExternalUrl(context, TELEGRAM_DISCUSSION_GROUP_URL) },
+                        testTag = "settings_link_discussion_group"
+                    )
                 }
             }
         }
@@ -1041,6 +1087,81 @@ private fun SleepHourPickerDialog(
             }
         }
     )
+}
+
+private const val TELEGRAM_SUPPORT_CHANNEL_URL = "https://t.me/hyperpush_support"
+private const val TELEGRAM_DISCUSSION_GROUP_URL = "https://t.me/hyperpush_support_chat"
+
+private fun openExternalUrl(context: Context, url: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Throwable) {
+        // Ignore if no browser or Telegram client is available on device
+    }
+}
+
+@Composable
+private fun SettingsExternalLinkRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = HyperPushTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(colors.subtleSurface)
+                .border(1.dp, colors.cardBorder, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.primaryText,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Icon(
+            imageVector = Icons.Rounded.NorthEast,
+            contentDescription = stringResource(R.string.cd_open_external_link),
+            tint = colors.mutedText,
+            modifier = Modifier.size(18.dp)
+        )
+    }
 }
 
 private fun formatHourShort(hour: Int): String {
