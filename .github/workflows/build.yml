@@ -53,11 +53,11 @@ jobs:
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'hyperpush' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'hyperpush' }}
-        run: gradle assembleDebug assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=2.0.${{ github.run_number }}
+        run: gradle assembleDebug assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName=3.0.${{ github.run_number }}
 
       - name: Align & Sign Release APK
         run: |
-          VERSION="v2.0.${{ github.run_number }}"
+          VERSION="v3.0.${{ github.run_number }}"
           OUT="HyperPush-${VERSION}-release.apk"
           PASS="${{ secrets.STORE_PASSWORD || 'hyperpush' }}"
           KPASS="${{ secrets.KEY_PASSWORD || 'hyperpush' }}"
@@ -80,10 +80,10 @@ jobs:
       - name: Publish Release with Assets & Changelog
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: HyperPush v2.0.${{ github.run_number }}
+          tag_name: v3.0.${{ github.run_number }}
+          name: HyperPush v3.0.${{ github.run_number }}
           body_path: CHANGELOG_LATEST.md
           draft: true
           make_latest: true
           fail_on_unmatched_files: true
-          files: HyperPush-v2.0.${{ github.run_number }}-release.apk
+          files: HyperPush-v3.0.${{ github.run_number }}-release.apk
