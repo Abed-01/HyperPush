@@ -1,3 +1,10 @@
+  <a href="https://t.me/hyperpush_support">
+    <img src="https://img.shields.io/badge/Telegram-Channel-141417?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" />
+  </a>
+  <a href="https://t.me/hyperpush_support_chat">
+    <img src="https://img.shields.io/badge/Telegram-Support%20Chat-27272A?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Support Chat" />
+  </a>
+  
 # ⚡ HyperPush
 
 **Instant Notification Delivery Engine for Xiaomi HyperOS / China ROM — No Root Required**
