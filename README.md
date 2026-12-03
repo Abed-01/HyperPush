@@ -92,11 +92,16 @@ Tap the **Settings (⚙)** icon in the top-right corner of **Home**:
 
 ## ❓ FAQ
 
-Q: Do I need to re-apply HyperPush after restarting my phone?
+**Q: Do I need to re-apply HyperPush after restarting my phone?**
+
 Android resets Doze mode on reboot. HyperPush sends a 1-tap reminder notification after restart—or simply swipe down Xiaomi Control Center and tap the HyperPush Quick Settings Tile to re-apply instantly.
-​Q: Why does PowerKeeper switch back to ENABLED on my HyperOS China ROM?
+
+**​Q: Why does PowerKeeper switch back to ENABLED on my HyperOS China ROM?**
+
 Newer HyperOS China ROM builds protect com.miui.powerkeeper at the OS level against non-root shell commands. Use standard Shizuku Mode + Autostart ON for your 3–4 main messaging apps for rock-solid, zero-bug instant notifications.
-​Q: Why is 5228 shown in the Live Console?
+
+**​Q: Why is 5228 shown in the Live Console?**
+
 Google Firebase Cloud Messaging (FCM) delivers push notifications over TCP port 5228 (mtalk.google.com). 5228 OK confirms your Wi-Fi or mobile carrier is not blocking Google's push channel.
 
 ---
