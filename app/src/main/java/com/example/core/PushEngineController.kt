@@ -637,6 +637,33 @@ class PushEngineController(context: Context) {
             )
         }
 
+    suspend fun applyGoogleAssistantDefaultToggle(enabled: Boolean): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(
+                    success = true,
+                    message = if (enabled) {
+                        "Google / Gemini Assistant saved"
+                    } else {
+                        "Default assistant reset saved"
+                    }
+                )
+            }
+            val res = ShizukuShellExecutor.applyGoogleAssistantDefault(enabled, preferences)
+            EngineActionResult(
+                success = res.success,
+                message = if (res.success) {
+                    if (enabled) {
+                        "Google / Gemini set as default assistant"
+                    } else {
+                        "HyperOS default assistant restored"
+                    }
+                } else {
+                    res.error.ifBlank { "Shizuku command failed" }
+                }
+            )
+        }
+
     suspend fun applyWifiAlwaysOnToggle(
         enabled: Boolean,
         isEngineActive: Boolean,

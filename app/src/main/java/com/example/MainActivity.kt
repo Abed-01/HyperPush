@@ -252,6 +252,7 @@ private fun HyperPushAppShell(
                             onCloudBackupSyncChange = viewModel::setCloudBackupSyncEnabled,
                             onGboardInPasswordsChange = viewModel::setGboardInPasswordsEnabled,
                             onSmsOtpAutoFillChange = viewModel::setSmsOtpAutoFillEnabled,
+                            onGoogleAssistantDefaultChange = viewModel::setGoogleAssistantDefault,
                             onSleepScheduleEnabledChange = viewModel::setSleepScheduleEnabled,
                             onSleepStartHourChange = viewModel::setSleepStartHour,
                             onSleepEndHourChange = viewModel::setSleepEndHour,
