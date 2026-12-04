@@ -95,7 +95,6 @@ object ShizukuShellExecutor {
         "com.miui.systemAdSolution"
     )
 
-    const val GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val COMMAND_TIMEOUT_MS = 10_000L
     private const val USER_DUAL_APPS = AppTargetKey.USER_DUAL
@@ -110,9 +109,6 @@ object ShizukuShellExecutor {
             false
         }
     }
-
-    fun isGoogleAppInstalled(context: Context): Boolean =
-        isPackageInstalled(context, GOOGLE_APP_PACKAGE)
 
     fun isPackageInstalledAndEnabled(context: Context, pkg: String): Boolean {
         return try {
@@ -1053,41 +1049,6 @@ object ShizukuShellExecutor {
         ShellResult(true, 0, "OK", "")
     }
 
-    /**
-     * Default Digital Assistant: switches HyperOS default assistant between Google / Gemini
-     * (com.google.android.googlequicksearchbox) and HyperOS stock default (XiaoAi).
-     */
-    suspend fun applyGoogleAssistantDefault(
-        enabled: Boolean,
-        preferences: HyperPushPreferences? = null
-    ): ShellResult = withContext(Dispatchers.IO) {
-        if (!isShizukuReady()) {
-            return@withContext ShellResult(
-                success = false,
-                exitCode = -1,
-                output = "",
-                error = "Shizuku not linked"
-            )
-        }
-
-        val commands = if (enabled) {
-            listOf(
-                "settings put secure assistant com.google.android.googlequicksearchbox/com.google.android.voiceinteraction.GsaVoiceInteractionService",
-                "settings put secure voice_interaction_service com.google.android.googlequicksearchbox/com.google.android.voiceinteraction.GsaVoiceInteractionService",
-                "settings put secure voice_recognition_service com.google.android.googlequicksearchbox/com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
-            )
-        } else {
-            listOf(
-                "settings delete secure assistant",
-                "settings delete secure voice_interaction_service"
-            )
-        }
-
-        val results = commands.map { cmd -> exec(cmd, preferences, recordLog = true) }
-        val firstFailure = results.firstOrNull { !it.success }
-        firstFailure ?: results.last()
-    }
-
     suspend fun applyWifiSleepPolicy(
         enabled: Boolean,
         preferences: HyperPushPreferences? = null
@@ -1378,9 +1339,6 @@ object ShizukuShellExecutor {
         }
         if (prefs.isSmsOtpAutoFillEnabled()) {
             applySmsOtpAutoFill(context, enabled = true, preferences = prefs)
-        }
-        if (prefs.isGoogleAssistantDefault() && isGoogleAppInstalled(context)) {
-            applyGoogleAssistantDefault(enabled = true, preferences = prefs)
         }
         if (prefs.isWifiAlwaysOnEnabled()) {
             applyWifiSleepPolicy(enabled = true, preferences = prefs)

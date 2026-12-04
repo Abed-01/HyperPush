@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NorthEast
@@ -68,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
-import com.example.core.ShizukuShellExecutor
 import com.example.data.HyperPushPreferences
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.FeaturePickerType
@@ -103,7 +101,6 @@ fun SettingsScreen(
     onCloudBackupSyncChange: (Boolean) -> Unit,
     onGboardInPasswordsChange: (Boolean) -> Unit,
     onSmsOtpAutoFillChange: (Boolean) -> Unit,
-    onGoogleAssistantDefaultChange: (Boolean) -> Unit,
     onSleepScheduleEnabledChange: (Boolean) -> Unit,
     onSleepStartHourChange: (Int) -> Unit,
     onSleepEndHourChange: (Int) -> Unit,
@@ -128,7 +125,6 @@ fun SettingsScreen(
     var chinaToGlobalExpanded by rememberSaveable { mutableStateOf(true) }
     var batteryEngineExpanded by rememberSaveable { mutableStateOf(false) }
     var hourPickerTarget by remember { mutableStateOf<HourPickerTarget?>(null) }
-    var showGoogleAppRequiredDialog by remember { mutableStateOf(false) }
 
     val activeGlobalCount = remember(
         uiState.downloadGuardEnabled,
@@ -137,8 +133,7 @@ fun SettingsScreen(
         uiState.contactsSyncGuardEnabled,
         uiState.cloudBackupSyncEnabled,
         uiState.gboardInPasswordsEnabled,
-        uiState.smsOtpAutoFillEnabled,
-        uiState.googleAssistantDefault
+        uiState.smsOtpAutoFillEnabled
     ) {
         listOf(
             uiState.downloadGuardEnabled,
@@ -147,8 +142,7 @@ fun SettingsScreen(
             uiState.contactsSyncGuardEnabled,
             uiState.cloudBackupSyncEnabled,
             uiState.gboardInPasswordsEnabled,
-            uiState.smsOtpAutoFillEnabled,
-            uiState.googleAssistantDefault
+            uiState.smsOtpAutoFillEnabled
         ).count { it }
     }
 
@@ -221,7 +215,7 @@ fun SettingsScreen(
             item(key = "group_china_to_global") {
                 CollapsibleSettingsGroupCard(
                     title = stringResource(R.string.settings_group_china_global),
-                    badgeText = "$activeGlobalCount/8",
+                    badgeText = "$activeGlobalCount/7",
                     expanded = chinaToGlobalExpanded,
                     onToggleExpand = { chinaToGlobalExpanded = !chinaToGlobalExpanded },
                     headerTestTag = "settings_group_china_global_header"
@@ -321,23 +315,6 @@ fun SettingsScreen(
                         checked = uiState.smsOtpAutoFillEnabled,
                         onCheckedChange = onSmsOtpAutoFillChange,
                         switchTestTag = "switch_sms_otp"
-                    )
-                    GroupRowDivider()
-
-                    // 9. Google / Gemini Assistant (Replace Chinese XiaoAi)
-                    SettingsIconToggleRow(
-                        icon = Icons.Rounded.AutoAwesome,
-                        title = stringResource(R.string.settings_google_assistant_title),
-                        subtitle = stringResource(R.string.settings_google_assistant_sub),
-                        checked = uiState.googleAssistantDefault,
-                        onCheckedChange = { enabled ->
-                            if (enabled && !ShizukuShellExecutor.isGoogleAppInstalled(context)) {
-                                showGoogleAppRequiredDialog = true
-                            } else {
-                                onGoogleAssistantDefaultChange(enabled)
-                            }
-                        },
-                        switchTestTag = "switch_google_assistant"
                     )
                 }
             }
@@ -632,16 +609,6 @@ fun SettingsScreen(
                 hourPickerTarget = null
             },
             onDismiss = { hourPickerTarget = null }
-        )
-    }
-
-    if (showGoogleAppRequiredDialog) {
-        GoogleAppRequiredDialog(
-            onDismiss = { showGoogleAppRequiredDialog = false },
-            onOpenPlayStore = {
-                showGoogleAppRequiredDialog = false
-                openExternalUrl(context, PLAY_STORE_GOOGLE_APP_URL)
-            }
         )
     }
 }
@@ -956,63 +923,6 @@ private fun SettingsSimpleToggleRow(
 }
 
 @Composable
-private fun SettingsIconToggleRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    switchTestTag: String
-) {
-    val colors = HyperPushTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(colors.subtleSurface)
-                .border(1.dp, colors.cardBorder, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.primaryText,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.mutedText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        MonochromeSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            contentDescriptionText = title,
-            testTag = switchTestTag
-        )
-    }
-}
-
-@Composable
 private fun CompactChipButton(
     label: String,
     onClick: () -> Unit,
@@ -1179,60 +1089,8 @@ private fun SleepHourPickerDialog(
     )
 }
 
-@Composable
-private fun GoogleAppRequiredDialog(
-    onDismiss: () -> Unit,
-    onOpenPlayStore: () -> Unit
-) {
-    val colors = HyperPushTheme.colors
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.card,
-        titleContentColor = colors.primaryText,
-        textContentColor = colors.mutedText,
-        shape = RoundedCornerShape(26.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.google_app_required_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.primaryText
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.google_app_required_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.mutedText
-            )
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("dialog_google_app_cancel")
-            ) {
-                Text(
-                    text = stringResource(R.string.dialog_cancel),
-                    color = colors.mutedText
-                )
-            }
-        },
-        confirmButton = {
-            MonochromePillButton(
-                text = stringResource(R.string.google_app_required_open_store),
-                onClick = onOpenPlayStore,
-                filled = true,
-                modifier = Modifier.testTag("dialog_google_app_play_store"),
-                horizontalPadding = 16.dp,
-                height = 38.dp
-            )
-        }
-    )
-}
-
 private const val TELEGRAM_SUPPORT_CHANNEL_URL = "https://t.me/hyperpush_support"
 private const val TELEGRAM_DISCUSSION_GROUP_URL = "https://t.me/hyperpush_support_chat"
-private const val PLAY_STORE_GOOGLE_APP_URL =
-    "https://play.google.com/store/apps/details?id=com.google.android.googlequicksearchbox"
 
 private fun openExternalUrl(context: Context, url: String) {
     try {

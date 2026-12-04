@@ -164,7 +164,6 @@ data class HyperPushUiState(
     val cloudBackupSyncEnabled: Boolean = false,
     val gboardInPasswordsEnabled: Boolean = true,
     val smsOtpAutoFillEnabled: Boolean = true,
-    val googleAssistantDefault: Boolean = false,
     val wifiAlwaysOnEnabled: Boolean = true,
     val ramTuningEnabled: Boolean = false,
     val autoReapplyOnShizuku: Boolean = true,
@@ -272,7 +271,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             cloudBackupSyncEnabled = preferences.isCloudBackupSyncEnabled(),
             gboardInPasswordsEnabled = preferences.isGboardInPasswordsEnabled(),
             smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
-            googleAssistantDefault = preferences.isGoogleAssistantDefault(),
             wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
             ramTuningEnabled = preferences.isRamTuningEnabled(),
             autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
@@ -989,19 +987,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun setGoogleAssistantDefault(enabled: Boolean) {
-        if (enabled && !ShizukuShellExecutor.isGoogleAppInstalled(appContext)) {
-            preferences.setGoogleAssistantDefault(false)
-            _uiState.update { it.copy(googleAssistantDefault = false) }
-            return
-        }
-        preferences.setGoogleAssistantDefault(enabled)
-        _uiState.update { it.copy(googleAssistantDefault = enabled) }
-        runEngineTask {
-            engineController.applyGoogleAssistantDefaultToggle(enabled)
-        }
-    }
-
     fun setWifiAlwaysOnEnabled(enabled: Boolean) {
         preferences.setWifiAlwaysOnEnabled(enabled)
         _uiState.update { it.copy(wifiAlwaysOnEnabled = enabled) }
@@ -1088,7 +1073,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 cloudBackupSyncEnabled = preferences.isCloudBackupSyncEnabled(),
                 gboardInPasswordsEnabled = preferences.isGboardInPasswordsEnabled(),
                 smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
-                googleAssistantDefault = preferences.isGoogleAssistantDefault(),
                 wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
                 ramTuningEnabled = preferences.isRamTuningEnabled(),
                 autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),

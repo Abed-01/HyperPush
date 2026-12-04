@@ -236,12 +236,6 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_SMS_OTP_AUTOFILL_ENABLED, enabled).apply()
     }
 
-    fun isGoogleAssistantDefault(): Boolean = prefs.getBoolean(KEY_GOOGLE_ASSISTANT_DEFAULT, false)
-
-    fun setGoogleAssistantDefault(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_GOOGLE_ASSISTANT_DEFAULT, enabled).apply()
-    }
-
     // Per-feature app target sets ("userId:packageName")
     fun getDownloadGuardApps(): Set<String> = readNormalizedKeySet(KEY_DOWNLOAD_GUARD_APPS)
 
@@ -320,7 +314,6 @@ class HyperPushPreferences(context: Context) {
             put(KEY_CLOUD_BACKUP_SYNC_ENABLED, isCloudBackupSyncEnabled())
             put(KEY_GBOARD_IN_PASSWORDS_ENABLED, isGboardInPasswordsEnabled())
             put(KEY_SMS_OTP_AUTOFILL_ENABLED, isSmsOtpAutoFillEnabled())
-            put(KEY_GOOGLE_ASSISTANT_DEFAULT, isGoogleAssistantDefault())
 
             put(KEY_PROTECTED_PACKAGES, toJsonArray(getProtectedPackages()))
             put(KEY_DOWNLOAD_GUARD_APPS, toJsonArray(getDownloadGuardApps()))
@@ -390,7 +383,6 @@ class HyperPushPreferences(context: Context) {
             if (obj.has(KEY_CLOUD_BACKUP_SYNC_ENABLED)) editor.putBoolean(KEY_CLOUD_BACKUP_SYNC_ENABLED, obj.optBoolean(KEY_CLOUD_BACKUP_SYNC_ENABLED, false))
             if (obj.has(KEY_GBOARD_IN_PASSWORDS_ENABLED)) editor.putBoolean(KEY_GBOARD_IN_PASSWORDS_ENABLED, obj.optBoolean(KEY_GBOARD_IN_PASSWORDS_ENABLED, true))
             if (obj.has(KEY_SMS_OTP_AUTOFILL_ENABLED)) editor.putBoolean(KEY_SMS_OTP_AUTOFILL_ENABLED, obj.optBoolean(KEY_SMS_OTP_AUTOFILL_ENABLED, true))
-            if (obj.has(KEY_GOOGLE_ASSISTANT_DEFAULT)) editor.putBoolean(KEY_GOOGLE_ASSISTANT_DEFAULT, obj.optBoolean(KEY_GOOGLE_ASSISTANT_DEFAULT, false))
 
             obj.optJSONArray(KEY_PROTECTED_PACKAGES)?.let {
                 editor.putStringSet(KEY_PROTECTED_PACKAGES, parseJsonKeySet(it))
@@ -650,7 +642,6 @@ class HyperPushPreferences(context: Context) {
         private const val KEY_CLOUD_BACKUP_SYNC_ENABLED = "cloud_backup_sync_enabled"
         private const val KEY_GBOARD_IN_PASSWORDS_ENABLED = "gboard_in_passwords_enabled"
         private const val KEY_SMS_OTP_AUTOFILL_ENABLED = "sms_otp_autofill_enabled"
-        private const val KEY_GOOGLE_ASSISTANT_DEFAULT = "google_assistant_default"
 
         private const val KEY_DOWNLOAD_GUARD_APPS = "download_guard_apps"
         private const val KEY_DOWNLOAD_GUARD_SEEDED = "download_guard_seeded"

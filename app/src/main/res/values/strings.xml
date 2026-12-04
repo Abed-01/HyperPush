@@ -394,12 +394,4 @@
     <string name="settings_discussion_group_title">Discussion Group</string>
     <string name="settings_discussion_group_sub">Ask questions &amp; report bugs</string>
     <string name="cd_open_external_link">Open external link</string>
-
-    <!-- Google / Gemini Assistant & Screen Search Tile -->
-    <string name="settings_google_assistant_title">Google / Gemini Assistant</string>
-    <string name="settings_google_assistant_sub">Replace Chinese XiaoAi</string>
-    <string name="google_app_required_title">Google App Required</string>
-    <string name="google_app_required_body">Install Google / Gemini from Play Store first to replace XiaoAi</string>
-    <string name="google_app_required_open_store">Open Play Store</string>
-    <string name="tile_screen_search_label">Screen Search</string>
 </resources>
