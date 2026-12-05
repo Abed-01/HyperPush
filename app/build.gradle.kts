@@ -114,6 +114,7 @@ dependencies {
   // implementation(libs.retrofit)
   implementation(libs.shizuku.api)
   implementation(libs.shizuku.provider)
+  implementation("androidx.work:work-runtime-ktx:2.9.1")
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

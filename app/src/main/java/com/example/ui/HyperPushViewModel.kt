@@ -242,6 +242,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private val engineMutex = Mutex()
     private var hasScannedDualAppsWithShizuku = false
     private var hasAutoReappliedThisBinderSession = false
+    private var pendingManualUpdatePopup = false
 
     private val _uiState = MutableStateFlow(
         HyperPushUiState(
@@ -1146,21 +1147,34 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun checkForUpdates(manual: Boolean) {
         val current = _uiState.value
-        if (current.isCheckingForUpdate || current.isDownloadingUpdate) return
+        if (current.isDownloadingUpdate) return
+        if (current.isCheckingForUpdate) {
+            if (manual) {
+                pendingManualUpdatePopup = true
+            }
+            return
+        }
+
+        if (manual) {
+            pendingManualUpdatePopup = true
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingForUpdate = true) }
             try {
                 val release = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+                val forceShow = manual || pendingManualUpdatePopup
+                pendingManualUpdatePopup = false
                 if (release != null) {
                     val skippedVersion = preferences.getSkippedUpdateVersion()
-                    if (manual || release.versionName != skippedVersion) {
+                    if (forceShow || release.versionName != skippedVersion) {
                         _uiState.update { it.copy(availableUpdate = release) }
                     }
-                } else if (manual) {
+                } else if (forceShow) {
                     _toastEvents.tryEmit(appContext.getString(R.string.update_latest_toast))
                 }
             } finally {
+                pendingManualUpdatePopup = false
                 _uiState.update { it.copy(isCheckingForUpdate = false) }
             }
         }

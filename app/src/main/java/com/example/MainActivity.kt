@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
@@ -51,6 +52,7 @@ import com.example.core.PushMode
 import com.example.core.ShizukuHelper
 import com.example.core.ShizukuState
 import com.example.service.HyperPushService
+import com.example.service.UpdateCheckWorker
 import com.example.ui.HyperPushViewModel
 import com.example.ui.components.CnDebloaterSheet
 import com.example.ui.components.FeatureAppPickerSheet
@@ -87,8 +89,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        UpdateCheckWorker.schedulePeriodicCheck(applicationContext)
         ShizukuHelper.addPermissionListener(shizukuPermissionListener)
         ShizukuHelper.addBinderListeners(binderReceivedListener, binderDeadListener)
+        handleUpdateNotificationIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -116,6 +120,19 @@ class MainActivity : ComponentActivity() {
             HyperPushTheme(darkTheme = uiState.isDarkTheme) {
                 HyperPushAppShell(viewModel = viewModel)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateNotificationIntent(intent)
+    }
+
+    private fun handleUpdateNotificationIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE_DIALOG, false) == true) {
+            intent.removeExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE_DIALOG)
+            viewModel.checkForUpdates(manual = true)
         }
     }
 

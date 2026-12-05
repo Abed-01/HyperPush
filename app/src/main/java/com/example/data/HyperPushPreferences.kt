@@ -105,6 +105,19 @@ class HyperPushPreferences(context: Context) {
         }.apply()
     }
 
+    fun getLastNotifiedUpdateVersion(): String? =
+        prefs.getString(KEY_LAST_NOTIFIED_UPDATE_VERSION, null)
+
+    fun setLastNotifiedUpdateVersion(version: String?) {
+        prefs.edit().apply {
+            if (version.isNullOrBlank()) {
+                remove(KEY_LAST_NOTIFIED_UPDATE_VERSION)
+            } else {
+                putString(KEY_LAST_NOTIFIED_UPDATE_VERSION, version.trim())
+            }
+        }.apply()
+    }
+
     // Zero-Lag Battery Default: Night Doze ON (1:00 AM -> 7:00 AM)
     fun isSleepScheduleEnabled(): Boolean = prefs.getBoolean(KEY_SLEEP_SCHEDULE_ENABLED, true)
 
@@ -611,6 +624,7 @@ class HyperPushPreferences(context: Context) {
         const val KEY_PULSE_CYCLES = "fcm_pulse_cycles"
         const val KEY_TELEMETRY_UPDATED = "telemetry_updated"
         private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
+        private const val KEY_LAST_NOTIFIED_UPDATE_VERSION = "last_notified_update_version"
 
         const val DOZE_MODE_DEEP_ONLY = "DEEP_ONLY"
         const val DOZE_MODE_ALL = "ALL"

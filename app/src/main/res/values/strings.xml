@@ -125,6 +125,10 @@
     <string name="notif_channel_boot_desc">High-visibility reminder to re-apply Shizuku Doze &amp; FCM lock after reboot</string>
     <string name="notif_boot_title">Phone Restarted</string>
     <string name="notif_boot_text">Tap to re-apply HyperPush Doze &amp; FCM lock</string>
+    <string name="notif_channel_updates_name">App Updates</string>
+    <string name="notif_channel_updates_desc">One-time notifications when a new HyperPush release is available</string>
+    <string name="notif_update_title_fmt">HyperPush v%1$s Available</string>
+    <string name="notif_update_text">Tap to see what\'s new and update in-app</string>
 
     <!-- PowerKeeper (Max PK Off) Mode -->
     <string name="hero_badge_max">POWERKEEPER OFF</string>
