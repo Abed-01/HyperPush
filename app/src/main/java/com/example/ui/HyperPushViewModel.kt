@@ -170,6 +170,7 @@ data class HyperPushUiState(
     val contactsSyncGuardEnabled: Boolean = true,
     val downloadGuardApps: Set<String> = emptySet(),
     val callWakeApps: Set<String> = emptySet(),
+    val callWakeBlockedApps: Set<String> = emptySet(),
     val antiFreezeApps: Set<String> = emptySet(),
     val cloudBackupApps: Set<String> = emptySet(),
     val contactsGuardApps: Set<String> = emptySet(),
@@ -608,7 +609,11 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     // --- Per-Feature App Selection ---
-    fun saveFeatureAppSelection(type: FeaturePickerType, selectedKeys: Set<String>) {
+    fun saveFeatureAppSelection(
+        type: FeaturePickerType,
+        selectedKeys: Set<String>,
+        onCallWakeResult: ((miuiLockScreenGranted: Boolean) -> Unit)? = null
+    ) {
         when (type) {
             FeaturePickerType.DOWNLOAD_GUARD -> {
                 preferences.setDownloadGuardApps(selectedKeys)
@@ -621,11 +626,27 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             }
             FeaturePickerType.CALL_WAKE -> {
                 preferences.setCallWakeApps(selectedKeys)
-                _uiState.update { it.copy(callWakeApps = selectedKeys) }
-                if (_uiState.value.callWakeFixEnabled) {
+                _uiState.update { state ->
+                    state.copy(
+                        callWakeApps = selectedKeys,
+                        callWakeBlockedApps = state.callWakeBlockedApps.intersect(selectedKeys)
+                    )
+                }
+                if (selectedKeys.isEmpty()) {
+                    _uiState.update { it.copy(callWakeBlockedApps = emptySet()) }
+                    onCallWakeResult?.invoke(true)
+                } else if (_uiState.value.callWakeFixEnabled) {
                     runEngineTask {
-                        engineController.applyCallWakeFixToggle(enabled = true, selectedAppKeys = selectedKeys)
+                        val result = engineController.applyCallWakeFixToggle(
+                            enabled = true,
+                            selectedAppKeys = selectedKeys
+                        )
+                        _uiState.update { it.copy(callWakeBlockedApps = result.blockedAppKeys) }
+                        onCallWakeResult?.invoke(result.miuiLockScreenGranted)
+                        result.actionResult
                     }
+                } else {
+                    onCallWakeResult?.invoke(true)
                 }
             }
             FeaturePickerType.ANTI_FREEZE -> {
@@ -940,12 +961,19 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setCallWakeFixEnabled(enabled: Boolean) {
         preferences.setCallWakeFixEnabled(enabled)
-        _uiState.update { it.copy(callWakeFixEnabled = enabled) }
+        _uiState.update {
+            it.copy(
+                callWakeFixEnabled = enabled,
+                callWakeBlockedApps = if (enabled) it.callWakeBlockedApps else emptySet()
+            )
+        }
         runEngineTask {
-            engineController.applyCallWakeFixToggle(
+            val result = engineController.applyCallWakeFixToggle(
                 enabled = enabled,
                 selectedAppKeys = _uiState.value.callWakeApps
             )
+            _uiState.update { it.copy(callWakeBlockedApps = result.blockedAppKeys) }
+            result.actionResult
         }
     }
 

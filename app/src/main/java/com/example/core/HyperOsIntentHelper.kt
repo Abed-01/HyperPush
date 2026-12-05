@@ -101,6 +101,42 @@ object HyperOsIntentHelper {
         }
     }
 
+    fun openMiuiOtherPermissions(context: Context, packageName: String) {
+        val explicitMiuiIntent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+            setClassName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.permissions.PermissionsEditorActivity"
+            )
+            putExtra("extra_pkgname", packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(explicitMiuiIntent)
+            return
+        } catch (_: Throwable) {
+            // Fall through to generic MIUI action
+        }
+
+        val actionMiuiIntent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+            putExtra("extra_pkgname", packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(actionMiuiIntent)
+            return
+        } catch (_: Throwable) {
+            // Fall through to standard App Info screen
+        }
+
+        val fallbackIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(fallbackIntent) }
+    }
+
     fun openAppDetailsSettings(context: Context) {
         val fallbackIntent = Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

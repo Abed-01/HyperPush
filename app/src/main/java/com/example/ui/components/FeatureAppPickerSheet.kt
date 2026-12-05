@@ -1,7 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -83,7 +90,10 @@ fun FeatureAppPickerSheet(
     installedApps: List<InstalledAppInfo>,
     initialSelectedKeys: Set<String>,
     onConfirmSelection: (Set<String>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    callWakeBlockedApps: Set<String> = emptySet(),
+    isApplying: Boolean = false,
+    onOpenAppPermissions: (packageName: String) -> Unit = {}
 ) {
     val colors = HyperPushTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -289,6 +299,48 @@ fun FeatureAppPickerSheet(
                                 testTag = "feature_picker_switch_${app.uniqueKey}"
                             )
                         }
+
+                        val showPermissionsPill = pickerType == FeaturePickerType.CALL_WAKE &&
+                            isSelected &&
+                            app.uniqueKey in callWakeBlockedApps
+                        AnimatedVisibility(
+                            visible = showPermissionsPill,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 52.dp, top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .testTag("feature_picker_permissions_${app.uniqueKey}")
+                                        .clip(CircleShape)
+                                        .background(colors.subtleSurface)
+                                        .border(1.dp, colors.cardBorder, CircleShape)
+                                        .clickable { onOpenAppPermissions(app.packageName) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.picker_permissions_btn),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = colors.primaryText
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.NorthEast,
+                                        contentDescription = stringResource(R.string.cd_open_app_permissions),
+                                        tint = colors.primaryText,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -317,8 +369,9 @@ fun FeatureAppPickerSheet(
 
                 MonochromePillButton(
                     text = stringResource(R.string.picker_done),
-                    onClick = { onConfirmSelection(selectedKeys) },
+                    onClick = { if (!isApplying) onConfirmSelection(selectedKeys) },
                     filled = true,
+                    enabled = !isApplying,
                     leadingIcon = Icons.Rounded.Check,
                     modifier = Modifier.testTag("feature_picker_done"),
                     horizontalPadding = 22.dp,

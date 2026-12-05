@@ -42,6 +42,16 @@ data class PushDiagnosticResult(
     val dozeLabel: String = "UNK"
 )
 
+data class CallWakeResult(
+    val fullScreenGranted: Boolean,
+    val miuiLockScreenGranted: Boolean
+)
+
+data class CallWakeBatchResult(
+    val perAppResults: Map<String, CallWakeResult>,
+    val allMiuiLockScreenGranted: Boolean
+)
+
 object ShizukuShellExecutor {
 
     // HARD ANTI-BOOTLOOP GUARDRAIL: NEVER allow disabling, suspending, or uninstalling these packages
@@ -855,38 +865,145 @@ object ShizukuShellExecutor {
         results
     }
 
+    private fun ShellResult.isAppOpCleanSuccess(): Boolean {
+        if (!success || exitCode != 0) return false
+        val combined = "$output\n$error"
+        return !combined.contains("Unknown operation", ignoreCase = true) &&
+            !combined.contains("SecurityException", ignoreCase = true)
+    }
+
     /**
-     * Incoming Call Wake: applies lock-screen ring & pop-up ops ONLY to selected Call Wake apps.
+     * Grants Android full-screen call & lock-screen wake appops plus MIUI Show-on-Lock-Screen (10020)
+     * and Background Pop-Up (10021) ops for a single app/user.
+     */
+    suspend fun applyCallWakeForApp(
+        pkg: String,
+        userId: Int = AppTargetKey.USER_PRIMARY,
+        preferences: HyperPushPreferences? = null
+    ): CallWakeResult = withContext(Dispatchers.IO) {
+        if (!VALID_PACKAGE_REGEX.matches(pkg) || !isShizukuReady()) {
+            return@withContext CallWakeResult(
+                fullScreenGranted = false,
+                miuiLockScreenGranted = false
+            )
+        }
+
+        val fullScreenRes = exec(
+            "cmd appops set --user $userId $pkg USE_FULL_SCREEN_INTENT allow",
+            preferences,
+            recordLog = false
+        )
+        exec(
+            "cmd appops set --user $userId $pkg SYSTEM_ALERT_WINDOW allow",
+            preferences,
+            recordLog = false
+        )
+        exec(
+            "cmd appops set --user $userId $pkg WAKE_LOCK allow",
+            preferences,
+            recordLog = false
+        )
+
+        val op10020 = exec(
+            "cmd appops set --user $userId $pkg 10020 allow",
+            preferences,
+            recordLog = false
+        )
+        val op10021 = exec(
+            "cmd appops set --user $userId $pkg 10021 allow",
+            preferences,
+            recordLog = false
+        )
+        exec(
+            "cmd appops set --user $userId $pkg TURN_SCREEN_ON allow",
+            preferences,
+            recordLog = false
+        )
+
+        val miuiGranted = op10020.isAppOpCleanSuccess() && op10021.isAppOpCleanSuccess()
+        CallWakeResult(
+            fullScreenGranted = fullScreenRes.isAppOpCleanSuccess(),
+            miuiLockScreenGranted = miuiGranted
+        )
+    }
+
+    /**
+     * Incoming Call Wake: applies full-screen & lock-screen ring/pop-up ops ONLY to selected Call Wake apps.
      */
     suspend fun applyCallWakeFix(
         enabled: Boolean,
         selectedAppKeys: Set<String>,
         preferences: HyperPushPreferences? = null
-    ): List<ShellResult> = withContext(Dispatchers.IO) {
+    ): CallWakeBatchResult = withContext(Dispatchers.IO) {
         if (!isShizukuReady() || selectedAppKeys.isEmpty()) {
-            return@withContext emptyList()
-        }
-        val results = mutableListOf<ShellResult>()
-        val modeWord = if (enabled) "allow" else "default"
-        for (rawKey in selectedAppKeys) {
-            val (userId, pkg) = AppTargetKey.parse(rawKey)
-            if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
-            val userFlag = if (userId == USER_DUAL_APPS) "--user $USER_DUAL_APPS " else ""
-            val ops = listOf("SYSTEM_ALERT_WINDOW", "TURN_SCREEN_ON", "WAKE_LOCK", "RUN_IN_BACKGROUND")
-            for (op in ops) {
-                val res = exec("cmd appops set ${userFlag}$pkg $op $modeWord", preferences, recordLog = false)
-                if (res.success) results.add(res)
-            }
-        }
-        preferences?.appendCommandLog(
-            EngineCommandLog(
-                timestampMs = System.currentTimeMillis(),
-                command = "call-wake ${if (enabled) "--allow" else "--default"} (${selectedAppKeys.size})",
-                success = true,
-                detail = "Updated ${selectedAppKeys.size} apps"
+            return@withContext CallWakeBatchResult(
+                perAppResults = emptyMap(),
+                allMiuiLockScreenGranted = false
             )
-        )
-        results
+        }
+
+        val perAppResults = LinkedHashMap<String, CallWakeResult>()
+        if (enabled) {
+            for (rawKey in selectedAppKeys) {
+                val (userId, pkg) = AppTargetKey.parse(rawKey)
+                if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+                perAppResults[rawKey] = applyCallWakeForApp(
+                    pkg = pkg,
+                    userId = userId,
+                    preferences = preferences
+                )
+            }
+            val allMiuiGranted = perAppResults.isNotEmpty() &&
+                perAppResults.values.all { it.miuiLockScreenGranted }
+            preferences?.appendCommandLog(
+                EngineCommandLog(
+                    timestampMs = System.currentTimeMillis(),
+                    command = "call-wake --allow (${perAppResults.size})",
+                    success = true,
+                    detail = if (allMiuiGranted) {
+                        "Full-screen & MIUI lock-screen granted"
+                    } else {
+                        "Full-screen set; MIUI lock-screen needs manual permission"
+                    }
+                )
+            )
+            CallWakeBatchResult(
+                perAppResults = perAppResults,
+                allMiuiLockScreenGranted = allMiuiGranted
+            )
+        } else {
+            val resetOps = listOf(
+                "USE_FULL_SCREEN_INTENT",
+                "SYSTEM_ALERT_WINDOW",
+                "WAKE_LOCK",
+                "10020",
+                "10021",
+                "TURN_SCREEN_ON"
+            )
+            for (rawKey in selectedAppKeys) {
+                val (userId, pkg) = AppTargetKey.parse(rawKey)
+                if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+                for (op in resetOps) {
+                    exec(
+                        "cmd appops set --user $userId $pkg $op default",
+                        preferences,
+                        recordLog = false
+                    )
+                }
+            }
+            preferences?.appendCommandLog(
+                EngineCommandLog(
+                    timestampMs = System.currentTimeMillis(),
+                    command = "call-wake --default (${selectedAppKeys.size})",
+                    success = true,
+                    detail = "Reset ${selectedAppKeys.size} apps"
+                )
+            )
+            CallWakeBatchResult(
+                perAppResults = emptyMap(),
+                allMiuiLockScreenGranted = false
+            )
+        }
     }
 
     /**

@@ -35,6 +35,12 @@ data class EngineActionResult(
     val message: String
 )
 
+data class CallWakeActionResult(
+    val actionResult: EngineActionResult,
+    val blockedAppKeys: Set<String> = emptySet(),
+    val miuiLockScreenGranted: Boolean = false
+)
+
 /**
  * Coordinates the real Shizuku privileged shell executor (including PowerKeeper, CN Debloater,
  * and per-feature China-to-Global rules) and the Normal Mode keep-alive + FCM heartbeat service.
@@ -527,24 +533,72 @@ class PushEngineController(context: Context) {
     suspend fun applyCallWakeFixToggle(
         enabled: Boolean,
         selectedAppKeys: Set<String>
-    ): EngineActionResult = withContext(Dispatchers.IO) {
-        if (!ShizukuShellExecutor.isShizukuReady()) {
-            return@withContext EngineActionResult(
-                success = true,
-                message = if (enabled) "Incoming Call Wake saved" else "Incoming Call Wake disabled"
+    ): CallWakeActionResult = withContext(Dispatchers.IO) {
+        if (!enabled) {
+            if (ShizukuShellExecutor.isShizukuReady() && selectedAppKeys.isNotEmpty()) {
+                ShizukuShellExecutor.applyCallWakeFix(false, selectedAppKeys, preferences)
+            }
+            return@withContext CallWakeActionResult(
+                actionResult = EngineActionResult(
+                    success = true,
+                    message = if (ShizukuShellExecutor.isShizukuReady() && selectedAppKeys.isNotEmpty()) {
+                        "Call Wake reset"
+                    } else {
+                        "Incoming Call Wake disabled"
+                    }
+                ),
+                blockedAppKeys = emptySet(),
+                miuiLockScreenGranted = false
             )
         }
+
         if (selectedAppKeys.isEmpty()) {
-            return@withContext EngineActionResult(
-                success = true,
-                message = if (enabled) "Call Wake enabled — select apps to apply" else "Incoming Call Wake disabled"
+            return@withContext CallWakeActionResult(
+                actionResult = EngineActionResult(
+                    success = true,
+                    message = "Call Wake enabled — select apps to apply"
+                ),
+                blockedAppKeys = emptySet(),
+                miuiLockScreenGranted = true
             )
         }
-        ShizukuShellExecutor.applyCallWakeFix(enabled, selectedAppKeys, preferences)
-        EngineActionResult(
-            success = true,
-            message = if (enabled) "Call Wake applied (${selectedAppKeys.size} apps)" else "Call Wake reset"
-        )
+
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext CallWakeActionResult(
+                actionResult = EngineActionResult(
+                    success = true,
+                    message = "Tap Permissions ↗ if HyperOS blocks auto-grant"
+                ),
+                blockedAppKeys = selectedAppKeys,
+                miuiLockScreenGranted = false
+            )
+        }
+
+        val batch = ShizukuShellExecutor.applyCallWakeFix(true, selectedAppKeys, preferences)
+        val blockedKeys = batch.perAppResults
+            .filterValues { !it.miuiLockScreenGranted }
+            .keys
+            .toSet()
+
+        if (batch.allMiuiLockScreenGranted) {
+            CallWakeActionResult(
+                actionResult = EngineActionResult(
+                    success = true,
+                    message = "Lock-screen call popup enabled automatically"
+                ),
+                blockedAppKeys = emptySet(),
+                miuiLockScreenGranted = true
+            )
+        } else {
+            CallWakeActionResult(
+                actionResult = EngineActionResult(
+                    success = true,
+                    message = "Tap Permissions ↗ if HyperOS blocks auto-grant"
+                ),
+                blockedAppKeys = blockedKeys.ifEmpty { selectedAppKeys },
+                miuiLockScreenGranted = false
+            )
+        }
     }
 
     suspend fun applyAntiFreezeToggle(

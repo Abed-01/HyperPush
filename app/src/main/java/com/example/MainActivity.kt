@@ -445,9 +445,30 @@ private fun HyperPushAppShell(
             pickerType = currentPicker,
             installedApps = uiState.installedApps,
             initialSelectedKeys = uiState.selectedAppsFor(currentPicker),
+            callWakeBlockedApps = uiState.callWakeBlockedApps,
+            isApplying = uiState.isExecutingEngine,
+            onOpenAppPermissions = { pkg ->
+                HyperOsIntentHelper.openMiuiOtherPermissions(context, pkg)
+            },
             onConfirmSelection = { selectedKeys ->
-                viewModel.saveFeatureAppSelection(currentPicker, selectedKeys)
-                activeFeaturePicker = null
+                if (currentPicker == FeaturePickerType.CALL_WAKE) {
+                    val alreadyShownForSameSelection =
+                        selectedKeys == uiState.callWakeApps &&
+                            selectedKeys.isNotEmpty() &&
+                            selectedKeys.any { it in uiState.callWakeBlockedApps }
+                    if (alreadyShownForSameSelection) {
+                        activeFeaturePicker = null
+                    } else {
+                        viewModel.saveFeatureAppSelection(currentPicker, selectedKeys) { miuiGranted ->
+                            if (miuiGranted) {
+                                activeFeaturePicker = null
+                            }
+                        }
+                    }
+                } else {
+                    viewModel.saveFeatureAppSelection(currentPicker, selectedKeys)
+                    activeFeaturePicker = null
+                }
             },
             onDismiss = { activeFeaturePicker = null }
         )

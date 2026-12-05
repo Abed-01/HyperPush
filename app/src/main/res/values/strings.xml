@@ -386,6 +386,8 @@
     <string name="picker_contacts_guard_subtitle">System Contacts Sync is always included automatically</string>
     <string name="picker_selected_count_fmt">%1$d selected</string>
     <string name="picker_done">Done</string>
+    <string name="picker_permissions_btn">Permissions</string>
+    <string name="cd_open_app_permissions">Open MIUI Other permissions</string>
 
     <!-- Community & Support -->
     <string name="settings_group_community_support">Community &amp; Support</string>
