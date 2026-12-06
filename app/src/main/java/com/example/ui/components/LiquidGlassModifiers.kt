@@ -2,9 +2,9 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,10 +56,10 @@ import com.example.ui.theme.HyperPushTheme
 import kotlin.math.roundToInt
 
 /**
- * Silky zero-bounce Apple Liquid Glass glide curve.
+ * Zero-bounce fluid glide spring parameters shared across sliding pill switchers.
  */
-val LiquidGlideEasing = CubicBezierEasing(1f, 0f, 0.4f, 1f)
-const val LIQUID_GLIDE_DURATION_MS = 400
+const val LIQUID_SPRING_DAMPING_RATIO = 0.82f
+const val LIQUID_SPRING_STIFFNESS = 380f
 
 enum class LiquidGlassMode {
     TRACK,
@@ -272,9 +272,9 @@ fun FluidSlidingPillSwitcher(
 
     val animatedIndex by animateFloatAsState(
         targetValue = safeIndex.toFloat(),
-        animationSpec = tween(
-            durationMillis = LIQUID_GLIDE_DURATION_MS,
-            easing = LiquidGlideEasing
+        animationSpec = spring(
+            dampingRatio = LIQUID_SPRING_DAMPING_RATIO,
+            stiffness = LIQUID_SPRING_STIFFNESS
         ),
         label = "fluid_pill_slide_index"
     )
@@ -285,12 +285,12 @@ fun FluidSlidingPillSwitcher(
             previousIndex = safeIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.08f,
-                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                targetValue = 1.07f,
+                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
             )
         }
     }

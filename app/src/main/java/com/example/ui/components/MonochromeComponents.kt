@@ -455,12 +455,12 @@ fun HyperBottomNavBar(
             previousIndex = selectedIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.10f,
-                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                targetValue = 1.07f,
+                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
             )
         } else {
             previousIndex = selectedIndex
@@ -530,39 +530,48 @@ fun HyperBottomNavBar(
                     state = hazeState,
                     style = dockHazeStyle
                 )
-                // 3D double-bevel glass rim drawn crisply over the crystal Haze capsule
+                // Soft multi-bevel Liquid Glass rim drawn over the 8.dp crystal Haze capsule
                 .drawWithContent {
                     drawContent()
 
                     val outerRadius = size.height / 2f
-                    val outerStroke = 1.dp.toPx()
-                    val halfOuter = outerStroke / 2f
+
+                    // 1. Soft outer hairline (0.8.dp)
+                    val hairlinePx = 0.8.dp.toPx()
+                    val halfHairline = hairlinePx / 2f
                     drawRoundRect(
-                        color = Color.White.copy(alpha = if (darkOptics) 0.22f else 0.35f),
-                        topLeft = Offset(halfOuter, halfOuter),
+                        color = Color.White.copy(alpha = if (darkOptics) 0.24f else 0.45f),
+                        topLeft = Offset(halfHairline, halfHairline),
                         size = Size(
-                            (size.width - outerStroke).coerceAtLeast(0f),
-                            (size.height - outerStroke).coerceAtLeast(0f)
+                            (size.width - hairlinePx).coerceAtLeast(0f),
+                            (size.height - hairlinePx).coerceAtLeast(0f)
                         ),
                         cornerRadius = CornerRadius(
-                            (outerRadius - halfOuter).coerceAtLeast(0f),
-                            (outerRadius - halfOuter).coerceAtLeast(0f)
+                            (outerRadius - halfHairline).coerceAtLeast(0f),
+                            (outerRadius - halfHairline).coerceAtLeast(0f)
                         ),
-                        style = Stroke(width = outerStroke)
+                        style = Stroke(width = hairlinePx)
                     )
 
-                    // Inner top-left bright specular bevel (1.5dp)
-                    val tlStroke = 1.5.dp.toPx()
-                    val tlInset = outerStroke + tlStroke / 2f
+                    // 2. Thick soft inner top-left glass reflection bevel (2.5.dp inset stroke)
+                    val tlStrokePx = 2.5.dp.toPx()
+                    val tlInset = hairlinePx + tlStrokePx / 2f
                     drawRoundRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (darkOptics) 0.32f else 0.70f),
-                                Color.White.copy(alpha = if (darkOptics) 0.08f else 0.18f),
-                                Color.Transparent
-                            ),
+                            colors = if (darkOptics) {
+                                listOf(
+                                    Color.White.copy(alpha = 0.34f),
+                                    Color.Transparent
+                                )
+                            } else {
+                                listOf(
+                                    Color.White.copy(alpha = 0.82f),
+                                    Color.White.copy(alpha = 0.10f),
+                                    Color.Transparent
+                                )
+                            },
                             start = Offset(0f, 0f),
-                            end = Offset(size.width * 0.65f, size.height)
+                            end = Offset(size.width * 0.55f, size.height)
                         ),
                         topLeft = Offset(tlInset, tlInset),
                         size = Size(
@@ -573,20 +582,19 @@ fun HyperBottomNavBar(
                             (outerRadius - tlInset).coerceAtLeast(0f),
                             (outerRadius - tlInset).coerceAtLeast(0f)
                         ),
-                        style = Stroke(width = tlStroke)
+                        style = Stroke(width = tlStrokePx)
                     )
 
-                    // Inner bottom-right soft dark bevel (1.2dp)
-                    val brStroke = 1.2.dp.toPx()
-                    val brInset = outerStroke + brStroke / 2f
+                    // 3. Soft inner bottom-right glass depth bevel (3.dp inset stroke)
+                    val brStrokePx = 3.dp.toPx()
+                    val brInset = hairlinePx + brStrokePx / 2f
                     drawRoundRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.Black.copy(alpha = if (darkOptics) 0.14f else 0.05f),
-                                Color.Black.copy(alpha = if (darkOptics) 0.35f else 0.14f)
+                                Color.Black.copy(alpha = if (darkOptics) 0.32f else 0.10f)
                             ),
-                            start = Offset(size.width * 0.35f, 0f),
+                            start = Offset(size.width * 0.45f, 0f),
                             end = Offset(size.width, size.height)
                         ),
                         topLeft = Offset(brInset, brInset),
@@ -598,7 +606,7 @@ fun HyperBottomNavBar(
                             (outerRadius - brInset).coerceAtLeast(0f),
                             (outerRadius - brInset).coerceAtLeast(0f)
                         ),
-                        style = Stroke(width = brStroke)
+                        style = Stroke(width = brStrokePx)
                     )
                 }
                 .padding(5.dp)
@@ -610,9 +618,9 @@ fun HyperBottomNavBar(
 
                 val indicatorOffset by animateDpAsState(
                     targetValue = tabWidth * selectedIndex,
-                    animationSpec = tween(
-                        durationMillis = LIQUID_GLIDE_DURATION_MS,
-                        easing = LiquidGlideEasing
+                    animationSpec = spring(
+                        dampingRatio = LIQUID_SPRING_DAMPING_RATIO,
+                        stiffness = LIQUID_SPRING_STIFFNESS
                     ),
                     label = "dock_indicator_offset"
                 )
@@ -660,45 +668,74 @@ fun HyperBottomNavBar(
                             )
                         }
                 ) {
-                    // Translucent Liquid Glass active sliding lens (NOT opaque solid white)
-                    val lensModifier = if (darkOptics) {
-                        Modifier
-                            .background(Color.White.copy(alpha = 0.16f), CircleShape)
-                            .border(
-                                width = 1.dp,
+                    // Sculpted Liquid Glass active sliding lens with curved inner bevels
+                    val lensModifier = Modifier
+                        .clip(CircleShape)
+                        .let { base ->
+                            if (darkOptics) {
+                                base.background(Color.White.copy(alpha = 0.18f), CircleShape)
+                            } else {
+                                base
+                                    .background(Color(0xFFBBBBBC).copy(alpha = 0.34f), CircleShape)
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.46f),
+                                                Color.White.copy(alpha = 0.16f)
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                            }
+                        }
+                        .drawWithContent {
+                            drawContent()
+
+                            val radius = size.height / 2f
+                            val bevelStrokePx = 2.dp.toPx()
+                            val inset = bevelStrokePx / 2f
+                            val bevelSize = Size(
+                                (size.width - bevelStrokePx).coerceAtLeast(0f),
+                                (size.height - bevelStrokePx).coerceAtLeast(0f)
+                            )
+                            val bevelCr = CornerRadius(
+                                (radius - inset).coerceAtLeast(0f),
+                                (radius - inset).coerceAtLeast(0f)
+                            )
+
+                            // Crisp 2.dp inner top-left white highlight bevel
+                            drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.38f),
-                                        Color.White.copy(alpha = 0.12f),
-                                        Color.White.copy(alpha = 0.22f)
-                                    )
+                                        Color.White.copy(alpha = if (darkOptics) 0.42f else 0.90f),
+                                        Color.White.copy(alpha = if (darkOptics) 0.08f else 0.18f),
+                                        Color.Transparent
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width * 0.60f, size.height)
                                 ),
-                                shape = CircleShape
+                                topLeft = Offset(inset, inset),
+                                size = bevelSize,
+                                cornerRadius = bevelCr,
+                                style = Stroke(width = bevelStrokePx)
                             )
-                    } else {
-                        Modifier
-                            .background(Color(0xFFBBBBBC).copy(alpha = 0.34f), CircleShape)
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.50f),
-                                        Color.White.copy(alpha = 0.28f)
-                                    )
-                                ),
-                                shape = CircleShape
-                            )
-                            .border(
-                                width = 1.2.dp,
+
+                            // Soft 2.dp inner bottom-right shadow bevel
+                            drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.92f),
-                                        Color.White.copy(alpha = 0.26f),
-                                        Color.Black.copy(alpha = 0.08f)
-                                    )
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = if (darkOptics) 0.28f else 0.10f)
+                                    ),
+                                    start = Offset(size.width * 0.40f, 0f),
+                                    end = Offset(size.width, size.height)
                                 ),
-                                shape = CircleShape
+                                topLeft = Offset(inset, inset),
+                                size = bevelSize,
+                                cornerRadius = bevelCr,
+                                style = Stroke(width = bevelStrokePx)
                             )
-                    }
+                        }
 
                     Box(
                         modifier = Modifier

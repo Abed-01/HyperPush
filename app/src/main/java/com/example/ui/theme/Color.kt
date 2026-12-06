@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 // Light Theme v4.0 Sculpted Depth Tokens
-val LightCanvas = Color(0xFFECEEF3)
+val LightCanvas = Color(0xFFE6E9F0)
 val LightCard = Color(0xFFFFFFFF)
 val LightCardGradientStart = Color(0xFFFFFFFF)
 val LightCardGradientEnd = Color(0xFFF6F7FA)

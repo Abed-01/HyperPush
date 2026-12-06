@@ -2,9 +2,9 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,12 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.HyperPushTheme
 
-private val SegmentGlideEasing = CubicBezierEasing(1f, 0f, 0.4f, 1f)
-
 /**
  * Reusable high-contrast sliding segmented pill switcher powered by `BoxWithConstraints` +
- * `animateDpAsState` (400ms zero-bounce Apple glide curve) + directional `scaleX` stretch
- * (`1f -> 1.07f -> 1f`) + `HapticFeedbackType.TextHandleMove`.
+ * `animateDpAsState` (`spring(dampingRatio = 0.82f, stiffness = 380f)`) + directional `scaleX`
+ * stretch (`1f -> 1.07f -> 1f`, `120ms` out / `180ms` settle) + `HapticFeedbackType.TextHandleMove`.
  *
  * - `isDarkTrack = true`: Dark obsidian pill track + high-contrast solid White sliding pill
  *   (used inside the Obsidian Hero Card for `Shizuku | Normal | Max (PK)`).
@@ -87,11 +85,11 @@ fun SlidingSegmentedControl(
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
                 targetValue = 1.07f,
-                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
             )
         }
     }
@@ -124,9 +122,9 @@ fun SlidingSegmentedControl(
             val segmentWidth = maxWidth / options.size
             val indicatorOffset by animateDpAsState(
                 targetValue = segmentWidth * safeIndex,
-                animationSpec = tween(
-                    durationMillis = 400,
-                    easing = SegmentGlideEasing
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = 380f
                 ),
                 label = "sliding_segment_offset"
             )

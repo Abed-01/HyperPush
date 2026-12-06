@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -9,9 +11,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
@@ -28,10 +34,18 @@ enum class SculptedStyle {
 private val LightShadowSlate = Color(0xFF0F172A)
 
 /**
- * Pure GPU-accelerated Sculpted Depth surface modifier (ZERO `BlurMaskFilter`, ZERO square shadow clipping).
- * Light Theme (`#ECEEF3` canvas) renders a feathered 3-layer pure-vector top-left white pillow halo
- * via `drawWithCache` BEFORE native `Modifier.shadow(..., clip = false)`, filled with a 145° pillow
- * gradient (`#FFFFFF -> #F4F6FA`) and framed by a `1.5.dp` 3D bevel rim border.
+ * True Demo Sculpted Depth surface modifier.
+ *
+ * - Light Theme sculpted cards (`MAJOR`, `COMPACT`, `DIAL_CORE`, `ELEVATED_CIRCLE`):
+ *   Caches two `android.graphics.Paint` objects with `BlurMaskFilter` ONCE per size change inside
+ *   `Modifier.drawWithCache` (zero per-frame allocations at 120fps) without chaining `.shadow(...)`
+ *   over the top-left highlight:
+ *     1. Top-left pure white pillow glow (`White @ 96%`, `14.dp` blur, offset `-5.dp, -5.dp`)
+ *     2. Bottom-right soft slate shadow (`#0F172A @ 13%` or `15%` for `DIAL_CORE`, `22.dp` blur, offset `8.dp, 11.dp`)
+ *   Followed by a 145° pillow fill gradient (`#FFFFFF -> #F5F7FB`) and a crisp `1.dp` top-left rim.
+ *
+ * - `OBSIDIAN`, `FLOATING_DOCK`, and Dark Theme cards use native `Modifier.shadow(...)` + dark
+ *   obsidian gradient + `1.dp` `White @ 10%` rim.
  */
 fun Modifier.sculptedCard(
     cornerRadius: Dp,
@@ -53,48 +67,110 @@ fun Modifier.sculptedCard(
         SculptedStyle.ELEVATED_CIRCLE -> 10.dp
     }
 
-    // Step 1: Soft, feathered top-left white outer light halo in Light mode (pure GPU vector, zero BlurMaskFilter)
-    val needsLightTopLeftHalo = !isDark && style != SculptedStyle.OBSIDIAN
-    val haloModifier = if (needsLightTopLeftHalo) {
-        this.drawWithCache {
-            val maxR = min(size.width, size.height) / 2f
+    val useLightPillowSculpt = !isDark &&
+        style != SculptedStyle.OBSIDIAN &&
+        style != SculptedStyle.FLOATING_DOCK
+
+    if (useLightPillowSculpt) {
+        val bottomShadowAlpha = if (style == SculptedStyle.DIAL_CORE) 0.15f else 0.13f
+        return this.drawWithCache {
+            val w = size.width
+            val h = size.height
+            val maxR = min(w, h) / 2f
             val rPx = if (isCircle) maxR else cornerRadius.toPx().coerceAtMost(maxR)
             val cr = CornerRadius(rPx, rPx)
-            val o1 = 2.dp.toPx()
-            val o2 = 3.5.dp.toPx()
-            val o3 = 5.dp.toPx()
-            val c1 = Color.White.copy(alpha = 0.45f)
-            val c2 = Color.White.copy(alpha = 0.25f)
-            val c3 = Color.White.copy(alpha = 0.12f)
+
+            val tlOffsetX = -5.dp.toPx()
+            val tlOffsetY = -5.dp.toPx()
+            val brOffsetX = 8.dp.toPx()
+            val brOffsetY = 11.dp.toPx()
+
+            val lightBlurPx = 14.dp.toPx().coerceAtLeast(1f)
+            val darkBlurPx = 22.dp.toPx().coerceAtLeast(1f)
+
+            // Cached ONCE per size change — never allocated inside onDrawBehind
+            val topLeftGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.White.copy(alpha = 0.96f).toArgb()
+                maskFilter = BlurMaskFilter(lightBlurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+            val bottomRightShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = LightShadowSlate.copy(alpha = bottomShadowAlpha).toArgb()
+                maskFilter = BlurMaskFilter(darkBlurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+
+            // 145° pillow fill gradient (#FFFFFF -> #F5F7FB)
+            val fillBrush = Brush.linearGradient(
+                colors = listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FB)),
+                start = Offset(0f, 0f),
+                end = Offset(w * 0.70f, h)
+            )
+
+            // Crisp 1.dp top-left pure white rim fading to subtle bottom-right slate
+            val rimStrokePx = 1.dp.toPx()
+            val halfRim = rimStrokePx / 2f
+            val rimBrush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    LightShadowSlate.copy(alpha = 0.05f)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+            val rimStroke = Stroke(width = rimStrokePx)
+            val rimTopLeft = Offset(halfRim, halfRim)
+            val rimSize = Size(
+                (w - rimStrokePx).coerceAtLeast(0f),
+                (h - rimStrokePx).coerceAtLeast(0f)
+            )
+            val rimCr = CornerRadius(
+                (rPx - halfRim).coerceAtLeast(0f),
+                (rPx - halfRim).coerceAtLeast(0f)
+            )
 
             onDrawBehind {
+                if (w <= 0f || h <= 0f) return@onDrawBehind
+
+                val nativeCanvas = drawContext.canvas.nativeCanvas
+                // 1. Bottom-right soft slate shadow
+                nativeCanvas.drawRoundRect(
+                    brOffsetX,
+                    brOffsetY,
+                    w + brOffsetX,
+                    h + brOffsetY,
+                    rPx,
+                    rPx,
+                    bottomRightShadowPaint
+                )
+                // 2. Top-left pure white pillow glow
+                nativeCanvas.drawRoundRect(
+                    tlOffsetX,
+                    tlOffsetY,
+                    w + tlOffsetX,
+                    h + tlOffsetY,
+                    rPx,
+                    rPx,
+                    topLeftGlowPaint
+                )
+                // 3. 145° pillow gradient surface fill
                 drawRoundRect(
-                    color = c3,
-                    topLeft = Offset(-o3, -o3),
-                    size = size,
+                    brush = fillBrush,
                     cornerRadius = cr
                 )
+                // 4. Crisp 1.dp top-left pure white rim
                 drawRoundRect(
-                    color = c2,
-                    topLeft = Offset(-o2, -o2),
-                    size = size,
-                    cornerRadius = cr
-                )
-                drawRoundRect(
-                    color = c1,
-                    topLeft = Offset(-o1, -o1),
-                    size = size,
-                    cornerRadius = cr
+                    brush = rimBrush,
+                    topLeft = rimTopLeft,
+                    size = rimSize,
+                    cornerRadius = rimCr,
+                    style = rimStroke
                 )
             }
         }
-    } else {
-        this
     }
 
     return when (style) {
         SculptedStyle.OBSIDIAN -> if (isDark) {
-            haloModifier
+            this
                 .shadow(
                     elevation = resolvedElevation,
                     shape = shape,
@@ -111,12 +187,12 @@ fun Modifier.sculptedCard(
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
+                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f))
                     ),
                     shape = shape
                 )
         } else {
-            haloModifier
+            this
                 .shadow(
                     elevation = resolvedElevation,
                     shape = shape,
@@ -133,14 +209,14 @@ fun Modifier.sculptedCard(
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.04f))
+                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f))
                     ),
                     shape = shape
                 )
         }
 
         SculptedStyle.FLOATING_DOCK -> if (isDark) {
-            haloModifier
+            this
                 .shadow(
                     elevation = resolvedElevation,
                     shape = CircleShape,
@@ -152,12 +228,12 @@ fun Modifier.sculptedCard(
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.03f))
+                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))
                     ),
                     shape = CircleShape
                 )
         } else {
-            haloModifier
+            this
                 .shadow(
                     elevation = resolvedElevation,
                     shape = CircleShape,
@@ -167,20 +243,20 @@ fun Modifier.sculptedCard(
                 )
                 .background(Color(0xF0FFFFFF), CircleShape)
                 .border(
-                    width = 1.5.dp,
+                    width = 1.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
                             Color.White,
-                            Color.White.copy(alpha = 0.55f),
-                            LightShadowSlate.copy(alpha = 0.08f)
+                            LightShadowSlate.copy(alpha = 0.05f)
                         )
                     ),
                     shape = CircleShape
                 )
         }
 
-        else -> if (isDark) {
-            haloModifier
+        else -> {
+            // Dark Theme cards: native shadow + dark obsidian gradient + 1.dp White @ 10% rim
+            this
                 .shadow(
                     elevation = resolvedElevation,
                     shape = shape,
@@ -196,38 +272,7 @@ fun Modifier.sculptedCard(
                 )
                 .border(
                     width = 1.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.12f),
-                            Color.White.copy(alpha = 0.03f)
-                        )
-                    ),
-                    shape = shape
-                )
-        } else {
-            haloModifier
-                .shadow(
-                    elevation = resolvedElevation,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = LightShadowSlate.copy(alpha = 0.20f),
-                    spotColor = LightShadowSlate.copy(alpha = 0.28f)
-                )
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFF4F6FA))
-                    ),
-                    shape = shape
-                )
-                .border(
-                    width = 1.5.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White,
-                            Color.White.copy(alpha = 0.55f),
-                            LightShadowSlate.copy(alpha = 0.08f)
-                        )
-                    ),
+                    color = Color.White.copy(alpha = 0.10f),
                     shape = shape
                 )
         }
