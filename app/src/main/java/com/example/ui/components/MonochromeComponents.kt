@@ -59,13 +59,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -437,34 +442,25 @@ fun HyperBottomNavBar(
     val latestOnTabSelected by rememberUpdatedState(onTabSelected)
 
     var previousIndex by remember { mutableIntStateOf(selectedIndex) }
-    var stretchOriginX by remember { mutableIntStateOf(0) } // 0 = left, 1 = right
+    var movingRight by remember { mutableStateOf(true) }
     val stretchAnim = remember { Animatable(1f) }
 
     var isDragging by remember { mutableStateOf(false) }
     var dragIndexFloat by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
     var lastHapticSnapIndex by remember { mutableIntStateOf(selectedIndex) }
 
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(
-            durationMillis = LIQUID_GLIDE_DURATION_MS,
-            easing = LiquidGlideEasing
-        ),
-        label = "dock_lens_glide"
-    )
-
     LaunchedEffect(selectedIndex) {
         if (!isDragging && selectedIndex != previousIndex) {
-            stretchOriginX = if (selectedIndex > previousIndex) 0 else 1
+            movingRight = selectedIndex > previousIndex
             previousIndex = selectedIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.08f,
-                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                targetValue = 1.10f,
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
             )
         } else {
             previousIndex = selectedIndex
@@ -474,47 +470,36 @@ fun HyperBottomNavBar(
     val darkOptics = colors.isDark || overDarkSurface
     val activeContentColor = if (darkOptics) Color.White else Color(0xFF0B0B0D)
     val inactiveContentColor = if (darkOptics) {
-        Color.White.copy(alpha = 0.76f)
+        Color.White.copy(alpha = 0.74f)
     } else {
         Color(0xFF0B0B0D).copy(alpha = 0.62f)
     }
 
+    // Crystal-clear 8dp Haze glass refraction (NOT milky fog)
     val dockHazeStyle = remember(darkOptics) {
+        val neutralGlass = Color(0xFFBBBBBC)
         HazeStyle(
-            backgroundColor = if (darkOptics) Color(0xFF101116) else Color(0xFFF3F5FA),
-            blurRadius = 18.dp,
+            backgroundColor = if (darkOptics) {
+                Color(0xFF14151B).copy(alpha = 0.22f)
+            } else {
+                neutralGlass.copy(alpha = 0.12f)
+            },
+            blurRadius = 8.dp,
             tint = HazeTint(
                 color = if (darkOptics) {
-                    Color(0xFF121319).copy(alpha = 0.42f)
+                    Color(0xFF14151B).copy(alpha = 0.20f)
                 } else {
-                    Color.White.copy(alpha = 0.48f)
+                    neutralGlass.copy(alpha = 0.12f)
                 }
             )
         )
     }
 
-    val glassRimBrush = remember(darkOptics) {
-        if (darkOptics) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.38f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color.White.copy(alpha = 0.25f)
-                )
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.85f),
-                    Color.White.copy(alpha = 0.12f),
-                    Color.White.copy(alpha = 0.65f)
-                )
-            )
-        }
+    val activeVisualIndex = if (isDragging) {
+        dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
+    } else {
+        selectedIndex
     }
-
-    val displayedIndexFloat = if (isDragging) dragIndexFloat else animatedIndex
-    val activeVisualIndex = if (isDragging) dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex) else selectedIndex
 
     Box(
         modifier = modifier
@@ -523,7 +508,7 @@ fun HyperBottomNavBar(
             .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .widthIn(max = 316.dp)
                 .fillMaxWidth()
@@ -537,148 +522,249 @@ fun HyperBottomNavBar(
                     elevation = if (darkOptics) 18.dp else 14.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = if (darkOptics) Color.Black.copy(alpha = 0.50f) else Color(0xFF0F172A).copy(alpha = 0.16f),
-                    spotColor = if (darkOptics) Color.Black.copy(alpha = 0.64f) else Color(0xFF0F172A).copy(alpha = 0.22f)
+                    ambientColor = if (darkOptics) Color.Black.copy(alpha = 0.48f) else Color(0xFF0F172A).copy(alpha = 0.16f),
+                    spotColor = if (darkOptics) Color.Black.copy(alpha = 0.62f) else Color(0xFF0F172A).copy(alpha = 0.24f)
                 )
                 .clip(CircleShape)
                 .hazeEffect(
                     state = hazeState,
                     style = dockHazeStyle
                 )
-                .border(
-                    width = 1.2.dp,
-                    brush = glassRimBrush,
-                    shape = CircleShape
-                )
+                // 3D double-bevel glass rim drawn crisply over the crystal Haze capsule
+                .drawWithContent {
+                    drawContent()
+
+                    val outerRadius = size.height / 2f
+                    val outerStroke = 1.dp.toPx()
+                    val halfOuter = outerStroke / 2f
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = if (darkOptics) 0.22f else 0.35f),
+                        topLeft = Offset(halfOuter, halfOuter),
+                        size = Size(
+                            (size.width - outerStroke).coerceAtLeast(0f),
+                            (size.height - outerStroke).coerceAtLeast(0f)
+                        ),
+                        cornerRadius = CornerRadius(
+                            (outerRadius - halfOuter).coerceAtLeast(0f),
+                            (outerRadius - halfOuter).coerceAtLeast(0f)
+                        ),
+                        style = Stroke(width = outerStroke)
+                    )
+
+                    // Inner top-left bright specular bevel (1.5dp)
+                    val tlStroke = 1.5.dp.toPx()
+                    val tlInset = outerStroke + tlStroke / 2f
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (darkOptics) 0.32f else 0.70f),
+                                Color.White.copy(alpha = if (darkOptics) 0.08f else 0.18f),
+                                Color.Transparent
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width * 0.65f, size.height)
+                        ),
+                        topLeft = Offset(tlInset, tlInset),
+                        size = Size(
+                            (size.width - tlInset * 2f).coerceAtLeast(0f),
+                            (size.height - tlInset * 2f).coerceAtLeast(0f)
+                        ),
+                        cornerRadius = CornerRadius(
+                            (outerRadius - tlInset).coerceAtLeast(0f),
+                            (outerRadius - tlInset).coerceAtLeast(0f)
+                        ),
+                        style = Stroke(width = tlStroke)
+                    )
+
+                    // Inner bottom-right soft dark bevel (1.2dp)
+                    val brStroke = 1.2.dp.toPx()
+                    val brInset = outerStroke + brStroke / 2f
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = if (darkOptics) 0.14f else 0.05f),
+                                Color.Black.copy(alpha = if (darkOptics) 0.35f else 0.14f)
+                            ),
+                            start = Offset(size.width * 0.35f, 0f),
+                            end = Offset(size.width, size.height)
+                        ),
+                        topLeft = Offset(brInset, brInset),
+                        size = Size(
+                            (size.width - brInset * 2f).coerceAtLeast(0f),
+                            (size.height - brInset * 2f).coerceAtLeast(0f)
+                        ),
+                        cornerRadius = CornerRadius(
+                            (outerRadius - brInset).coerceAtLeast(0f),
+                            (outerRadius - brInset).coerceAtLeast(0f)
+                        ),
+                        style = Stroke(width = brStroke)
+                    )
+                }
+                .padding(5.dp)
         ) {
-            val density = LocalDensity.current
-            val innerPad = 5.dp
-            val innerWidth = (maxWidth - innerPad * 2).coerceAtLeast(1.dp)
-            val slotWidth = innerWidth / tabs.size
-            val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val density = LocalDensity.current
+                val tabWidth = maxWidth / tabs.size
+                val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(tabs.size, slotWidthPx, selectedIndex) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                isDragging = true
-                                dragIndexFloat = selectedIndex.toFloat()
-                                lastHapticSnapIndex = selectedIndex
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                val deltaSlots = dragAmount / slotWidthPx
-                                if (deltaSlots > 0.002f) stretchOriginX = 0
-                                else if (deltaSlots < -0.002f) stretchOriginX = 1
-                                dragIndexFloat = (dragIndexFloat + deltaSlots)
-                                    .coerceIn(0f, tabs.lastIndex.toFloat())
-                                val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
-                                if (snapped != lastHapticSnapIndex) {
-                                    lastHapticSnapIndex = snapped
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            },
-                            onDragEnd = {
-                                val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
-                                isDragging = false
-                                previousIndex = snapped
-                                if (snapped != selectedIndex) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    latestOnTabSelected(tabs[snapped])
-                                }
-                            },
-                            onDragCancel = {
-                                isDragging = false
-                            }
-                        )
-                    }
-                    .padding(innerPad)
-            ) {
-                val lensOffsetPx = (displayedIndexFloat * slotWidthPx).roundToInt()
-
-                // High-contrast sliding active glass lens pill
-                val lensModifier = if (darkOptics) {
-                    Modifier
-                        .background(Color.White.copy(alpha = 0.22f), CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                val indicatorOffset by animateDpAsState(
+                    targetValue = tabWidth * selectedIndex,
+                    animationSpec = tween(
+                        durationMillis = LIQUID_GLIDE_DURATION_MS,
+                        easing = LiquidGlideEasing
+                    ),
+                    label = "dock_indicator_offset"
+                )
+                val resolvedOffsetX = if (isDragging) {
+                    tabWidth * dragIndexFloat
                 } else {
-                    Modifier
-                        .shadow(
-                            elevation = 4.dp,
-                            shape = CircleShape,
-                            clip = false,
-                            ambientColor = Color(0xFF0F172A).copy(alpha = 0.12f),
-                            spotColor = Color(0xFF0F172A).copy(alpha = 0.16f)
-                        )
-                        .background(Color.White.copy(alpha = 0.88f), CircleShape)
-                        .border(1.dp, Color.White, CircleShape)
+                    indicatorOffset
                 }
 
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(lensOffsetPx, 0) }
-                        .width(slotWidth)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = if (isDragging) 1.07f else stretchAnim.value
-                            transformOrigin = TransformOrigin(
-                                pivotFractionX = if (stretchOriginX == 0) 0f else 1f,
-                                pivotFractionY = 0.5f
+                        .fillMaxSize()
+                        .pointerInput(tabs.size, tabWidthPx, selectedIndex) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    isDragging = true
+                                    dragIndexFloat = selectedIndex.toFloat()
+                                    lastHapticSnapIndex = selectedIndex
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val deltaSlots = dragAmount / tabWidthPx
+                                    if (deltaSlots > 0.002f) movingRight = true
+                                    else if (deltaSlots < -0.002f) movingRight = false
+                                    dragIndexFloat = (dragIndexFloat + deltaSlots)
+                                        .coerceIn(0f, tabs.lastIndex.toFloat())
+                                    val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
+                                    if (snapped != lastHapticSnapIndex) {
+                                        lastHapticSnapIndex = snapped
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
+                                    isDragging = false
+                                    previousIndex = snapped
+                                    if (snapped != selectedIndex) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        latestOnTabSelected(tabs[snapped])
+                                    }
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                }
                             )
                         }
-                        .then(lensModifier)
-                )
-
-                // Foreground 3 tabs: Home | Apps | Monitor
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    tabs.forEachIndexed { index, tab ->
-                        val isSelected = index == activeVisualIndex
-                        val itemColor by animateColorAsState(
-                            targetValue = if (isSelected) activeContentColor else inactiveContentColor,
-                            animationSpec = tween(durationMillis = 200),
-                            label = "dock_item_color_${tab.route}"
-                        )
-                        val interactionSource = remember { MutableInteractionSource() }
+                    // Translucent Liquid Glass active sliding lens (NOT opaque solid white)
+                    val lensModifier = if (darkOptics) {
+                        Modifier
+                            .background(Color.White.copy(alpha = 0.16f), CircleShape)
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.38f),
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.22f)
+                                    )
+                                ),
+                                shape = CircleShape
+                            )
+                    } else {
+                        Modifier
+                            .background(Color(0xFFBBBBBC).copy(alpha = 0.34f), CircleShape)
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.50f),
+                                        Color.White.copy(alpha = 0.28f)
+                                    )
+                                ),
+                                shape = CircleShape
+                            )
+                            .border(
+                                width = 1.2.dp,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.92f),
+                                        Color.White.copy(alpha = 0.26f),
+                                        Color.Black.copy(alpha = 0.08f)
+                                    )
+                                ),
+                                shape = CircleShape
+                            )
+                    }
 
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag(tab.testTag)
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = null
-                                ) {
-                                    if (tab != selectedTab) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onTabSelected(tab)
-                                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = resolvedOffsetX)
+                            .width(tabWidth)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = if (isDragging) 1.07f else stretchAnim.value
+                                transformOrigin = if (movingRight) {
+                                    TransformOrigin(0f, 0.5f)
+                                } else {
+                                    TransformOrigin(1f, 0.5f)
                                 }
-                                .padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = stringResource(tab.labelRes),
-                                tint = itemColor,
-                                modifier = Modifier.size(18.dp)
+                            }
+                            .then(lensModifier)
+                    )
+
+                    // Foreground 3 tabs: Home | Apps | Monitor
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        tabs.forEachIndexed { index, tab ->
+                            val isSelected = index == activeVisualIndex
+                            val itemColor by animateColorAsState(
+                                targetValue = if (isSelected) activeContentColor else inactiveContentColor,
+                                animationSpec = tween(durationMillis = 200),
+                                label = "dock_item_color_${tab.route}"
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = stringResource(tab.labelRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = itemColor,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            val interactionSource = remember { MutableInteractionSource() }
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag(tab.testTag)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = null
+                                    ) {
+                                        if (tab != selectedTab) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTabSelected(tab)
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = stringResource(tab.labelRes),
+                                    tint = itemColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(tab.labelRes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = itemColor,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }

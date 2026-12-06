@@ -51,13 +51,11 @@ import com.example.ui.AppPresetCategory
 import com.example.ui.AppsFilter
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
-import com.example.ui.components.FluidSlidingPillSwitcher
 import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
 import com.example.ui.components.SculptedStyle
-import com.example.ui.components.SlidingPillOption
-import com.example.ui.components.SlidingPillStyle
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 
@@ -136,12 +134,21 @@ fun AppsGuardScreen(
                 val allLabel = "${stringResource(R.string.apps_filter_all)} (${uiState.installedApps.size})"
                 val protectedLabel = "${stringResource(R.string.apps_filter_protected)} (${uiState.activeProtectedCount})"
                 val dualLabel = "${stringResource(R.string.apps_filter_dual)} (${uiState.dualAppsCount})"
-                val filterOptions = remember(allLabel, protectedLabel, dualLabel, uiState.hasDualApps) {
+                val filterLabels = remember(allLabel, protectedLabel, dualLabel, uiState.hasDualApps) {
                     buildList {
-                        add(SlidingPillOption(allLabel, "filter_pill_all"))
-                        add(SlidingPillOption(protectedLabel, "filter_pill_protected"))
+                        add(allLabel)
+                        add(protectedLabel)
                         if (uiState.hasDualApps) {
-                            add(SlidingPillOption(dualLabel, "filter_pill_dual"))
+                            add(dualLabel)
+                        }
+                    }
+                }
+                val filterTags = remember(uiState.hasDualApps) {
+                    buildList {
+                        add("filter_pill_all")
+                        add("filter_pill_protected")
+                        if (uiState.hasDualApps) {
+                            add("filter_pill_dual")
                         }
                     }
                 }
@@ -150,8 +157,8 @@ fun AppsGuardScreen(
                     AppsFilter.PROTECTED -> 1
                     AppsFilter.DUAL -> if (uiState.hasDualApps) 2 else 0
                 }
-                FluidSlidingPillSwitcher(
-                    options = filterOptions,
+                SlidingSegmentedControl(
+                    options = filterLabels,
                     selectedIndex = selectedFilterIdx,
                     onSelect = { idx ->
                         val target = when (idx) {
@@ -161,7 +168,8 @@ fun AppsGuardScreen(
                         }
                         onFilterChange(target)
                     },
-                    style = SlidingPillStyle.SOLID_SCULPTED,
+                    isDarkTrack = false,
+                    optionTestTags = filterTags,
                     height = 44.dp,
                     cornerRadius = 999.dp,
                     innerPadding = 4.dp,

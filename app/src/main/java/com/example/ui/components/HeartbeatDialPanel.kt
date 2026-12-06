@@ -78,6 +78,7 @@ fun HeartbeatDialPanel(
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val haptic = LocalHapticFeedback.current
     val clamped = intervalMinutes.coerceIn(DIAL_MIN_MINUTES, DIAL_MAX_MINUTES)
 
     Column(
@@ -165,7 +166,10 @@ fun HeartbeatDialPanel(
                     ) {
                         MonochromePillButton(
                             text = stringResource(R.string.heartbeat_automatic),
-                            onClick = { onIntervalChange(HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES) },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onIntervalChange(HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES)
+                            },
                             filled = isAutoActive,
                             containerColor = autoContainerColor,
                             contentColor = autoContentColor,
@@ -425,13 +429,11 @@ private fun PrecisionTickDial(
                 AnimatedContent(
                     targetState = intervalMinutes,
                     transitionSpec = {
-                        val increasing = targetState > initialState
-                        (slideInVertically(animationSpec = tween(190)) { height ->
-                            if (increasing) height / 2 else -height / 2
-                        } + fadeIn(animationSpec = tween(190))) togetherWith
-                            (slideOutVertically(animationSpec = tween(150)) { height ->
-                                if (increasing) -height / 2 else height / 2
-                            } + fadeOut(animationSpec = tween(150)))
+                        val dir = if (targetState > initialState) 1 else -1
+                        (slideInVertically(animationSpec = tween(200)) { it * dir / 2 } +
+                            fadeIn(animationSpec = tween(200))) togetherWith
+                            (slideOutVertically(animationSpec = tween(150)) { -it * dir / 2 } +
+                                fadeOut(animationSpec = tween(150)))
                     },
                     label = "heartbeat_odometer_digit"
                 ) { targetMinutes ->

@@ -276,7 +276,7 @@ fun LiveConsoleCard(
 
         var initializedTop by remember { mutableStateOf(false) }
         var previousTopKey by remember { mutableStateOf<String?>(null) }
-        var newlyLoggedOkKey by remember { mutableStateOf<String?>(null) }
+        var newlyLoggedTopKey by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(topEntryKey) {
             if (!initializedTop) {
@@ -284,9 +284,7 @@ fun LiveConsoleCard(
                 previousTopKey = topEntryKey
             } else if (topEntryKey != null && topEntryKey != previousTopKey) {
                 previousTopKey = topEntryKey
-                if (topEntry?.success == true) {
-                    newlyLoggedOkKey = topEntryKey
-                }
+                newlyLoggedTopKey = topEntryKey
             }
         }
 
@@ -313,7 +311,7 @@ fun LiveConsoleCard(
                     key(entryKey) {
                         ConsoleLogRow(
                             entry = entry,
-                            animateSlideAndFlash = idx == 0 && entryKey == newlyLoggedOkKey
+                            animateSlideAndFlash = idx == 0 && entryKey == newlyLoggedTopKey
                         )
                     }
                 }
@@ -372,7 +370,7 @@ private fun ConsoleLogRow(
     }
 
     val slideProgress = remember { Animatable(if (animateSlideAndFlash) 0f else 1f) }
-    val flashAlpha = remember { Animatable(if (animateSlideAndFlash) 0.18f else 0f) }
+    val flashAlpha = remember { Animatable(if (animateSlideAndFlash) 0.22f else 0f) }
     val slideDistancePx = with(LocalDensity.current) { 14.dp.toPx() }
 
     LaunchedEffect(animateSlideAndFlash) {
@@ -385,7 +383,7 @@ private fun ConsoleLogRow(
                 )
             }
             launch {
-                flashAlpha.snapTo(0.18f)
+                flashAlpha.snapTo(0.22f)
                 flashAlpha.animateTo(
                     targetValue = 0f,
                     animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing)

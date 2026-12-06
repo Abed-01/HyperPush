@@ -67,7 +67,6 @@ import com.example.core.RomType
 import com.example.data.HyperPushPreferences
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.FeaturePickerType
-import com.example.ui.components.FluidSlidingPillSwitcher
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HeartbeatDialPanel
 import com.example.ui.components.HyperCard
@@ -78,8 +77,7 @@ import com.example.ui.components.ObsidianGroupIconWell
 import com.example.ui.components.SculptedChevronWell
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
-import com.example.ui.components.SlidingPillOption
-import com.example.ui.components.SlidingPillStyle
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.theme.HyperPushTheme
 
 private enum class SettingsModeTab {
@@ -686,18 +684,19 @@ private fun SettingsTwoPillSwitcher(
     val controlsLabel = stringResource(R.string.settings_tab_controls)
     val heartbeatLabel = stringResource(R.string.settings_tab_heartbeat)
     val options = remember(controlsLabel, heartbeatLabel) {
-        listOf(
-            SlidingPillOption(controlsLabel, "settings_tab_controls"),
-            SlidingPillOption(heartbeatLabel, "settings_tab_heartbeat")
-        )
+        listOf(controlsLabel, heartbeatLabel)
     }
-    FluidSlidingPillSwitcher(
+    val tags = remember {
+        listOf("settings_tab_controls", "settings_tab_heartbeat")
+    }
+    SlidingSegmentedControl(
         options = options,
         selectedIndex = if (selected == SettingsModeTab.CONTROLS) 0 else 1,
         onSelect = { idx ->
             onSelect(if (idx == 0) SettingsModeTab.CONTROLS else SettingsModeTab.HEARTBEAT)
         },
-        style = SlidingPillStyle.SOLID_SCULPTED,
+        isDarkTrack = false,
+        optionTestTags = tags,
         height = 48.dp,
         cornerRadius = 999.dp,
         innerPadding = 5.dp,
@@ -718,7 +717,7 @@ private fun CollapsibleSettingsGroupCard(
     val colors = HyperPushTheme.colors
     val chevronAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
         label = "group_chevron_rotation"
     )
 
@@ -775,10 +774,10 @@ private fun CollapsibleSettingsGroupCard(
             visible = expanded,
             enter = expandVertically(
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
-            ) + fadeIn(animationSpec = tween(durationMillis = 240)),
+            ) + fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = shrinkVertically(
                 animationSpec = spring(dampingRatio = 0.9f, stiffness = 400f)
-            ) + fadeOut(animationSpec = tween(durationMillis = 180))
+            ) + fadeOut(animationSpec = tween(durationMillis = 160))
         ) {
             Column(
                 modifier = Modifier

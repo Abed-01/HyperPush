@@ -101,14 +101,12 @@ import com.example.data.InstalledAppInfo
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
 import com.example.ui.components.DockOverlapTracker
-import com.example.ui.components.FluidSlidingPillSwitcher
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
 import com.example.ui.components.LiveConsoleCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedStyle
-import com.example.ui.components.SlidingPillOption
-import com.example.ui.components.SlidingPillStyle
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
@@ -586,24 +584,23 @@ private fun ObsidianHeroCard(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Bottom 3-Mode High-Contrast Solid Fluid Sliding Pill: Shizuku | Normal | Max (PK)
+            // Bottom 3-Mode High-Contrast Solid Sliding Pill: Shizuku | Normal | Max (PK)
             val shizukuLabel = stringResource(R.string.hero_mode_shizuku_short)
             val normalLabel = stringResource(R.string.hero_mode_normal_short)
             val maxLabel = stringResource(R.string.hero_mode_max_compact)
-            val modeOptions = remember(shizukuLabel, normalLabel, maxLabel) {
-                listOf(
-                    SlidingPillOption(shizukuLabel, "mode_segment_shizuku"),
-                    SlidingPillOption(normalLabel, "mode_segment_normal"),
-                    SlidingPillOption(maxLabel, "mode_segment_max_pk")
-                )
+            val modeLabels = remember(shizukuLabel, normalLabel, maxLabel) {
+                listOf(shizukuLabel, normalLabel, maxLabel)
+            }
+            val modeTags = remember {
+                listOf("mode_segment_shizuku", "mode_segment_normal", "mode_segment_max_pk")
             }
             val selectedModeIndex = when (pushMode) {
                 PushMode.SHIZUKU -> 0
                 PushMode.NORMAL -> 1
                 PushMode.MAX_PK_OFF -> 2
             }
-            FluidSlidingPillSwitcher(
-                options = modeOptions,
+            SlidingSegmentedControl(
+                options = modeLabels,
                 selectedIndex = selectedModeIndex,
                 onSelect = { idx ->
                     val chosen = when (idx) {
@@ -613,12 +610,13 @@ private fun ObsidianHeroCard(
                     }
                     onSelectPushMode(chosen)
                 },
-                style = SlidingPillStyle.SOLID_OBSIDIAN_HERO,
+                isDarkTrack = true,
+                optionTestTags = modeTags,
                 height = 46.dp,
                 cornerRadius = 999.dp,
                 innerPadding = 4.dp,
                 fontSize = 12.sp,
-                containerBgOverride = HeroPillSurface
+                darkTrackColor = HeroPillSurface
             )
         }
     }
@@ -918,12 +916,15 @@ private fun SmartProfileSelectorStrip(
     val ecoLabel = stringResource(R.string.profile_eco)
     val customLabel = stringResource(R.string.profile_custom)
 
-    val options = remember(dailyLabel, ultraLabel, ecoLabel, customLabel) {
+    val profileLabels = remember(dailyLabel, ultraLabel, ecoLabel, customLabel) {
+        listOf(dailyLabel, ultraLabel, ecoLabel, customLabel)
+    }
+    val profileTags = remember {
         listOf(
-            SlidingPillOption(dailyLabel, "profile_pill_${SmartProfile.DAILY.id}"),
-            SlidingPillOption(ultraLabel, "profile_pill_${SmartProfile.ULTRA_PUSH.id}"),
-            SlidingPillOption(ecoLabel, "profile_pill_${SmartProfile.ECO.id}"),
-            SlidingPillOption(customLabel, "profile_pill_custom")
+            "profile_pill_${SmartProfile.DAILY.id}",
+            "profile_pill_${SmartProfile.ULTRA_PUSH.id}",
+            "profile_pill_${SmartProfile.ECO.id}",
+            "profile_pill_custom"
         )
     }
 
@@ -934,8 +935,8 @@ private fun SmartProfileSelectorStrip(
         null -> 3
     }
 
-    FluidSlidingPillSwitcher(
-        options = options,
+    SlidingSegmentedControl(
+        options = profileLabels,
         selectedIndex = selectedIndex,
         onSelect = { idx ->
             when (idx) {
@@ -945,8 +946,9 @@ private fun SmartProfileSelectorStrip(
                 else -> onSelectCustomProfile()
             }
         },
-        style = SlidingPillStyle.SOLID_SCULPTED,
+        isDarkTrack = false,
         modifier = Modifier.testTag("smart_profiles_card"),
+        optionTestTags = profileTags,
         height = 48.dp,
         cornerRadius = 22.dp,
         innerPadding = 5.dp,
