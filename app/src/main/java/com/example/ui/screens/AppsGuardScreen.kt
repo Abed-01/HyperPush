@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +64,8 @@ import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingSegmentedControl
+import com.example.ui.components.bouncyPillPress
+import com.example.ui.components.dropDownReveal
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 
@@ -130,6 +134,7 @@ fun AppsGuardScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .dropDownReveal(0)
                     .padding(top = 4.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -228,7 +233,9 @@ fun AppsGuardScreen(
         if (uiState.isLoadingApps) {
             item(key = "apps_loading") {
                 HyperCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .dropDownReveal(1),
                     contentPadding = PaddingValues(vertical = 40.dp, horizontal = 20.dp)
                 ) {
                     Column(
@@ -253,7 +260,9 @@ fun AppsGuardScreen(
         } else if (apps.isEmpty()) {
             item(key = "apps_empty") {
                 HyperCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .dropDownReveal(1),
                     contentPadding = PaddingValues(vertical = 36.dp, horizontal = 20.dp)
                 ) {
                     Column(
@@ -290,21 +299,27 @@ fun AppsGuardScreen(
                 }
             }
         } else {
-            items(
+            itemsIndexed(
                 items = apps,
-                key = { it.uniqueKey }
-            ) { app ->
+                key = { _, app -> app.uniqueKey }
+            ) { index, app ->
                 val isProtected = app.uniqueKey in uiState.protectedPackages
                 val bucketLabel = if (isProtected && uiState.shizukuState == ShizukuState.LINKED) {
                     uiState.appStandbyBuckets[app.uniqueKey]
                 } else {
                     null
                 }
+                val revealModifier = if (index < 6) {
+                    Modifier.dropDownReveal((index + 1).coerceAtMost(5))
+                } else {
+                    Modifier
+                }
                 AppGuardRowCard(
                     app = app,
                     isProtected = isProtected,
                     bucketLabel = bucketLabel,
-                    onToggle = { onToggleAppProtected(app.uniqueKey) }
+                    onToggle = { onToggleAppProtected(app.uniqueKey) },
+                    modifier = revealModifier
                 )
             }
         }
@@ -391,13 +406,19 @@ private fun QuickPresetChip(
     testTag: String
 ) {
     val colors = HyperPushTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
+            .bouncyPillPress(interactionSource)
             .testTag(testTag)
             .clip(CircleShape)
             .background(colors.subtleSurface)
             .border(1.dp, colors.cardBorder, CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -497,12 +518,13 @@ private fun AppGuardRowCard(
     app: InstalledAppInfo,
     isProtected: Boolean,
     bucketLabel: String?,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
 
     HyperCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("app_row_${app.uniqueKey}"),
         cornerRadius = 22.dp,

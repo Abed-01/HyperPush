@@ -41,10 +41,100 @@ import androidx.compose.ui.unit.dp
  */
 object HyperIcons {
 
-    // Navigation Dock (consistent bold filled-rounded icons)
-    val NavHome: ImageVector = Icons.Rounded.Home
-    val NavApps: ImageVector = Icons.Rounded.Apps
-    val NavMonitor: ImageVector = Icons.Rounded.Insights
+    // Navigation Dock — chunky soft-rounded custom ImageVectors
+    val NavHome: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperIcons.NavHome",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // Chunky soft-rounded solid house silhouette with rounded roof peak & soft bottom corners
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(10.35f, 3.65f)
+                curveTo(11.3f, 2.85f, 12.7f, 2.85f, 13.65f, 3.65f)
+                lineTo(20.1f, 9.1f)
+                curveTo(20.95f, 9.82f, 21.4f, 10.88f, 21.4f, 12.0f)
+                lineTo(21.4f, 17.6f)
+                curveTo(21.4f, 19.55f, 19.85f, 21.1f, 17.9f, 21.1f)
+                lineTo(15.2f, 21.1f)
+                curveTo(14.55f, 21.1f, 14.0f, 20.55f, 14.0f, 19.9f)
+                lineTo(14.0f, 15.8f)
+                curveTo(14.0f, 14.7f, 13.1f, 13.8f, 12.0f, 13.8f)
+                curveTo(10.9f, 13.8f, 10.0f, 14.7f, 10.0f, 15.8f)
+                lineTo(10.0f, 19.9f)
+                curveTo(10.0f, 20.55f, 9.45f, 21.1f, 8.8f, 21.1f)
+                lineTo(6.1f, 21.1f)
+                curveTo(4.15f, 21.1f, 2.6f, 19.55f, 2.6f, 17.6f)
+                lineTo(2.6f, 12.0f)
+                curveTo(2.6f, 10.88f, 3.05f, 9.82f, 3.9f, 9.1f)
+                close()
+            }
+        }.build()
+    }
+
+    val NavApps: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperIcons.NavApps",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // 4 chunky rounded squircles in a 2x2 grid at (3,3), (13,3), (3,13), (13,13), size 8x8, radius 2.4
+            val cells = listOf(
+                3f to 3f,
+                13f to 3f,
+                3f to 13f,
+                13f to 13f
+            )
+            val s = 8f
+            val r = 2.4f
+            path(fill = SolidColor(Color.Black)) {
+                cells.forEach { (x, y) ->
+                    moveTo(x + r, y)
+                    lineTo(x + s - r, y)
+                    quadTo(x + s, y, x + s, y + r)
+                    lineTo(x + s, y + s - r)
+                    quadTo(x + s, y + s, x + s - r, y + s)
+                    lineTo(x + r, y + s)
+                    quadTo(x, y + s, x, y + s - r)
+                    lineTo(x, y + r)
+                    quadTo(x, y, x + r, y)
+                    close()
+                }
+            }
+        }.build()
+    }
+
+    val NavMonitor: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperIcons.NavMonitor",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // 3 thick rounded vertical pill bars: short-left, tall-center, medium-right
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.6f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Short-left bar
+                moveTo(6f, 19.2f)
+                lineTo(6f, 13.2f)
+                // Tall-center bar
+                moveTo(12f, 19.2f)
+                lineTo(12f, 4.8f)
+                // Medium-right bar
+                moveTo(18f, 19.2f)
+                lineTo(18f, 9.5f)
+            }
+        }.build()
+    }
 
     // Settings Group Headers (rendered inside 40dp solid Obsidian / White circular wells)
     val GroupChinaGlobal: ImageVector = Icons.Rounded.Public

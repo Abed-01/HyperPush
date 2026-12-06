@@ -123,8 +123,8 @@ fun SlidingSegmentedControl(
             val indicatorOffset by animateDpAsState(
                 targetValue = segmentWidth * safeIndex,
                 animationSpec = spring(
-                    dampingRatio = 0.78f,
-                    stiffness = 240f
+                    dampingRatio = 0.66f,
+                    stiffness = 280f
                 ),
                 label = "sliding_segment_offset"
             )

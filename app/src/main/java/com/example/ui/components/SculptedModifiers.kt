@@ -2,11 +2,24 @@ package com.example.ui.components
 
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -16,10 +29,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlin.math.min
 
 enum class SculptedStyle {
@@ -117,17 +133,26 @@ fun Modifier.sculptedCard(
                 end = Offset(w * 0.70f, h)
             )
 
-            // Crisp 1.dp top-left pure white rim fading to subtle bottom-right slate
-            val rimStrokePx = 1.dp.toPx()
+            // Crisp top-left pure white rim; DIAL_CORE uses a borderless 360° pure 1.5dp white rim
+            val isDialCore = style == SculptedStyle.DIAL_CORE
+            val rimStrokePx = if (isDialCore) 1.5.dp.toPx() else 1.dp.toPx()
             val halfRim = rimStrokePx / 2f
-            val rimBrush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    LightShadowSlate.copy(alpha = 0.05f)
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            )
+            val rimBrush = if (isDialCore) {
+                Brush.linearGradient(
+                    colors = listOf(Color.White, Color.White),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+            } else {
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White,
+                        LightShadowSlate.copy(alpha = 0.05f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+            }
             val rimStroke = Stroke(width = rimStrokePx)
             val rimTopLeft = Offset(halfRim, halfRim)
             val rimSize = Size(
@@ -267,7 +292,8 @@ fun Modifier.sculptedCard(
         }
 
         else -> {
-            // Dark Theme cards: native shadow + dark obsidian gradient + 1.dp White @ 10% rim
+            // Dark Theme cards: native shadow + dark obsidian gradient + crisp subtle rim
+            val darkRimAlpha = if (style == SculptedStyle.DIAL_CORE) 0.12f else 0.10f
             this
                 .shadow(
                     elevation = resolvedElevation,
@@ -284,9 +310,80 @@ fun Modifier.sculptedCard(
                 )
                 .border(
                     width = 1.dp,
-                    color = Color.White.copy(alpha = 0.10f),
+                    color = Color.White.copy(alpha = darkRimAlpha),
                     shape = shape
                 )
         }
     }
+}
+
+/**
+ * Up-to-down staggered drop-down reveal animation using translationY ONLY (never alpha < 1f)
+ * so sculpted BlurMaskFilter shadows stay 100% crisp with zero square clipping at 120fps.
+ */
+fun Modifier.dropDownReveal(index: Int): Modifier = composed {
+    val offsetDp = remember { Animatable(-18f) }
+    LaunchedEffect(Unit) {
+        val staggerMs = index.coerceIn(0, 5) * 30L
+        if (staggerMs > 0L) delay(staggerMs)
+        offsetDp.animateTo(
+            targetValue = 0f,
+            animationSpec = spring(
+                dampingRatio = 0.78f,
+                stiffness = 340f
+            )
+        )
+    }
+    this.graphicsLayer {
+        translationY = offsetDp.value.dp.toPx()
+    }
+}
+
+/**
+ * Light tactile bouncy press spring (1f -> 0.94f -> 1f) bound to a shared MutableInteractionSource.
+ */
+fun Modifier.bouncyPillPress(interactionSource: MutableInteractionSource): Modifier = composed {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.55f,
+            stiffness = 420f
+        ),
+        label = "bouncy_pill_press_scale"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Standalone bouncy press spring (1f -> 0.94f -> 1f) for pills without an external interactionSource.
+ */
+fun Modifier.bouncyPillPress(): Modifier = composed {
+    var isPressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.55f,
+            stiffness = 420f
+        ),
+        label = "bouncy_pill_press_standalone"
+    )
+    this
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitFirstDown(requireUnconsumed = false)
+                    isPressed = true
+                    waitForUpOrCancellation()
+                    isPressed = false
+                }
+            }
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
 }

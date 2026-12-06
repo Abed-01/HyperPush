@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -85,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.HyperPushTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -261,17 +263,40 @@ fun MonochromeSwitch(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "switch_thumb"
     )
-    // Pure minimal text-free monochrome pill switch (40.dp x 22.dp, 16.dp circular thumb)
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 21.dp else 3.dp,
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var initializedChecked by remember { mutableStateOf(false) }
+    var toggleStretch by remember { mutableStateOf(false) }
+
+    LaunchedEffect(checked) {
+        if (!initializedChecked) {
+            initializedChecked = true
+        } else {
+            toggleStretch = true
+            delay(110L)
+            toggleStretch = false
+        }
+    }
+
+    // iOS Jelly thumb width: 16.dp -> 21.dp -> 16.dp when pressed or toggled
+    val thumbWidth by animateDpAsState(
+        targetValue = if (isPressed || toggleStretch) 21.dp else 16.dp,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.62f,
+            stiffness = 420f
+        ),
+        label = "switch_thumb_jelly_width"
+    )
+
+    // Keep stretched thumb anchored cleanly within the 40.dp track (3.dp margin on both sides)
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) (37.dp - thumbWidth) else 3.dp,
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = 360f
         ),
         label = "switch_thumb_offset"
     )
-
-    val interactionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
@@ -303,7 +328,8 @@ fun MonochromeSwitch(
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(16.dp)
+                    .width(thumbWidth)
+                    .height(16.dp)
                     .clip(CircleShape)
                     .background(thumbColor)
             )
@@ -336,10 +362,14 @@ fun MonochromePillButton(
     val resolvedBorder = borderColor
         ?: if (filled) null else colors.cardBorder
 
+    val interactionSource = remember { MutableInteractionSource() }
+
     Surface(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
         modifier = modifier
+            .bouncyPillPress(interactionSource)
             .height(height)
             .alpha(if (enabled) 1f else 0.45f),
         shape = CircleShape,
@@ -385,13 +415,16 @@ fun HeaderCircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconRotationDegrees: Float = 0f
 ) {
     val colors = HyperPushTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .testTag(testTag)
             .minimumInteractiveComponentSize()
+            .bouncyPillPress(interactionSource)
             .size(40.dp)
             .liquidGlass(
                 cornerRadius = 999.dp,
@@ -404,14 +437,20 @@ fun HeaderCircleIconButton(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .clickable(onClick = onClick),
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = colors.primaryText,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier
+                    .size(19.dp)
+                    .graphicsLayer { rotationZ = iconRotationDegrees }
             )
         }
     }
@@ -508,7 +547,7 @@ fun HyperBottomNavBar(
 
                 val indicatorOffset by animateDpAsState(
                     targetValue = tabWidth * selectedIndex,
-                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
+                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 280f),
                     label = "dock_indicator_offset"
                 )
                 val resolvedOffsetX = if (isDragging) tabWidth * dragIndexFloat else indicatorOffset

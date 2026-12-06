@@ -103,11 +103,17 @@ import com.example.ui.components.LiveConsoleCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingSegmentedControl
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.runtime.mutableStateOf
+import com.example.ui.components.bouncyPillPress
+import com.example.ui.components.dropDownReveal
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
 import com.example.ui.theme.HeroTextPrimary
 import com.example.ui.theme.HyperPushTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val HeroLiveDotGreen = Color(0xFF22C55E)
 private val HeroOfflineAmber = Color(0xFFD97706)
@@ -169,43 +175,51 @@ fun HomeScreen(
         }
 
         item(key = "hero_card") {
-            ObsidianHeroCard(
-                isEngineActive = uiState.isEngineActive,
-                pushMode = uiState.pushMode,
-                fcmLatencyMs = uiState.fcmLatencyMs,
-                fcmPortReachable = uiState.fcmPortReachable,
-                fcmPort = uiState.fcmPort,
-                isProbingLatency = uiState.isProbingLatency,
-                onProbeLatencyNow = onProbeLatencyNow,
-                onToggleEngineActive = onToggleEngineActive,
-                onSelectPushMode = onSelectPushMode
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(0)) {
+                ObsidianHeroCard(
+                    isEngineActive = uiState.isEngineActive,
+                    pushMode = uiState.pushMode,
+                    fcmLatencyMs = uiState.fcmLatencyMs,
+                    fcmPortReachable = uiState.fcmPortReachable,
+                    fcmPort = uiState.fcmPort,
+                    isProbingLatency = uiState.isProbingLatency,
+                    onProbeLatencyNow = onProbeLatencyNow,
+                    onToggleEngineActive = onToggleEngineActive,
+                    onSelectPushMode = onSelectPushMode
+                )
+            }
         }
 
         item(key = "smart_profiles_strip") {
-            SmartProfileSelectorStrip(
-                activeProfile = uiState.activeSmartProfile,
-                onSelectProfile = onSelectSmartProfile,
-                onSelectCustomProfile = onSelectCustomProfile
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
+                SmartProfileSelectorStrip(
+                    activeProfile = uiState.activeSmartProfile,
+                    onSelectProfile = onSelectSmartProfile,
+                    onSelectCustomProfile = onSelectCustomProfile
+                )
+            }
         }
 
         item(key = "bento_row") {
-            BentoMetricsRow(
-                fcmBars = uiState.fcmPulseBars,
-                heartbeatIntervalMinutes = uiState.heartbeatIntervalMinutes,
-                pushHealthPercent = uiState.pushHealthPercent,
-                protectedCount = uiState.activeProtectedCount,
-                isEngineActive = uiState.isEngineActive
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(2)) {
+                BentoMetricsRow(
+                    fcmBars = uiState.fcmPulseBars,
+                    heartbeatIntervalMinutes = uiState.heartbeatIntervalMinutes,
+                    pushHealthPercent = uiState.pushHealthPercent,
+                    protectedCount = uiState.activeProtectedCount,
+                    isEngineActive = uiState.isEngineActive
+                )
+            }
         }
 
         item(key = "protected_apps_preview") {
-            ProtectedAppsPreviewCard(
-                previewApps = uiState.protectedPreviewApps,
-                totalProtectedCount = uiState.activeProtectedCount,
-                onManageClick = onNavigateToApps
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(3)) {
+                ProtectedAppsPreviewCard(
+                    previewApps = uiState.protectedPreviewApps,
+                    totalProtectedCount = uiState.activeProtectedCount,
+                    onManageClick = onNavigateToApps
+                )
+            }
         }
 
         item(key = "live_console") {
@@ -215,9 +229,11 @@ fun HomeScreen(
                 dozeStatusLabel = uiState.dozeStatusLabel,
                 fcmPortReachable = uiState.fcmPortReachable,
                 fcmPort = uiState.fcmPort,
+                fcmLatencyMs = uiState.fcmLatencyMs,
                 logs = uiState.recentCommandLogs,
                 isExecuting = uiState.isExecutingEngine,
-                onRunNowClick = onRunEngineNow
+                onRunNowClick = onRunEngineNow,
+                modifier = Modifier.dropDownReveal(4)
             )
         }
     }
@@ -311,6 +327,11 @@ private fun HomeHeader(
             }
         }
 
+        val themeIconRotation by animateFloatAsState(
+            targetValue = if (isDarkTheme) 180f else 0f,
+            animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f),
+            label = "home_theme_icon_spin"
+        )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -319,7 +340,8 @@ private fun HomeHeader(
                 icon = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                 contentDescription = stringResource(R.string.cd_toggle_theme),
                 onClick = onToggleTheme,
-                testTag = "theme_toggle_button"
+                testTag = "theme_toggle_button",
+                iconRotationDegrees = themeIconRotation
             )
             HeaderCircleIconButton(
                 icon = Icons.Rounded.Settings,
@@ -515,12 +537,19 @@ private fun ObsidianHeroCard(
                     )
                 }
 
+                val latencyInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
+                        .bouncyPillPress(latencyInteraction)
                         .testTag("hero_latency_pill")
                         .clip(CircleShape)
                         .background(HeroPillSurface)
-                        .clickable(enabled = !isProbingLatency, onClick = onProbeLatencyNow)
+                        .clickable(
+                            interactionSource = latencyInteraction,
+                            indication = LocalIndication.current,
+                            enabled = !isProbingLatency,
+                            onClick = onProbeLatencyNow
+                        )
                         .padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -990,11 +1019,29 @@ private fun BentoMetricsRow(
     isEngineActive: Boolean
 ) {
     val colors = HyperPushTheme.colors
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        entered = true
+    }
     val animatedRing by animateFloatAsState(
-        targetValue = (pushHealthPercent / 100f).coerceIn(0f, 1f),
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        targetValue = if (entered) (pushHealthPercent / 100f).coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
         label = "bento_guard_ring"
     )
+    val barScaleAnims = remember(fcmBars.size) {
+        List(fcmBars.size) { Animatable(0f) }
+    }
+    LaunchedEffect(fcmBars.size) {
+        barScaleAnims.forEachIndexed { index, anim ->
+            launch {
+                delay(index * 40L)
+                anim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+    }
 
     Row(
         modifier = Modifier
@@ -1067,21 +1114,24 @@ private fun BentoMetricsRow(
                     )
                     if (value > 0f) {
                         val clamped = value.coerceIn(0.2f, 1f)
-                        val barHeight = size.height * clamped
-                        val top = size.height - barHeight
-                        val isErrorCycle = value <= 0.3f
-                        val barColor = when {
-                            isErrorCycle -> colors.chartBarMuted
-                            isEngineActive && index == count - 1 -> colors.chartBarActive
-                            isEngineActive -> colors.chartBarActive.copy(alpha = 0.72f)
-                            else -> colors.chartBarMuted
+                        val waveScale = barScaleAnims.getOrNull(index)?.value ?: 1f
+                        val barHeight = size.height * clamped * waveScale
+                        if (barHeight > 0.5f) {
+                            val top = size.height - barHeight
+                            val isErrorCycle = value <= 0.3f
+                            val barColor = when {
+                                isErrorCycle -> colors.chartBarMuted
+                                isEngineActive && index == count - 1 -> colors.chartBarActive
+                                isEngineActive -> colors.chartBarActive.copy(alpha = 0.72f)
+                                else -> colors.chartBarMuted
+                            }
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(left, top),
+                                size = Size(barWidth, barHeight),
+                                cornerRadius = radius
+                            )
                         }
-                        drawRoundRect(
-                            color = barColor,
-                            topLeft = Offset(left, top),
-                            size = Size(barWidth, barHeight),
-                            cornerRadius = radius
-                        )
                     }
                 }
             }

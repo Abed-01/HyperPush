@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -93,9 +96,11 @@ import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SetupCardShareSheet
+import com.example.ui.components.dropDownReveal
 import com.example.ui.theme.HyperPushTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val BadgeOkGreen = Color(0xFF16A34A)
 private val BadgeOkGreenDark = Color(0xFF22C55E)
@@ -168,6 +173,11 @@ fun MonitorScreen(
                     )
                 }
 
+                val themeIconRotation by animateFloatAsState(
+                    targetValue = if (uiState.isDarkTheme) 180f else 0f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f),
+                    label = "monitor_theme_icon_spin"
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -182,7 +192,8 @@ fun MonitorScreen(
                         icon = if (uiState.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                         contentDescription = stringResource(R.string.cd_toggle_theme),
                         onClick = onToggleTheme,
-                        testTag = "monitor_theme_toggle_button"
+                        testTag = "monitor_theme_toggle_button",
+                        iconRotationDegrees = themeIconRotation
                     )
                     HeaderCircleIconButton(
                         icon = Icons.Rounded.Settings,
@@ -195,56 +206,68 @@ fun MonitorScreen(
         }
 
         item(key = "global_readiness_score") {
-            GlobalReadinessScoreCard(
-                scorePercent = uiState.readinessScorePercent,
-                checks = uiState.readinessChecks,
-                romType = uiState.romType,
-                isOptimizing = uiState.isExecutingEngine,
-                onOptimizeClick = onOptimizeGlobalReadiness
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(0)) {
+                GlobalReadinessScoreCard(
+                    scorePercent = uiState.readinessScorePercent,
+                    checks = uiState.readinessChecks,
+                    romType = uiState.romType,
+                    isOptimizing = uiState.isExecutingEngine,
+                    onOptimizeClick = onOptimizeGlobalReadiness
+                )
+            }
         }
 
         item(key = "push_stack_diagnostic") {
-            PushStackDiagnosticCard(
-                diagnostic = uiState.pushDiagnostic,
-                fcmPort = uiState.fcmPort,
-                isChecking = uiState.isRunningDiagnostic,
-                screenOffPushCountToday = uiState.screenOffPushCountToday,
-                isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
-                onCheckClick = onRunPushDiagnostic,
-                onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
+                PushStackDiagnosticCard(
+                    diagnostic = uiState.pushDiagnostic,
+                    fcmPort = uiState.fcmPort,
+                    isChecking = uiState.isRunningDiagnostic,
+                    screenOffPushCountToday = uiState.screenOffPushCountToday,
+                    isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
+                    onCheckClick = onRunPushDiagnostic,
+                    onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
+                )
+            }
         }
 
         item(key = "lock_screen_wake_test") {
-            LockScreenWakeTestCard()
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(2)) {
+                LockScreenWakeTestCard()
+            }
         }
 
         item(key = "weekly_delivery_chart") {
-            WeeklyDeliveryChartCard(
-                points = uiState.weeklyDelivery,
-                isEngineActive = uiState.isEngineActive
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(3)) {
+                WeeklyDeliveryChartCard(
+                    points = uiState.weeklyDelivery,
+                    isEngineActive = uiState.isEngineActive
+                )
+            }
         }
 
         item(key = "powerkeeper_status") {
-            PowerKeeperStatusCard(
-                isDisabled = uiState.isPowerKeeperDisabled,
-                isExecuting = uiState.isExecutingEngine,
-                onRestoreClick = onRestorePowerKeeper
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(4)) {
+                PowerKeeperStatusCard(
+                    isDisabled = uiState.isPowerKeeperDisabled,
+                    isExecuting = uiState.isExecutingEngine,
+                    onRestoreClick = onRestorePowerKeeper
+                )
+            }
         }
 
         item(key = "hyperos_checklist") {
-            HyperOsChecklistCard(
-                romType = uiState.romType,
-                onOpenAutostart = onOpenAutostart,
-                onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
-                onOpenSleepStandby = onOpenSleepStandby,
-                onOpenRecentsGuide = { showRecentsGuideSheet = true },
-                onOpenNotificationHistory = onOpenNotificationHistory,
-                onOpenDefaultApps = onOpenDefaultApps
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(5)) {
+                HyperOsChecklistCard(
+                    romType = uiState.romType,
+                    onOpenAutostart = onOpenAutostart,
+                    onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
+                    onOpenSleepStandby = onOpenSleepStandby,
+                    onOpenRecentsGuide = { showRecentsGuideSheet = true },
+                    onOpenNotificationHistory = onOpenNotificationHistory,
+                    onOpenDefaultApps = onOpenDefaultApps
+                )
+            }
         }
     }
 
@@ -281,9 +304,13 @@ private fun GlobalReadinessScoreCard(
     onOptimizeClick: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        entered = true
+    }
     val animatedProgress by animateFloatAsState(
-        targetValue = (scorePercent / 100f).coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 550),
+        targetValue = if (entered) (scorePercent / 100f).coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
         label = "global_readiness_ring"
     )
     val passedCount = checks.count { it.passed }
@@ -592,6 +619,20 @@ private fun WeeklyDeliveryChartCard(
     } else {
         (activeDays.map { it.score }.average() * 100.0).roundToInt()
     }
+    val barScaleAnims = remember(points.size) {
+        List(points.size) { Animatable(0f) }
+    }
+    LaunchedEffect(points.size) {
+        barScaleAnims.forEachIndexed { index, anim ->
+            launch {
+                delay(index * 40L)
+                anim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+    }
 
     HyperCard(
         modifier = Modifier
@@ -663,20 +704,23 @@ private fun WeeklyDeliveryChartCard(
 
                 if (point.hasData && point.score > 0f) {
                     val clamped = point.score.coerceIn(0.08f, 1f)
-                    val barHeight = size.height * clamped
-                    val top = size.height - barHeight
-                    val barColor = when {
-                        !isEngineActive -> colors.chartBarMuted
-                        point.isToday -> colors.chartBarActive
-                        else -> colors.chartBarActive.copy(alpha = 0.72f)
-                    }
+                    val waveScale = barScaleAnims.getOrNull(index)?.value ?: 1f
+                    val barHeight = size.height * clamped * waveScale
+                    if (barHeight > 0.5f) {
+                        val top = size.height - barHeight
+                        val barColor = when {
+                            !isEngineActive -> colors.chartBarMuted
+                            point.isToday -> colors.chartBarActive
+                            else -> colors.chartBarActive.copy(alpha = 0.72f)
+                        }
 
-                    drawRoundRect(
-                        color = barColor,
-                        topLeft = Offset(left, top),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = radius
-                    )
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(left, top),
+                            size = Size(barWidth, barHeight),
+                            cornerRadius = radius
+                        )
+                    }
                 }
             }
         }

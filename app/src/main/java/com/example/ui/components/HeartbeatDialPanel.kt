@@ -32,11 +32,13 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -312,6 +314,7 @@ private fun PrecisionTickDial(
     val primaryColor = colors.primaryText
     val trackColor = colors.primaryText.copy(alpha = 0.14f)
     val knobFill = colors.card
+    val recessedDialSurface = if (colors.isDark) Color(0xFF101015) else Color(0xFFF0F2F7)
 
     Box(
         modifier = modifier
@@ -340,6 +343,13 @@ private fun PrecisionTickDial(
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.45f
             val innerArcRadius = size.minDimension * 0.34f
+
+            // Very soft circular recessed dial surface behind the 31-tick dial so center white orb pops 360°
+            drawCircle(
+                color = recessedDialSurface,
+                radius = size.minDimension * 0.485f,
+                center = center
+            )
 
             // 31 precision radial tick marks
             for (i in 0 until DIAL_TICK_COUNT) {
@@ -519,10 +529,12 @@ private fun DialStepperButton(
 ) {
     val colors = HyperPushTheme.colors
     val haptic = LocalHapticFeedback.current
+    val interactionSource = androidx.compose.runtime.remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .testTag(testTag)
             .minimumInteractiveComponentSize()
+            .bouncyPillPress(interactionSource)
             .size(44.dp)
             .sculptedCard(
                 cornerRadius = 999.dp,
@@ -535,7 +547,11 @@ private fun DialStepperButton(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .clickable(enabled = enabled) {
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = null
+                ) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
                 },

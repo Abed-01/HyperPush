@@ -11,9 +11,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +80,8 @@ import com.example.ui.components.SculptedChevronWell
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingSegmentedControl
+import com.example.ui.components.bouncyPillPress
+import com.example.ui.components.dropDownReveal
 import com.example.ui.theme.HyperPushTheme
 
 private enum class SettingsModeTab {
@@ -196,31 +200,36 @@ fun SettingsScreen(
 
         // Top High-Contrast Sculpted 2-Pill Switcher: Controls | Heartbeat
         item(key = "settings_mode_switcher") {
-            SettingsTwoPillSwitcher(
-                selected = activeTab,
-                onSelect = { activeTab = it }
-            )
+            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(0)) {
+                SettingsTwoPillSwitcher(
+                    selected = activeTab,
+                    onSelect = { activeTab = it }
+                )
+            }
         }
 
         if (activeTab == SettingsModeTab.HEARTBEAT) {
             item(key = "heartbeat_dial_panel") {
-                HeartbeatDialPanel(
-                    intervalMinutes = uiState.heartbeatIntervalMinutes,
-                    heartbeatEnabled = uiState.heartbeatPing4m,
-                    sleepScheduleEnabled = uiState.sleepScheduleEnabled,
-                    sleepStartHour = uiState.sleepStartHour,
-                    sleepEndHour = uiState.sleepEndHour,
-                    lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
-                    lowBatteryThresholdPercent = uiState.lowBatteryThreshold,
-                    onIntervalChange = onHeartbeatIntervalChange,
-                    onHeartbeatToggle = onHeartbeatPingChange,
-                    onNightDozeToggle = onSleepScheduleEnabledChange,
-                    onLowBatteryPauseToggle = onLowBatteryPauseChange
-                )
+                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
+                    HeartbeatDialPanel(
+                        intervalMinutes = uiState.heartbeatIntervalMinutes,
+                        heartbeatEnabled = uiState.heartbeatPing4m,
+                        sleepScheduleEnabled = uiState.sleepScheduleEnabled,
+                        sleepStartHour = uiState.sleepStartHour,
+                        sleepEndHour = uiState.sleepEndHour,
+                        lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
+                        lowBatteryThresholdPercent = uiState.lowBatteryThreshold,
+                        onIntervalChange = onHeartbeatIntervalChange,
+                        onHeartbeatToggle = onHeartbeatPingChange,
+                        onNightDozeToggle = onSleepScheduleEnabledChange,
+                        onLowBatteryPauseToggle = onLowBatteryPauseChange
+                    )
+                }
             }
         } else {
             // Group 1 — China to Global (or HyperOS Toolkit on Global ROM) — COLLAPSED by default
             item(key = "group_china_to_global") {
+                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
                 CollapsibleSettingsGroupCard(
                     icon = HyperIcons.GroupChinaGlobal,
                     title = if (isChinaRom) {
@@ -343,6 +352,7 @@ fun SettingsScreen(
                         switchTestTag = "switch_sms_otp"
                     )
                 }
+                }
             }
 
             // Group 2 — Battery & Engine — COLLAPSED by default
@@ -352,6 +362,7 @@ fun SettingsScreen(
                 } else {
                     stringResource(R.string.settings_doze_deep_only)
                 }
+                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(2)) {
                 CollapsibleSettingsGroupCard(
                     icon = HyperIcons.GroupBatteryEngine,
                     title = stringResource(R.string.settings_group_battery_engine),
@@ -519,10 +530,12 @@ fun SettingsScreen(
                         switchTestTag = "switch_bypass_phantom_killer"
                     )
                 }
+                }
             }
 
             // Group 3 — System & Support — EXPANDED by default
             item(key = "group_system_updates") {
+                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(3)) {
                 CollapsibleSettingsGroupCard(
                     icon = HyperIcons.GroupSystemSupport,
                     title = stringResource(R.string.settings_group_system_support),
@@ -649,6 +662,7 @@ fun SettingsScreen(
                         onClick = { openExternalUrl(context, TELEGRAM_DISCUSSION_GROUP_URL) },
                         testTag = "settings_link_discussion_group"
                     )
+                }
                 }
             }
         }
@@ -976,13 +990,19 @@ private fun CompactChipButton(
     leadingIcon: ImageVector? = null
 ) {
     val colors = HyperPushTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
+            .bouncyPillPress(interactionSource)
             .testTag(testTag)
             .clip(CircleShape)
             .background(colors.subtleSurface)
             .border(1.dp, colors.cardBorder, CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -1042,12 +1062,18 @@ private fun DozeModePill(
     testTag: String
 ) {
     val colors = HyperPushTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
+            .bouncyPillPress(interactionSource)
             .testTag(testTag)
             .clip(CircleShape)
             .background(if (selected) colors.pillSelectedBg else colors.subtleSurface)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
