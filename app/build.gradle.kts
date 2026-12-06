@@ -16,8 +16,8 @@ android {
     applicationId = "com.hyperpush.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
-    versionName = (project.findProperty("appVersionName") as String?) ?: "1.0.0"
+    versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 400
+    versionName = (project.findProperty("appVersionName") as String?) ?: "4.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

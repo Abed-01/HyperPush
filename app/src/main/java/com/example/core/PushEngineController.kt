@@ -504,10 +504,19 @@ class PushEngineController(context: Context) {
             heartbeatPing4m = preferences.isHeartbeatPing4m(),
             protectedPackages = preferences.getProtectedPackages()
         )
-        return applyEngineConfig(
+        val result = applyEngineConfig(
             config = config,
             wasPowerKeeperMode = wasPowerKeeperMode
         )
+        if (config.isActive && !config.mode.isShizukuBacked && ShizukuShellExecutor.isShizukuReady()) {
+            if (preferences.isDisableAppStandbyEnabled()) {
+                ShizukuShellExecutor.applyDisableAppStandby(enabled = true, preferences = preferences)
+            }
+            if (preferences.isBypassPhantomKillerEnabled()) {
+                ShizukuShellExecutor.applyBypassPhantomKiller(enabled = true, preferences = preferences)
+            }
+        }
+        return result
     }
 
     suspend fun checkFcmSocketReachable(): Boolean =
@@ -732,6 +741,44 @@ class PushEngineController(context: Context) {
             )
         }
 
+    suspend fun applyDisableAppStandbyToggle(enabled: Boolean): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(
+                    success = true,
+                    message = if (enabled) "Disable App Standby saved" else "App Standby default saved"
+                )
+            }
+            val res = ShizukuShellExecutor.applyDisableAppStandby(enabled, preferences)
+            EngineActionResult(
+                success = res.success,
+                message = if (res.success) {
+                    if (enabled) "App Standby engine disabled" else "App Standby restored to default"
+                } else {
+                    res.error.ifBlank { "Shizuku command failed" }
+                }
+            )
+        }
+
+    suspend fun applyBypassPhantomKillerToggle(enabled: Boolean): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(
+                    success = true,
+                    message = if (enabled) "Bypass Phantom Killer saved" else "Phantom Killer default saved"
+                )
+            }
+            val res = ShizukuShellExecutor.applyBypassPhantomKiller(enabled, preferences)
+            EngineActionResult(
+                success = res.success,
+                message = if (res.success) {
+                    if (enabled) "Phantom Process Killer bypassed" else "Phantom Process Killer restored"
+                } else {
+                    res.error.ifBlank { "Shizuku command failed" }
+                }
+            )
+        }
+
     suspend fun removeBloatPackage(pkg: String): EngineActionResult = withContext(Dispatchers.IO) {
         if (!ShizukuShellExecutor.isShizukuReady()) {
             return@withContext EngineActionResult(false, "Shizuku not linked — grant access first")
@@ -794,6 +841,33 @@ class PushEngineController(context: Context) {
                 message = if (restoredCount > 0) "Restored $restoredCount packages" else "No removed packages to restore"
             )
         }
+
+    suspend fun recleanSavedBloatware(
+        items: List<DebloatAppItem>,
+        savedPackages: Set<String>,
+        hasAlternativeKeyboard: Boolean
+    ): Pair<EngineActionResult, Set<String>> = withContext(Dispatchers.IO) {
+        if (!ShizukuShellExecutor.isShizukuReady()) {
+            return@withContext EngineActionResult(false, "Shizuku not linked — grant access first") to emptySet()
+        }
+        val targets = items.filter { item ->
+            !item.isRemoved &&
+                item.packageName in savedPackages &&
+                (item.category != DebloatCategory.KEYBOARDS || hasAlternativeKeyboard)
+        }
+        val cleaned = LinkedHashSet<String>()
+        for (item in targets) {
+            if (ShizukuShellExecutor.removeBloatPackage(item.packageName, preferences).success) {
+                cleaned.add(item.packageName)
+            }
+        }
+        val msg = if (cleaned.isNotEmpty()) {
+            "Re-cleaned ${cleaned.size} saved bloatware ${if (cleaned.size == 1) "package" else "packages"}"
+        } else {
+            "No saved bloatware packages needed re-cleaning"
+        }
+        EngineActionResult(success = true, message = msg) to cleaned
+    }
 
     suspend fun runPushDiagnostic(): PushDiagnosticResult =
         ShizukuShellExecutor.runPushDiagnostic(appContext, preferences)

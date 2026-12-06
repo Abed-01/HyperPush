@@ -11,7 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -52,8 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -86,36 +83,69 @@ enum class HyperTab(
 fun HyperCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 28.dp,
-    shadowElevation: Dp = 10.dp,
+    style: SculptedStyle = SculptedStyle.MAJOR,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = HyperPushTheme.colors
     val shape = RoundedCornerShape(cornerRadius)
-    val baseModifier = modifier
-        .shadow(
-            elevation = shadowElevation,
-            shape = shape,
-            ambientColor = colors.cardShadowSpot,
-            spotColor = colors.cardShadowSpot,
-            clip = false
-        )
-        .clip(shape)
-        .background(
-            Brush.verticalGradient(
-                colors = listOf(colors.cardGradientStart, colors.cardGradientEnd)
-            )
-        )
-        .border(1.dp, colors.cardBorder, shape)
-        .let { mod ->
-            if (onClick != null) mod.clickable(onClick = onClick) else mod
-        }
 
-    Column(
-        modifier = baseModifier.padding(contentPadding),
-        content = content
+    Box(
+        modifier = modifier.sculptedCard(
+            cornerRadius = cornerRadius,
+            isDark = colors.isDark,
+            style = style
+        )
+    ) {
+        val innerModifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .let { mod -> if (onClick != null) mod.clickable(onClick = onClick) else mod }
+            .padding(contentPadding)
+
+        Column(
+            modifier = innerModifier,
+            content = content
+        )
+    }
+}
+
+@Composable
+fun SculptedIconWell(
+    icon: ImageVector,
+    active: Boolean = true,
+    size: Dp = 32.dp,
+    iconSize: Dp = 16.dp,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    val bg by animateColorAsState(
+        targetValue = if (active) colors.iconWellOn else colors.iconWellOff,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "icon_well_bg"
     )
+    val tint by animateColorAsState(
+        targetValue = if (active) colors.primaryText else colors.iconOffTint,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "icon_well_tint"
+    )
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
 }
 
 @Composable
@@ -138,7 +168,7 @@ fun MonochromeSwitch(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "switch_thumb"
     )
-    // Pure minimal monochrome pill switch (42.dp x 24.dp, zero text inside)
+    // Pure minimal text-free monochrome pill switch (40.dp x 22.dp, 16.dp circular thumb)
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 21.dp else 3.dp,
         animationSpec = spring(
@@ -171,8 +201,8 @@ fun MonochromeSwitch(
     ) {
         Box(
             modifier = Modifier
-                .width(42.dp)
-                .height(24.dp)
+                .width(40.dp)
+                .height(22.dp)
                 .clip(CircleShape)
                 .background(trackColor),
             contentAlignment = Alignment.CenterStart
@@ -180,7 +210,7 @@ fun MonochromeSwitch(
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(18.dp)
+                    .size(16.dp)
                     .clip(CircleShape)
                     .background(thumbColor)
             )
@@ -263,22 +293,29 @@ fun HeaderCircleIconButton(
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
-    Surface(
-        onClick = onClick,
+    Box(
         modifier = modifier
             .testTag(testTag)
             .minimumInteractiveComponentSize()
-            .size(42.dp),
-        shape = CircleShape,
-        color = colors.card,
-        contentColor = colors.primaryText,
-        border = BorderStroke(1.dp, colors.cardBorder),
-        shadowElevation = 6.dp
+            .size(42.dp)
+            .sculptedCard(
+                cornerRadius = 999.dp,
+                isDark = colors.isDark,
+                style = SculptedStyle.COMPACT
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
+                tint = colors.primaryText,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -292,8 +329,6 @@ fun HyperBottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
-    val dockFill = if (colors.isDark) Color(0xF0141419) else Color(0xF5FFFFFF)
-    val dockBorder = if (colors.isDark) Color(0x22FFFFFF) else Color(0x14000000)
 
     Box(
         modifier = modifier
@@ -302,20 +337,22 @@ fun HyperBottomNavBar(
             .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .widthIn(max = 310.dp)
                 .fillMaxWidth()
-                .height(62.dp)
-                .testTag("floating_pill_dock"),
-            shape = CircleShape,
-            color = dockFill,
-            border = BorderStroke(1.dp, dockBorder),
-            shadowElevation = 12.dp
+                .height(58.dp)
+                .testTag("floating_pill_dock")
+                .sculptedCard(
+                    cornerRadius = 999.dp,
+                    isDark = colors.isDark,
+                    style = SculptedStyle.FLOATING_DOCK
+                )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
+                    .clip(CircleShape)
                     .padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically

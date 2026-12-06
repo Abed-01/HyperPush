@@ -278,6 +278,8 @@ private fun HyperPushAppShell(
                             onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
                             onDozeModeTypeChange = viewModel::setDozeModeType,
                             onRamTuningChange = viewModel::setRamTuningEnabled,
+                            onDisableAppStandbyChange = viewModel::setDisableAppStandbyEnabled,
+                            onBypassPhantomKillerChange = viewModel::setBypassPhantomKillerEnabled,
                             onHeartbeatPingChange = { enabled ->
                                 if (enabled && uiState.isEngineActive) {
                                     runWithNotificationPermissionCheck {
@@ -349,6 +351,8 @@ private fun HyperPushAppShell(
                                     onDismissPowerKeeperDialog = viewModel::dismissPowerKeeperDialog,
                                     onNavigateToApps = { selectedTab = HyperTab.APPS },
                                     onCheckFcmPort = viewModel::checkFcmPortReachability,
+                                    onProbeLatencyNow = { viewModel.probeFcmLatencyNow(logToConsole = true) },
+                                    onSelectSmartProfile = viewModel::selectSmartProfile,
                                     onRunEngineNow = {
                                         if (uiState.pushMode == PushMode.NORMAL ||
                                             uiState.pushMode == PushMode.MAX_PK_OFF ||
@@ -382,6 +386,7 @@ private fun HyperPushAppShell(
                                     uiState = uiState,
                                     onToggleTheme = viewModel::toggleTheme,
                                     onOpenSettings = { showSettings = true },
+                                    onOptimizeGlobalReadiness = viewModel::optimizeGlobalReadiness,
                                     onOpenAutostart = {
                                         HyperOsIntentHelper.openAutostartSettings(context)
                                     },
@@ -400,6 +405,9 @@ private fun HyperPushAppShell(
                                     onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
                                     onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
                                     onRunPushDiagnostic = viewModel::runPushStackDiagnostic,
+                                    onOpenNotificationListenerSettings = {
+                                        HyperOsIntentHelper.openNotificationListenerSettings(context)
+                                    },
                                     contentPadding = screenContentPadding
                                 )
                             }
@@ -449,8 +457,10 @@ private fun HyperPushAppShell(
             isRunningAction = uiState.isRunningDebloat,
             hasAlternativeKeyboard = uiState.hasAlternativeKeyboard,
             shizukuLinked = uiState.shizukuState == ShizukuState.LINKED,
+            savedCleanedBloatPackages = uiState.savedCleanedBloatPackages,
             onTogglePackage = viewModel::toggleBloatPackage,
             onCleanSafeAll = viewModel::cleanSafeBloatware,
+            onRecleanSaved = viewModel::recleanSavedBloatware,
             onRestoreAll = viewModel::restoreAllBloatware,
             onDismiss = { showDebloaterSheet = false }
         )

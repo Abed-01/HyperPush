@@ -67,6 +67,7 @@ fun HeartbeatDialPanel(
     sleepStartHour: Int,
     sleepEndHour: Int,
     lowBatteryPauseEnabled: Boolean,
+    lowBatteryThresholdPercent: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD,
     onIntervalChange: (Int) -> Unit,
     onHeartbeatToggle: (Boolean) -> Unit,
     onNightDozeToggle: (Boolean) -> Unit,
@@ -172,7 +173,8 @@ fun HeartbeatDialPanel(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("heartbeat_night_doze_card"),
-                cornerRadius = 24.dp,
+                cornerRadius = 22.dp,
+                style = SculptedStyle.COMPACT,
                 contentPadding = PaddingValues(16.dp),
                 onClick = { onNightDozeToggle(!sleepScheduleEnabled) }
             ) {
@@ -182,20 +184,12 @@ fun HeartbeatDialPanel(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(colors.subtleSurface),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Bedtime,
-                                contentDescription = null,
-                                tint = colors.primaryText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        SculptedIconWell(
+                            icon = Icons.Rounded.Bedtime,
+                            active = sleepScheduleEnabled,
+                            size = 34.dp,
+                            iconSize = 18.dp
+                        )
                         MonochromeSwitch(
                             checked = sleepScheduleEnabled,
                             onCheckedChange = onNightDozeToggle,
@@ -222,7 +216,8 @@ fun HeartbeatDialPanel(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("heartbeat_low_pause_card"),
-                cornerRadius = 24.dp,
+                cornerRadius = 22.dp,
+                style = SculptedStyle.COMPACT,
                 contentPadding = PaddingValues(16.dp),
                 onClick = { onLowBatteryPauseToggle(!lowBatteryPauseEnabled) }
             ) {
@@ -232,20 +227,12 @@ fun HeartbeatDialPanel(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(colors.subtleSurface),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BatteryAlert,
-                                contentDescription = null,
-                                tint = colors.primaryText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        SculptedIconWell(
+                            icon = Icons.Rounded.BatteryAlert,
+                            active = lowBatteryPauseEnabled,
+                            size = 34.dp,
+                            iconSize = 18.dp
+                        )
                         MonochromeSwitch(
                             checked = lowBatteryPauseEnabled,
                             onCheckedChange = onLowBatteryPauseToggle,
@@ -260,7 +247,7 @@ fun HeartbeatDialPanel(
                             color = colors.primaryText
                         )
                         Text(
-                            text = stringResource(R.string.heartbeat_low_pause_sub),
+                            text = "<${lowBatteryThresholdPercent}% Auto-Pause",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedText
                         )
@@ -382,27 +369,37 @@ private fun PrecisionTickDial(
             )
         }
 
-        // Center tabular sans readout
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = stringResource(R.string.heartbeat_minutes_value_fmt, intervalMinutes),
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.8).sp
+        // Center floating 116dp sculpted DIAL_CORE orb with tabular sans readout
+        Box(
+            modifier = Modifier
+                .size(116.dp)
+                .sculptedCard(
+                    cornerRadius = 999.dp,
+                    isDark = colors.isDark,
+                    style = SculptedStyle.DIAL_CORE
                 ),
-                color = colors.primaryText
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = when {
-                    intervalMinutes <= 6 -> stringResource(R.string.heartbeat_profile_fast)
-                    intervalMinutes <= 10 -> stringResource(R.string.heartbeat_profile_balanced)
-                    else -> stringResource(R.string.heartbeat_profile_eco)
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.mutedText
-            )
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = stringResource(R.string.heartbeat_minutes_value_fmt, intervalMinutes),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colors.primaryText
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = when {
+                        intervalMinutes <= 6 -> stringResource(R.string.heartbeat_profile_fast)
+                        intervalMinutes <= 10 -> stringResource(R.string.heartbeat_profile_balanced)
+                        else -> stringResource(R.string.heartbeat_profile_eco)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedText
+                )
+            }
         }
 
         // Bottom range markers (4m / 16m)

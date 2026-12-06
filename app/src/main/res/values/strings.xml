@@ -400,4 +400,43 @@
     <string name="settings_discussion_group_title">Discussion Group</string>
     <string name="settings_discussion_group_sub">Ask questions &amp; report bugs</string>
     <string name="cd_open_external_link">Open external link</string>
+
+    <!-- v3.2 Pro Engine -->
+    <string name="notif_listener_label">HyperPush Locked Push Tracker</string>
+    <string name="settings_disable_app_standby_title">Disable App Standby</string>
+    <string name="settings_disable_app_standby_sub">Eliminate background standby throttling</string>
+    <string name="settings_bypass_phantom_killer_title">Bypass Phantom Killer</string>
+    <string name="settings_bypass_phantom_killer_sub">Prevent killing background sub-processes</string>
+    <string name="monitor_locked_push_title">Locked Push</string>
+    <string name="monitor_locked_push_sub">Screen-off guarded deliveries today</string>
+    <string name="monitor_locked_push_received_fmt">%1$d received</string>
+    <string name="monitor_locked_push_enable">Enable</string>
+    <string name="debloat_reclean_saved_fmt">Re-Clean Saved (%1$d)</string>
+
+    <!-- v4.0 Sculpted Depth & Global Readiness -->
+    <string name="header_region_global">Global ROM</string>
+    <string name="hero_latency_probing">Ping...</string>
+    <string name="hero_latency_ms_fmt">%1$d ms · 5228</string>
+    <string name="hero_latency_offline">Offline · 5228</string>
+    <string name="settings_version_edition_fmt">HyperPush v%1$s</string>
+    <string name="settings_group_hyperos_toolkit">HyperOS Toolkit</string>
+    <string name="settings_low_battery_threshold_fmt">Auto-pause below %1$d%%</string>
+    <string name="settings_group_system_support">System, Updates &amp; Support</string>
+
+    <string name="cd_share_setup_card">Share setup card</string>
+    <string name="monitor_subtitle_global">Delivery telemetry &amp; HyperOS fixes</string>
+    <string name="monitor_checklist_title_global">HyperOS Checklist</string>
+    <string name="monitor_readiness_title">Global Readiness</string>
+    <string name="monitor_readiness_title_global">Push Readiness</string>
+    <string name="monitor_readiness_subtitle_fmt">%1$d of %2$d checks passed</string>
+    <string name="monitor_readiness_all_passed">All checks passed</string>
+    <string name="monitor_readiness_optimize_btn">Optimize Now</string>
+    <string name="monitor_readiness_optimizing_btn">Optimizing...</string>
+
+    <string name="setup_card_sheet_title">Setup Card</string>
+    <string name="setup_card_sheet_subtitle">Share your live HyperPush push configuration</string>
+    <string name="setup_card_share_image">Share Image</string>
+    <string name="setup_card_sharing">Rendering...</string>
+    <string name="setup_card_share_error">Could not share setup card image</string>
+    <string name="setup_card_footer">github.com/Abed-01/HyperPush · @hyperpush_support</string>
 </resources>

@@ -612,6 +612,54 @@ object ShizukuShellExecutor {
         return parsed
     }
 
+    private fun ShellResult.isStandbyExemptSuccess(): Boolean {
+        if (!success || exitCode != 0) return false
+        val combined = "$output\n$error"
+        return !combined.contains("Error", ignoreCase = true) &&
+            !combined.contains("Exception", ignoreCase = true) &&
+            !combined.contains("Unknown", ignoreCase = true) &&
+            !combined.contains("Invalid", ignoreCase = true)
+    }
+
+    private suspend fun setStandbyBucketExemptOrActive(
+        pkg: String,
+        userId: Int,
+        preferences: HyperPushPreferences?,
+        recordLog: Boolean = true
+    ): ShellResult {
+        val exemptCmd = "am set-standby-bucket --user $userId $pkg exempted"
+        val exemptRes = exec(exemptCmd, preferences, recordLog = false)
+        if (exemptRes.isStandbyExemptSuccess()) {
+            if (recordLog) {
+                preferences?.appendCommandLog(
+                    EngineCommandLog(
+                        timestampMs = System.currentTimeMillis(),
+                        command = exemptCmd,
+                        success = true,
+                        detail = exemptRes.output
+                    )
+                )
+            }
+            return exemptRes
+        }
+        val activeCmd = "am set-standby-bucket --user $userId $pkg active"
+        return exec(activeCmd, preferences, recordLog = recordLog)
+    }
+
+    private suspend fun applyAntiRevokeAndNotifOps(
+        pkg: String,
+        userId: Int
+    ) {
+        val silentCommands = listOf(
+            "cmd appops set --user $userId $pkg AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore",
+            "cmd appops set --user $userId $pkg POST_NOTIFICATION allow",
+            "pm grant --user $userId $pkg android.permission.POST_NOTIFICATIONS"
+        )
+        silentCommands.forEach { cmd ->
+            exec(cmd, preferences = null, recordLog = false)
+        }
+    }
+
     suspend fun lockGms(
         context: Context,
         preferences: HyperPushPreferences? = null
@@ -623,9 +671,16 @@ object ShizukuShellExecutor {
         val results = mutableListOf<ShellResult>()
         for (pkg in GOOGLE_PUSH_PACKAGES) {
             val uid = resolvePackageUid(context, pkg) ?: continue
+            results.add(exec("dumpsys deviceidle whitelist +$pkg", preferences))
+            results.add(
+                setStandbyBucketExemptOrActive(
+                    pkg = pkg,
+                    userId = AppTargetKey.USER_PRIMARY,
+                    preferences = preferences,
+                    recordLog = true
+                )
+            )
             val commands = listOf(
-                "dumpsys deviceidle whitelist +$pkg",
-                "am set-standby-bucket $pkg active",
                 "am set-inactive $pkg false",
                 "cmd appops set $pkg RUN_IN_BACKGROUND allow",
                 "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
@@ -636,6 +691,7 @@ object ShizukuShellExecutor {
             commands.forEach { cmd ->
                 results.add(exec(cmd, preferences))
             }
+            applyAntiRevokeAndNotifOps(pkg = pkg, userId = AppTargetKey.USER_PRIMARY)
         }
 
         if (hasDualAppsUser()) {
@@ -653,8 +709,23 @@ object ShizukuShellExecutor {
                 }
                 val baseUid = resolvePackageUid(context, pkg) ?: continue
                 val dualUid = computeDualUid(baseUid)
+                val bucketRes = setStandbyBucketExemptOrActive(
+                    pkg = pkg,
+                    userId = USER_DUAL_APPS,
+                    preferences = preferences,
+                    recordLog = false
+                )
+                if (bucketRes.success) {
+                    preferences?.appendCommandLog(
+                        EngineCommandLog(
+                            timestampMs = System.currentTimeMillis(),
+                            command = "am set-standby-bucket --user $USER_DUAL_APPS $pkg exempted",
+                            success = true,
+                            detail = bucketRes.output
+                        )
+                    )
+                }
                 val dualCommands = listOf(
-                    "am set-standby-bucket --user $USER_DUAL_APPS $pkg active",
                     "am set-inactive --user $USER_DUAL_APPS $pkg false",
                     "cmd appops set --user $USER_DUAL_APPS $pkg RUN_IN_BACKGROUND allow",
                     "cmd appops set --user $USER_DUAL_APPS $pkg RUN_ANY_IN_BACKGROUND allow",
@@ -675,6 +746,7 @@ object ShizukuShellExecutor {
                         )
                     }
                 }
+                applyAntiRevokeAndNotifOps(pkg = pkg, userId = USER_DUAL_APPS)
             }
         }
 
@@ -708,10 +780,20 @@ object ShizukuShellExecutor {
         }
 
         val baseUid = resolvePackageUid(context, pkg)
+        val results = mutableListOf<ShellResult>()
+
+        results.add(
+            setStandbyBucketExemptOrActive(
+                pkg = pkg,
+                userId = userId,
+                preferences = preferences,
+                recordLog = true
+            )
+        )
+
         val commands = if (userId == USER_DUAL_APPS) {
             val dualUid = baseUid?.let { computeDualUid(it) }
             mutableListOf(
-                "am set-standby-bucket --user $USER_DUAL_APPS $pkg active",
                 "am set-inactive --user $USER_DUAL_APPS $pkg false",
                 "cmd appops set --user $USER_DUAL_APPS $pkg RUN_IN_BACKGROUND allow",
                 "cmd appops set --user $USER_DUAL_APPS $pkg RUN_ANY_IN_BACKGROUND allow",
@@ -726,7 +808,6 @@ object ShizukuShellExecutor {
         } else {
             mutableListOf(
                 "dumpsys deviceidle whitelist +$pkg",
-                "am set-standby-bucket $pkg active",
                 "am set-inactive $pkg false",
                 "cmd appops set $pkg RUN_IN_BACKGROUND allow",
                 "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
@@ -739,7 +820,9 @@ object ShizukuShellExecutor {
             }
         }
 
-        val results = commands.map { exec(it, preferences) }
+        commands.forEach { results.add(exec(it, preferences)) }
+
+        applyAntiRevokeAndNotifOps(pkg = pkg, userId = userId)
 
         val miuiAutostartCmd = if (userId == USER_DUAL_APPS) {
             "cmd appops set --user $USER_DUAL_APPS $pkg 10008 allow"
@@ -1186,6 +1269,36 @@ object ShizukuShellExecutor {
         return exec(cmd, preferences)
     }
 
+    suspend fun applyDisableAppStandby(
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult {
+        val value = if (enabled) 0 else 1
+        return exec("settings put global app_standby_enabled $value", preferences)
+    }
+
+    suspend fun applyBypassPhantomKiller(
+        enabled: Boolean,
+        preferences: HyperPushPreferences? = null
+    ): ShellResult = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) {
+            return@withContext ShellResult(false, -1, "", "Shizuku not linked")
+        }
+        val cmds = if (enabled) {
+            listOf(
+                "settings put global settings_enable_monitor_phantom_procs false",
+                "device_config put activity_manager max_phantom_processes 2147483647"
+            )
+        } else {
+            listOf(
+                "settings put global settings_enable_monitor_phantom_procs true",
+                "device_config delete activity_manager max_phantom_processes"
+            )
+        }
+        val results = cmds.map { exec(it, preferences) }
+        results.firstOrNull { !it.success } ?: results.last()
+    }
+
     suspend fun getStandbyBucket(
         pkg: String,
         userId: Int = AppTargetKey.USER_PRIMARY
@@ -1205,12 +1318,15 @@ object ShizukuShellExecutor {
         val num = raw.filter { it.isDigit() }.toIntOrNull()
         when {
             num != null -> when {
+                num <= 5 -> "EXEMPT"
                 num <= 10 -> "ACTIVE"
                 num <= 20 -> "WORKING"
                 num <= 30 -> "FREQUENT"
                 num <= 40 -> "RARE"
+                num >= 45 -> "RESTRICTED"
                 else -> "RESTRICTED"
             }
+            raw.contains("exempt") -> "EXEMPT"
             raw.contains("active") -> "ACTIVE"
             raw.contains("working") -> "WORKING"
             raw.contains("frequent") -> "FREQUENT"
@@ -1459,6 +1575,12 @@ object ShizukuShellExecutor {
         }
         if (prefs.isWifiAlwaysOnEnabled()) {
             applyWifiSleepPolicy(enabled = true, preferences = prefs)
+        }
+        if (prefs.isDisableAppStandbyEnabled()) {
+            applyDisableAppStandby(enabled = true, preferences = prefs)
+        }
+        if (prefs.isBypassPhantomKillerEnabled()) {
+            applyBypassPhantomKiller(enabled = true, preferences = prefs)
         }
 
         var lockedAppsCount = 0

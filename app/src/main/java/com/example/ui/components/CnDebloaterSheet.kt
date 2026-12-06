@@ -67,8 +67,10 @@ fun CnDebloaterSheet(
     isRunningAction: Boolean,
     hasAlternativeKeyboard: Boolean,
     shizukuLinked: Boolean,
+    savedCleanedBloatPackages: Set<String>,
     onTogglePackage: (DebloatAppItem) -> Unit,
     onCleanSafeAll: () -> Unit,
+    onRecleanSaved: () -> Unit,
     onRestoreAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -79,6 +81,13 @@ fun CnDebloaterSheet(
     var showRestoreAllDialog by remember { mutableStateOf(false) }
 
     val cleanedCount = remember(items) { items.count { it.isRemoved } }
+    val reappearedSavedCount = remember(items, savedCleanedBloatPackages, hasAlternativeKeyboard) {
+        items.count { item ->
+            !item.isRemoved &&
+                item.packageName in savedCleanedBloatPackages &&
+                (item.category != DebloatCategory.KEYBOARDS || hasAlternativeKeyboard)
+        }
+    }
     val filteredItems = remember(items, selectedCategory) {
         if (selectedCategory == DebloatCategory.ALL) items
         else items.filter { it.category == selectedCategory }
@@ -128,6 +137,21 @@ fun CnDebloaterSheet(
                     contentDescription = stringResource(R.string.cd_close_sheet),
                     onClick = onDismiss,
                     testTag = "debloat_close_button"
+                )
+            }
+
+            // Post-OTA 1-tap Re-Clean Saved pill when previously cleaned packages reappear
+            if (!isScanning && reappearedSavedCount > 0) {
+                MonochromePillButton(
+                    text = stringResource(R.string.debloat_reclean_saved_fmt, reappearedSavedCount),
+                    onClick = onRecleanSaved,
+                    enabled = shizukuLinked && !isRunningAction,
+                    filled = true,
+                    leadingIcon = Icons.Rounded.CleaningServices,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("debloat_reclean_saved_button"),
+                    height = 42.dp
                 )
             }
 

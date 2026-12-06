@@ -11,6 +11,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
@@ -21,8 +24,41 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.HyperPushPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class HyperPushService : Service() {
+
+    private enum class ActiveTransport {
+        WIFI,
+        CELLULAR
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var networkCallbackRegistered = false
+    @Volatile
+    private var lastTransport: ActiveTransport? = null
+    private var handoverHealJob: Job? = null
+
+    private val handoverNetworkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(
+            network: Network,
+            networkCapabilities: NetworkCapabilities
+        ) {
+            handleNetworkTransportChange(networkCapabilities)
+        }
+
+        override fun onAvailable(network: Network) {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: return
+            handleNetworkTransportChange(caps)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,13 +89,72 @@ class HyperPushService : Service() {
             return START_NOT_STICKY
         }
 
+        registerHandoverCallback()
         scheduleNextHeartbeatAlarm(this)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        unregisterHandoverCallback()
+        handoverHealJob?.cancel()
+        serviceScope.cancel()
         cancelHeartbeatAlarm(this)
         super.onDestroy()
+    }
+
+    private fun registerHandoverCallback() {
+        if (networkCallbackRegistered) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+            lastTransport = detectTransport(activeCaps)
+            cm.registerDefaultNetworkCallback(handoverNetworkCallback)
+            networkCallbackRegistered = true
+        }
+    }
+
+    private fun unregisterHandoverCallback() {
+        if (!networkCallbackRegistered) return
+        val cm = getSystemService(ConnectivityManager::class.java)
+        runCatching { cm?.unregisterNetworkCallback(handoverNetworkCallback) }
+        networkCallbackRegistered = false
+    }
+
+    private fun detectTransport(caps: NetworkCapabilities?): ActiveTransport? {
+        if (caps == null) return null
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return null
+        return when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> ActiveTransport.WIFI
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> ActiveTransport.CELLULAR
+            else -> null
+        }
+    }
+
+    private fun handleNetworkTransportChange(caps: NetworkCapabilities) {
+        val current = detectTransport(caps) ?: return
+        val previous = lastTransport
+        if (previous == null) {
+            lastTransport = current
+            return
+        }
+        if (previous == current) return
+
+        // Transport switched (WIFI <-> CELLULAR)
+        lastTransport = current
+        val prefs = HyperPushPreferences(applicationContext)
+        if (!prefs.isEngineActive()) return
+        if (prefs.isSleepScheduleEnabled() && prefs.isSleepingNow()) return
+        if (prefs.isLowBatteryPauseEnabled() && prefs.isLowBatteryPaused()) return
+
+        val label = if (previous == ActiveTransport.WIFI) "Wi-Fi→Cell" else "Cell→Wi-Fi"
+        handoverHealJob?.cancel()
+        handoverHealJob = serviceScope.launch {
+            delay(HANDOVER_HEAL_DELAY_MS)
+            HeartbeatReceiver.runSmart5228Watchdog(
+                context = applicationContext,
+                handoverDetail = label
+            )
+        }
     }
 
     private fun stopForegroundCompat() {
@@ -78,6 +173,7 @@ class HyperPushService : Service() {
         const val NOTIFICATION_ID_BOOT_REMINDER = 2002
 
         const val HEARTBEAT_INTERVAL_MS = 4 * 60 * 1000L
+        private const val HANDOVER_HEAL_DELAY_MS = 2_000L
         private const val REQUEST_CODE_ALARM = 3001
         private const val REQUEST_CODE_LAUNCH = 3002
 

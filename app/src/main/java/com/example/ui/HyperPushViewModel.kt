@@ -10,11 +10,16 @@ import com.example.core.EngineActionResult
 import com.example.core.PushDiagnosticResult
 import com.example.core.PushEngineConfig
 import com.example.core.PushEngineController
+import com.example.core.PushLatencyProber
 import com.example.core.PushMode
 import com.example.core.ReleaseUpdateInfo
+import com.example.core.RomDetector
+import com.example.core.RomType
 import com.example.core.ShizukuHelper
 import com.example.core.ShizukuShellExecutor
 import com.example.core.ShizukuState
+import com.example.core.SmartProfile
+import com.example.core.SmartProfileManager
 import com.example.core.UpdateChecker
 import com.example.data.AppTargetKey
 import com.example.data.CnDebloaterRepository
@@ -23,8 +28,10 @@ import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import com.example.data.InstalledAppInfo
 import com.example.data.InstalledAppRepository
+import com.example.service.PushNotificationListener
 import com.example.service.SleepScheduleReceiver
 import com.example.ui.components.FeaturePickerType
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -122,6 +129,12 @@ data class WeeklyDeliveryPoint(
     val isToday: Boolean = false
 )
 
+data class ReadinessCheckItem(
+    val id: String,
+    val label: String,
+    val passed: Boolean
+)
+
 data class HyperPushUiState(
     val isDarkTheme: Boolean = false,
     val shizukuState: ShizukuState = ShizukuState.NOT_INSTALLED,
@@ -177,8 +190,52 @@ data class HyperPushUiState(
     val debloatItems: List<DebloatAppItem> = emptyList(),
     val isScanningDebloat: Boolean = false,
     val isRunningDebloat: Boolean = false,
-    val hasAlternativeKeyboard: Boolean = false
+    val hasAlternativeKeyboard: Boolean = false,
+    val disableAppStandbyEnabled: Boolean = true,
+    val bypassPhantomKillerEnabled: Boolean = true,
+    val screenOffPushCountToday: Int = 0,
+    val isNotificationListenerEnabled: Boolean = false,
+    val savedCleanedBloatPackages: Set<String> = emptySet(),
+    val romType: RomType = RomType.CHINA,
+    val fcmLatencyMs: Long? = null,
+    val isProbingLatency: Boolean = false,
+    val activeProfileId: String = HyperPushPreferences.DEFAULT_ACTIVE_PROFILE,
+    val lowBatteryThreshold: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD
 ) {
+    val activeSmartProfile: SmartProfile?
+        get() = SmartProfile.fromId(activeProfileId)
+
+    val readinessChecks: List<ReadinessCheckItem>
+        get() {
+            val exemptedOk = protectedPackages.isNotEmpty() && (
+                appStandbyBuckets.values.any { it == "EXEMPT" || it == "ACTIVE" } ||
+                    (isEngineActive && shizukuState == ShizukuState.LINKED && appStandbyBuckets.isEmpty())
+                )
+            val base = mutableListOf(
+                ReadinessCheckItem("shizuku", "Shizuku Linked", shizukuState == ShizukuState.LINKED),
+                ReadinessCheckItem("port_5228", "Port 5228", fcmPortReachable == true),
+                ReadinessCheckItem("exempted_apps", "Apps Exempted", exemptedOk),
+                ReadinessCheckItem("fcm_lock", "FCM Stack Lock", googleFcmLock && isEngineActive),
+                ReadinessCheckItem("app_standby", "App Standby Off", disableAppStandbyEnabled),
+                ReadinessCheckItem("phantom_killer", "Phantom Bypass", bypassPhantomKillerEnabled)
+            )
+            if (romType == RomType.CHINA) {
+                val bloatCleaned = debloatItems.any { it.isRemoved } || savedCleanedBloatPackages.isNotEmpty()
+                val callWakeReady = callWakeFixEnabled && callWakeApps.isNotEmpty()
+                base.add(ReadinessCheckItem("cn_bloat", "CN Bloat Cleaned", bloatCleaned))
+                base.add(ReadinessCheckItem("call_wake", "Call Wake Ready", callWakeReady))
+            }
+            return base
+        }
+
+    val readinessScorePercent: Int
+        get() {
+            val checks = readinessChecks
+            if (checks.isEmpty()) return 0
+            return ((checks.count { it.passed } * 100f) / checks.size.toFloat())
+                .roundToInt()
+                .coerceIn(0, 100)
+        }
     val activeProtectedCount: Int
         get() = protectedPackages.size
 
@@ -281,7 +338,16 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             callWakeApps = preferences.getCallWakeApps(),
             antiFreezeApps = preferences.getAntiFreezeApps(),
             cloudBackupApps = preferences.getCloudBackupApps(),
-            contactsGuardApps = preferences.getContactsGuardApps()
+            contactsGuardApps = preferences.getContactsGuardApps(),
+            disableAppStandbyEnabled = preferences.isDisableAppStandbyEnabled(),
+            bypassPhantomKillerEnabled = preferences.isBypassPhantomKillerEnabled(),
+            screenOffPushCountToday = preferences.getScreenOffPushCountToday(),
+            isNotificationListenerEnabled = PushNotificationListener.isNotificationAccessGranted(appContext),
+            savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
+            romType = RomDetector.detect(appContext).type,
+            fcmLatencyMs = preferences.getLastFcmLatencyMs(),
+            activeProfileId = preferences.getActiveProfileId(),
+            lowBatteryThreshold = preferences.getLowBatteryThreshold()
         )
     )
     val uiState: StateFlow<HyperPushUiState> = _uiState.asStateFlow()
@@ -297,7 +363,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             key == HyperPushPreferences.KEY_POWERKEEPER_DISABLED ||
             key == HyperPushPreferences.KEY_COMMAND_LOGS ||
             key == HyperPushPreferences.KEY_PULSE_CYCLES ||
-            key == HyperPushPreferences.KEY_TELEMETRY_UPDATED
+            key == HyperPushPreferences.KEY_TELEMETRY_UPDATED ||
+            key == HyperPushPreferences.KEY_LAST_FCM_LATENCY_MS ||
+            key == HyperPushPreferences.KEY_SCREEN_OFF_PUSH_COUNT_TODAY
         ) {
             refreshTelemetryFromPrefs()
         }
@@ -396,15 +464,120 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun checkFcmPortReachability() {
+        probeFcmLatencyNow(logToConsole = false)
+    }
+
+    fun probeFcmLatencyNow(logToConsole: Boolean = true) {
+        if (_uiState.value.isProbingLatency) return
         viewModelScope.launch {
-            val reachable = engineController.checkFcmSocketReachable()
-            _uiState.update {
-                it.copy(
-                    fcmPortReachable = reachable,
-                    fcmPulseBars = preferences.getRecentPulseCycles(),
-                    weeklyDelivery = loadWeeklyDeliveryPoints()
-                )
+            _uiState.update { it.copy(isProbingLatency = true) }
+            try {
+                val res = PushLatencyProber.probeMtalk5228()
+                preferences.setLastFcmLatencyMs(res.latencyMs)
+                preferences.recordTelemetryCycle(success = res.reachable, nowMs = res.timestampMs)
+                if (logToConsole) {
+                    preferences.appendCommandLog(
+                        EngineCommandLog(
+                            timestampMs = res.timestampMs,
+                            command = "probe mtalk.google.com:5228",
+                            success = res.reachable,
+                            detail = res.latencyMs?.let { "TCP connected in $it ms" } ?: "Port 5228 unreachable"
+                        )
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        fcmPortReachable = res.reachable,
+                        fcmLatencyMs = res.latencyMs,
+                        fcmPulseBars = preferences.getRecentPulseCycles(),
+                        weeklyDelivery = loadWeeklyDeliveryPoints(),
+                        recentCommandLogs = preferences.getRecentCommandLogs()
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isProbingLatency = false) }
             }
+        }
+    }
+
+    fun selectSmartProfile(profile: SmartProfile) {
+        val currentMode = _uiState.value.pushMode
+        SmartProfileManager.applyProfile(profile, preferences, currentMode)
+        if (preferences.isSleepScheduleEnabled()) {
+            SleepScheduleReceiver.scheduleNextAlarms(appContext)
+        } else {
+            SleepScheduleReceiver.cancelAlarms(appContext)
+        }
+        _uiState.update {
+            it.copy(
+                activeProfileId = profile.id,
+                dozeModeType = preferences.getDozeModeType(),
+                disableDeepDoze = preferences.isDisableDeepDoze(),
+                googleFcmLock = preferences.isGoogleFcmLock(),
+                sleepScheduleEnabled = preferences.isSleepScheduleEnabled(),
+                sleepStartHour = preferences.getSleepStartHour(),
+                sleepEndHour = preferences.getSleepEndHour(),
+                lowBatteryPauseEnabled = preferences.isLowBatteryPauseEnabled(),
+                lowBatteryThreshold = preferences.getLowBatteryThreshold(),
+                heartbeatIntervalMinutes = preferences.getHeartbeatIntervalMinutes(),
+                heartbeatPing4m = preferences.isHeartbeatPing4m(),
+                wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
+                ramTuningEnabled = preferences.isRamTuningEnabled(),
+                callWakeFixEnabled = preferences.isCallWakeFixEnabled()
+            )
+        }
+        val state = _uiState.value
+        runEngineTask {
+            if (state.isEngineActive) {
+                engineController.applyEngineConfig(currentConfig())
+            } else {
+                engineController.applyRamTuningToggle(state.ramTuningEnabled)
+            }
+            refreshStandbyBuckets()
+            EngineActionResult(
+                success = true,
+                message = "Applied ${profile.displayName} profile"
+            )
+        }
+    }
+
+    private fun markCustomProfile() {
+        if (_uiState.value.activeProfileId != SmartProfile.CUSTOM_ID) {
+            preferences.setActiveProfileId(SmartProfile.CUSTOM_ID)
+            _uiState.update { it.copy(activeProfileId = SmartProfile.CUSTOM_ID) }
+        }
+    }
+
+    fun optimizeGlobalReadiness() {
+        preferences.setGoogleFcmLock(true)
+        preferences.setDisableDeepDoze(true)
+        preferences.setDisableAppStandbyEnabled(true)
+        preferences.setBypassPhantomKillerEnabled(true)
+        preferences.setEngineActive(true)
+        if (_uiState.value.romType == RomType.CHINA) {
+            preferences.setCallWakeFixEnabled(true)
+        }
+        _uiState.update {
+            it.copy(
+                isEngineActive = true,
+                googleFcmLock = true,
+                disableDeepDoze = true,
+                disableAppStandbyEnabled = true,
+                bypassPhantomKillerEnabled = true,
+                callWakeFixEnabled = if (it.romType == RomType.CHINA) true else it.callWakeFixEnabled
+            )
+        }
+        probeFcmLatencyNow(logToConsole = true)
+        runEngineTask {
+            val res = engineController.applyEngineConfig(currentConfig())
+            engineController.applyDisableAppStandbyToggle(true)
+            engineController.applyBypassPhantomKillerToggle(true)
+            refreshStandbyBuckets()
+            runPushStackDiagnostic()
+            EngineActionResult(
+                success = res.success,
+                message = "Global readiness optimized"
+            )
         }
     }
 
@@ -420,6 +593,11 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun refreshTelemetryFromPrefs() {
+        val measuredLatency = if (preferences.hasMeasuredFcmLatency()) {
+            preferences.getLastFcmLatencyMs()
+        } else {
+            _uiState.value.fcmLatencyMs
+        }
         _uiState.update {
             it.copy(
                 isEngineActive = preferences.isEngineActive(),
@@ -430,7 +608,11 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 isPowerKeeperDisabled = preferences.isPowerKeeperDisabled(),
                 recentCommandLogs = preferences.getRecentCommandLogs(),
                 fcmPulseBars = preferences.getRecentPulseCycles(),
-                weeklyDelivery = loadWeeklyDeliveryPoints()
+                weeklyDelivery = loadWeeklyDeliveryPoints(),
+                fcmLatencyMs = measuredLatency,
+                fcmPortReachable = if (preferences.hasMeasuredFcmLatency()) measuredLatency != null else it.fcmPortReachable,
+                screenOffPushCountToday = preferences.getScreenOffPushCountToday(),
+                isNotificationListenerEnabled = PushNotificationListener.isNotificationAccessGranted(appContext)
             )
         }
     }
@@ -529,7 +711,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update {
                     it.copy(
                         debloatItems = result.items,
-                        hasAlternativeKeyboard = result.hasAlternativeKeyboard
+                        hasAlternativeKeyboard = result.hasAlternativeKeyboard,
+                        savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages()
                     )
                 }
             } finally {
@@ -548,12 +731,20 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 } else {
                     engineController.removeBloatPackage(item.packageName)
                 }
+                if (res.success) {
+                    if (item.isRemoved) {
+                        preferences.removeSavedCleanedBloatPackage(item.packageName)
+                    } else {
+                        preferences.addSavedCleanedBloatPackages(listOf(item.packageName))
+                    }
+                }
                 if (res.message.isNotBlank()) _toastEvents.tryEmit(res.message)
                 val scan = CnDebloaterRepository.scanDeviceBloatware(appContext)
                 _uiState.update {
                     it.copy(
                         debloatItems = scan.items,
                         hasAlternativeKeyboard = scan.hasAlternativeKeyboard,
+                        savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
                         recentCommandLogs = preferences.getRecentCommandLogs()
                     )
                 }
@@ -569,8 +760,45 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update { it.copy(isRunningDebloat = true) }
             try {
                 val state = _uiState.value
+                val previouslyActive = state.debloatItems
+                    .filter { !it.isRemoved }
+                    .map { it.packageName }
+                    .toSet()
                 val res = engineController.cleanSafeBloatware(
                     items = state.debloatItems,
+                    hasAlternativeKeyboard = state.hasAlternativeKeyboard
+                )
+                if (res.message.isNotBlank()) _toastEvents.tryEmit(res.message)
+                val scan = CnDebloaterRepository.scanDeviceBloatware(appContext)
+                val newlyRemoved = scan.items
+                    .filter { it.isRemoved && it.packageName in previouslyActive }
+                    .map { it.packageName }
+                if (newlyRemoved.isNotEmpty()) {
+                    preferences.addSavedCleanedBloatPackages(newlyRemoved)
+                }
+                _uiState.update {
+                    it.copy(
+                        debloatItems = scan.items,
+                        hasAlternativeKeyboard = scan.hasAlternativeKeyboard,
+                        savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
+                        recentCommandLogs = preferences.getRecentCommandLogs()
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isRunningDebloat = false) }
+            }
+        }
+    }
+
+    fun recleanSavedBloatware() {
+        if (_uiState.value.isRunningDebloat) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRunningDebloat = true) }
+            try {
+                val state = _uiState.value
+                val (res, _) = engineController.recleanSavedBloatware(
+                    items = state.debloatItems,
+                    savedPackages = state.savedCleanedBloatPackages,
                     hasAlternativeKeyboard = state.hasAlternativeKeyboard
                 )
                 if (res.message.isNotBlank()) _toastEvents.tryEmit(res.message)
@@ -579,6 +807,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     it.copy(
                         debloatItems = scan.items,
                         hasAlternativeKeyboard = scan.hasAlternativeKeyboard,
+                        savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
                         recentCommandLogs = preferences.getRecentCommandLogs()
                     )
                 }
@@ -594,12 +823,16 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update { it.copy(isRunningDebloat = true) }
             try {
                 val res = engineController.restoreAllBloatware(_uiState.value.debloatItems)
+                if (res.success) {
+                    preferences.clearSavedCleanedBloatPackages()
+                }
                 if (res.message.isNotBlank()) _toastEvents.tryEmit(res.message)
                 val scan = CnDebloaterRepository.scanDeviceBloatware(appContext)
                 _uiState.update {
                     it.copy(
                         debloatItems = scan.items,
                         hasAlternativeKeyboard = scan.hasAlternativeKeyboard,
+                        savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
                         recentCommandLogs = preferences.getRecentCommandLogs()
                     )
                 }
@@ -776,6 +1009,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setGoogleFcmLock(enabled: Boolean) {
+        markCustomProfile()
         preferences.setGoogleFcmLock(enabled)
         _uiState.update { it.copy(googleFcmLock = enabled) }
         val state = _uiState.value
@@ -789,6 +1023,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setHeartbeatPing4m(enabled: Boolean) {
+        markCustomProfile()
         preferences.setHeartbeatPing4m(enabled)
         _uiState.update { it.copy(heartbeatPing4m = enabled) }
         val state = _uiState.value
@@ -802,6 +1037,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setSleepScheduleEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setSleepScheduleEnabled(enabled)
         if (!enabled) {
             preferences.setSleepingNow(false)
@@ -819,6 +1055,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setSleepStartHour(hour: Int) {
+        markCustomProfile()
         val safe = hour.coerceIn(0, 23)
         preferences.setSleepStartHour(safe)
         _uiState.update { it.copy(sleepStartHour = safe) }
@@ -828,6 +1065,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setSleepEndHour(hour: Int) {
+        markCustomProfile()
         val safe = hour.coerceIn(0, 23)
         preferences.setSleepEndHour(safe)
         _uiState.update { it.copy(sleepEndHour = safe) }
@@ -837,6 +1075,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setLowBatteryPauseEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setLowBatteryPauseEnabled(enabled)
         if (!enabled) {
             preferences.setLowBatteryPaused(false)
@@ -845,6 +1084,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setHeartbeatIntervalMinutes(minutes: Int) {
+        markCustomProfile()
         preferences.setHeartbeatIntervalMinutes(minutes)
         val safe = preferences.getHeartbeatIntervalMinutes()
         if (safe == _uiState.value.heartbeatIntervalMinutes) return
@@ -861,6 +1101,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setDozeModeType(mode: String) {
+        markCustomProfile()
         preferences.setDozeModeType(mode)
         val safe = preferences.getDozeModeType()
         _uiState.update { it.copy(dozeModeType = safe) }
@@ -961,6 +1202,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setCallWakeFixEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setCallWakeFixEnabled(enabled)
         _uiState.update {
             it.copy(
@@ -1017,6 +1259,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setWifiAlwaysOnEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setWifiAlwaysOnEnabled(enabled)
         _uiState.update { it.copy(wifiAlwaysOnEnabled = enabled) }
         val state = _uiState.value
@@ -1030,10 +1273,27 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setRamTuningEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setRamTuningEnabled(enabled)
         _uiState.update { it.copy(ramTuningEnabled = enabled) }
         runEngineTask {
             engineController.applyRamTuningToggle(enabled)
+        }
+    }
+
+    fun setDisableAppStandbyEnabled(enabled: Boolean) {
+        preferences.setDisableAppStandbyEnabled(enabled)
+        _uiState.update { it.copy(disableAppStandbyEnabled = enabled) }
+        runEngineTask {
+            engineController.applyDisableAppStandbyToggle(enabled)
+        }
+    }
+
+    fun setBypassPhantomKillerEnabled(enabled: Boolean) {
+        preferences.setBypassPhantomKillerEnabled(enabled)
+        _uiState.update { it.copy(bypassPhantomKillerEnabled = enabled) }
+        runEngineTask {
+            engineController.applyBypassPhantomKillerToggle(enabled)
         }
     }
 
@@ -1110,7 +1370,12 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 callWakeApps = preferences.getCallWakeApps(),
                 antiFreezeApps = preferences.getAntiFreezeApps(),
                 cloudBackupApps = preferences.getCloudBackupApps(),
-                contactsGuardApps = preferences.getContactsGuardApps()
+                contactsGuardApps = preferences.getContactsGuardApps(),
+                disableAppStandbyEnabled = preferences.isDisableAppStandbyEnabled(),
+                bypassPhantomKillerEnabled = preferences.isBypassPhantomKillerEnabled(),
+                savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
+                activeProfileId = preferences.getActiveProfileId(),
+                lowBatteryThreshold = preferences.getLowBatteryThreshold()
             )
         }
         _toastEvents.tryEmit(appContext.getString(R.string.toast_backup_imported))

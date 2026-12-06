@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,14 +29,18 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BedtimeOff
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +62,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,11 +73,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.PushDiagnosticResult
+import com.example.core.RomType
 import com.example.ui.HyperPushUiState
+import com.example.ui.ReadinessCheckItem
 import com.example.ui.WeeklyDeliveryPoint
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
+import com.example.ui.components.SculptedIconWell
+import com.example.ui.components.SculptedStyle
+import com.example.ui.components.SetupCardShareSheet
 import com.example.ui.theme.HyperPushTheme
 import kotlin.math.roundToInt
 
@@ -82,6 +97,7 @@ fun MonitorScreen(
     uiState: HyperPushUiState,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOptimizeGlobalReadiness: () -> Unit,
     onOpenAutostart: () -> Unit,
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
@@ -90,11 +106,13 @@ fun MonitorScreen(
     onCheckPowerKeeperStatus: () -> Unit,
     onRestorePowerKeeper: () -> Unit,
     onRunPushDiagnostic: () -> Unit,
+    onOpenNotificationListenerSettings: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
     var showRecentsGuideSheet by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         onCheckPowerKeeperStatus()
@@ -127,7 +145,11 @@ fun MonitorScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = stringResource(R.string.monitor_subtitle),
+                        text = if (uiState.romType == RomType.CHINA) {
+                            stringResource(R.string.monitor_subtitle)
+                        } else {
+                            stringResource(R.string.monitor_subtitle_global)
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.mutedText,
                         maxLines = 1,
@@ -139,6 +161,12 @@ fun MonitorScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    HeaderCircleIconButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = stringResource(R.string.cd_share_setup_card),
+                        onClick = { showShareSheet = true },
+                        testTag = "monitor_share_button"
+                    )
                     HeaderCircleIconButton(
                         icon = if (uiState.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                         contentDescription = stringResource(R.string.cd_toggle_theme),
@@ -155,11 +183,24 @@ fun MonitorScreen(
             }
         }
 
+        item(key = "global_readiness_score") {
+            GlobalReadinessScoreCard(
+                scorePercent = uiState.readinessScorePercent,
+                checks = uiState.readinessChecks,
+                romType = uiState.romType,
+                isOptimizing = uiState.isExecutingEngine,
+                onOptimizeClick = onOptimizeGlobalReadiness
+            )
+        }
+
         item(key = "push_stack_diagnostic") {
             PushStackDiagnosticCard(
                 diagnostic = uiState.pushDiagnostic,
                 isChecking = uiState.isRunningDiagnostic,
-                onCheckClick = onRunPushDiagnostic
+                screenOffPushCountToday = uiState.screenOffPushCountToday,
+                isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
+                onCheckClick = onRunPushDiagnostic,
+                onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
             )
         }
 
@@ -180,6 +221,7 @@ fun MonitorScreen(
 
         item(key = "hyperos_checklist") {
             HyperOsChecklistCard(
+                romType = uiState.romType,
                 onOpenAutostart = onOpenAutostart,
                 onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
                 onOpenSleepStandby = onOpenSleepStandby,
@@ -204,6 +246,213 @@ fun MonitorScreen(
             )
         }
     }
+
+    if (showShareSheet) {
+        SetupCardShareSheet(
+            uiState = uiState,
+            onDismiss = { showShareSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GlobalReadinessScoreCard(
+    scorePercent: Int,
+    checks: List<ReadinessCheckItem>,
+    romType: RomType,
+    isOptimizing: Boolean,
+    onOptimizeClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    val animatedProgress by animateFloatAsState(
+        targetValue = (scorePercent / 100f).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 550),
+        label = "global_readiness_ring"
+    )
+    val passedCount = checks.count { it.passed }
+    val missingChecks = checks.filter { !it.passed }
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("global_readiness_card"),
+        style = SculptedStyle.MAJOR,
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(76.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokePx = 6.5.dp.toPx()
+                    val inset = strokePx / 2f
+                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                    drawArc(
+                        color = colors.chartTrack,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                    if (animatedProgress > 0f) {
+                        drawArc(
+                            color = colors.primaryText,
+                            startAngle = -90f,
+                            sweepAngle = animatedProgress * 360f,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "$scorePercent%",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp
+                    ),
+                    color = colors.primaryText
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (romType == RomType.CHINA) {
+                            stringResource(R.string.monitor_readiness_title)
+                        } else {
+                            stringResource(R.string.monitor_readiness_title_global)
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.subtleSurface)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = romType.badgeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.5.sp
+                            ),
+                            color = colors.primaryText
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = stringResource(
+                        R.string.monitor_readiness_subtitle_fmt,
+                        passedCount,
+                        checks.size
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (missingChecks.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.subtleSurface)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = colors.primaryText,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = stringResource(R.string.monitor_readiness_all_passed),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.primaryText
+                )
+            }
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                missingChecks.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.subtleSurface)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(colors.mutedText.copy(alpha = 0.65f))
+                        )
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.5.sp
+                            ),
+                            color = colors.primaryText
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        MonochromePillButton(
+            text = if (isOptimizing) {
+                stringResource(R.string.monitor_readiness_optimizing_btn)
+            } else {
+                stringResource(R.string.monitor_readiness_optimize_btn)
+            },
+            onClick = { if (!isOptimizing) onOptimizeClick() },
+            filled = true,
+            leadingIcon = Icons.Rounded.Bolt,
+            height = 46.dp,
+            horizontalPadding = 16.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("monitor_optimize_now_button")
+        )
+    }
 }
 
 @Composable
@@ -223,6 +472,7 @@ private fun WeeklyDeliveryChartCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("weekly_delivery_chart_card"),
+        style = SculptedStyle.MAJOR,
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -351,6 +601,7 @@ private fun PowerKeeperStatusCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("powerkeeper_status_card"),
+        style = SculptedStyle.COMPACT,
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -363,20 +614,12 @@ private fun PowerKeeperStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.subtleSurface),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                SculptedIconWell(
+                    icon = Icons.Rounded.Shield,
+                    active = !isDisabled,
+                    size = 36.dp,
+                    iconSize = 18.dp
+                )
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -440,7 +683,10 @@ private fun PowerKeeperStatusCard(
 private fun PushStackDiagnosticCard(
     diagnostic: PushDiagnosticResult?,
     isChecking: Boolean,
-    onCheckClick: () -> Unit
+    screenOffPushCountToday: Int,
+    isNotificationListenerEnabled: Boolean,
+    onCheckClick: () -> Unit,
+    onOpenNotificationListenerSettings: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
 
@@ -448,6 +694,7 @@ private fun PushStackDiagnosticCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("push_stack_diagnostic_card"),
+        style = SculptedStyle.MAJOR,
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -525,6 +772,81 @@ private fun PushStackDiagnosticCard(
                 modifier = Modifier.weight(1f)
             )
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = colors.divider)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                SculptedIconWell(
+                    icon = Icons.Rounded.NotificationsActive,
+                    active = isNotificationListenerEnabled,
+                    size = 34.dp,
+                    iconSize = 17.dp
+                )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.monitor_locked_push_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.monitor_locked_push_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            if (isNotificationListenerEnabled) {
+                Box(
+                    modifier = Modifier
+                        .testTag("monitor_locked_push_count")
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.monitor_locked_push_received_fmt,
+                            screenOffPushCountToday
+                        ),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.primaryText,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                MonochromePillButton(
+                    text = stringResource(R.string.monitor_locked_push_enable),
+                    onClick = onOpenNotificationListenerSettings,
+                    filled = true,
+                    modifier = Modifier.testTag("monitor_locked_push_enable"),
+                    horizontalPadding = 14.dp,
+                    height = 34.dp
+                )
+            }
+        }
     }
 }
 
@@ -544,9 +866,9 @@ private fun DiagnosticStatusPill(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(colors.subtleSurface)
-            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
             .padding(vertical = 10.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -584,6 +906,7 @@ private fun DiagnosticStatusPill(
 
 @Composable
 private fun HyperOsChecklistCard(
+    romType: RomType,
     onOpenAutostart: () -> Unit,
     onOpenBatteryNoRestrictions: () -> Unit,
     onOpenSleepStandby: () -> Unit,
@@ -597,10 +920,15 @@ private fun HyperOsChecklistCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hyperos_checklist_card"),
+        style = SculptedStyle.MAJOR,
         contentPadding = PaddingValues(18.dp)
     ) {
         Text(
-            text = stringResource(R.string.monitor_checklist_title),
+            text = if (romType == RomType.CHINA) {
+                stringResource(R.string.monitor_checklist_title)
+            } else {
+                stringResource(R.string.monitor_checklist_title_global)
+            },
             style = MaterialTheme.typography.titleLarge,
             color = colors.primaryText
         )
@@ -688,20 +1016,12 @@ private fun ChecklistActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.subtleSurface),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.primaryText,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        SculptedIconWell(
+            icon = icon,
+            active = true,
+            size = 36.dp,
+            iconSize = 18.dp
+        )
 
         Column(modifier = Modifier.weight(1f)) {
             Text(

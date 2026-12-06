@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -71,7 +69,6 @@ fun LiveConsoleCard(
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
-    val shape = RoundedCornerShape(24.dp)
 
     val pulseTransition = rememberInfiniteTransition(label = "console_dot_pulse")
     val dotAlpha by pulseTransition.animateFloat(
@@ -117,19 +114,22 @@ fun LiveConsoleCard(
         null -> stringResource(R.string.port_5228_checking)
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_live_console_card")
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(colors.heroStart, colors.heroEnd)
-                )
+            .sculptedCard(
+                cornerRadius = 30.dp,
+                isDark = colors.isDark,
+                style = SculptedStyle.OBSIDIAN
             )
-            .border(1.dp, colors.heroBorder, shape)
-            .padding(18.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(30.dp))
+                .padding(18.dp)
+        ) {
         // Header row: zero text truncation
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -282,6 +282,7 @@ fun LiveConsoleCard(
                     ConsoleLogRow(entry = entry)
                 }
             }
+        }
         }
     }
 }

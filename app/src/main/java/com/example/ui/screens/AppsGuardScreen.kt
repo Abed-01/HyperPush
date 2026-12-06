@@ -58,6 +58,8 @@ import com.example.ui.components.AppDrawableIcon
 import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
+import com.example.ui.components.SculptedStyle
+import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 
 @Composable
@@ -279,16 +281,23 @@ private fun MonochromeSearchBar(
     val colors = HyperPushTheme.colors
     val shape = RoundedCornerShape(18.dp)
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .clip(shape)
-            .background(colors.card)
-            .border(1.dp, colors.cardBorder, shape)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .sculptedCard(
+                cornerRadius = 18.dp,
+                isDark = colors.isDark,
+                style = SculptedStyle.COMPACT
+            )
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .clip(shape)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
@@ -332,6 +341,7 @@ private fun MonochromeSearchBar(
                     modifier = Modifier.size(18.dp)
                 )
             }
+        }
         }
     }
 }
@@ -415,6 +425,7 @@ private fun AppGuardRowCard(
             .fillMaxWidth()
             .testTag("app_row_${app.uniqueKey}"),
         cornerRadius = 22.dp,
+        style = SculptedStyle.COMPACT,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         onClick = onToggle
     ) {

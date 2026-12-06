@@ -137,6 +137,17 @@ object HyperOsIntentHelper {
         runCatching { context.startActivity(fallbackIntent) }
     }
 
+    fun openNotificationListenerSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            openAppDetailsSettings(context)
+        }
+    }
+
     fun openAppDetailsSettings(context: Context) {
         val fallbackIntent = Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

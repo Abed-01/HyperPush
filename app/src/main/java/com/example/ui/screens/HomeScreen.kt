@@ -87,7 +87,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.PushMode
+import com.example.core.RomType
 import com.example.core.ShizukuState
+import com.example.core.SmartProfile
 import com.example.data.InstalledAppInfo
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
@@ -95,12 +97,15 @@ import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
 import com.example.ui.components.LiveConsoleCard
 import com.example.ui.components.MonochromePillButton
+import com.example.ui.components.SculptedStyle
+import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
 import com.example.ui.theme.HeroTextPrimary
 import com.example.ui.theme.HyperPushTheme
 
 private val HeroLiveDotGreen = Color(0xFF22C55E)
+private val HeroOfflineAmber = Color(0xFFD97706)
 
 @Composable
 fun HomeScreen(
@@ -114,6 +119,8 @@ fun HomeScreen(
     onDismissPowerKeeperDialog: () -> Unit,
     onNavigateToApps: () -> Unit,
     onCheckFcmPort: () -> Unit,
+    onProbeLatencyNow: () -> Unit,
+    onSelectSmartProfile: (SmartProfile) -> Unit,
     onRunEngineNow: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -134,6 +141,7 @@ fun HomeScreen(
     ) {
         item(key = "home_header") {
             HomeHeader(
+                romType = uiState.romType,
                 shizukuState = uiState.shizukuState,
                 isDarkTheme = uiState.isDarkTheme,
                 onToggleTheme = onToggleTheme,
@@ -158,9 +166,19 @@ fun HomeScreen(
             ObsidianHeroCard(
                 isEngineActive = uiState.isEngineActive,
                 pushMode = uiState.pushMode,
-                pushHealthPercent = uiState.pushHealthPercent,
+                fcmLatencyMs = uiState.fcmLatencyMs,
+                fcmPortReachable = uiState.fcmPortReachable,
+                isProbingLatency = uiState.isProbingLatency,
+                onProbeLatencyNow = onProbeLatencyNow,
                 onToggleEngineActive = onToggleEngineActive,
                 onSelectPushMode = onSelectPushMode
+            )
+        }
+
+        item(key = "smart_profiles_strip") {
+            SmartProfileSelectorStrip(
+                activeProfile = uiState.activeSmartProfile,
+                onSelectProfile = onSelectSmartProfile
             )
         }
 
@@ -205,6 +223,7 @@ fun HomeScreen(
 
 @Composable
 private fun HomeHeader(
+    romType: RomType,
     shizukuState: ShizukuState,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
@@ -217,6 +236,11 @@ private fun HomeHeader(
         ShizukuState.STOPPED -> stringResource(R.string.shizuku_status_stopped)
         ShizukuState.NO_PERMISSION -> stringResource(R.string.shizuku_status_permission)
     }
+    val romPrefix = if (romType == RomType.CHINA) {
+        stringResource(R.string.header_region_prefix)
+    } else {
+        stringResource(R.string.header_region_global)
+    }
 
     Row(
         modifier = Modifier
@@ -226,11 +250,36 @@ private fun HomeHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineLarge,
-                color = colors.primaryText
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colors.primaryText
+                )
+                Box(
+                    modifier = Modifier
+                        .testTag("home_rom_badge")
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = romType.badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = colors.primaryText,
+                        maxLines = 1
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -244,7 +293,7 @@ private fun HomeHeader(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "${stringResource(R.string.header_region_prefix)} • $shizukuSubtitle",
+                    text = "$romPrefix · $shizukuSubtitle",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mutedText,
                     maxLines = 1,
@@ -360,12 +409,14 @@ private fun ShizukuStatusBanner(
 private fun ObsidianHeroCard(
     isEngineActive: Boolean,
     pushMode: PushMode,
-    pushHealthPercent: Int,
+    fcmLatencyMs: Long?,
+    fcmPortReachable: Boolean?,
+    isProbingLatency: Boolean,
+    onProbeLatencyNow: () -> Unit,
     onToggleEngineActive: () -> Unit,
     onSelectPushMode: (PushMode) -> Unit
 ) {
     val colors = HyperPushTheme.colors
-    val shape = RoundedCornerShape(28.dp)
 
     val statusPillLabel = when {
         !isEngineActive -> stringResource(R.string.hero_pill_standby)
@@ -374,11 +425,19 @@ private fun ObsidianHeroCard(
         else -> stringResource(R.string.hero_pill_normal)
     }
 
-    val latencyLabel = when {
-        !isEngineActive -> stringResource(R.string.hero_speed_off)
-        pushMode == PushMode.MAX_PK_OFF || pushMode == PushMode.SHIZUKU ->
-            stringResource(R.string.hero_speed_shizuku)
-        else -> stringResource(R.string.hero_speed_normal)
+    val latencyPillText = when {
+        isProbingLatency -> stringResource(R.string.hero_latency_probing)
+        fcmLatencyMs != null && fcmPortReachable != false ->
+            stringResource(R.string.hero_latency_ms_fmt, fcmLatencyMs)
+        fcmPortReachable == false -> stringResource(R.string.hero_latency_offline)
+        else -> stringResource(R.string.hero_latency_probing)
+    }
+
+    val latencyDotColor = when {
+        isProbingLatency -> HeroTextMuted
+        fcmLatencyMs != null && fcmPortReachable != false -> HeroLiveDotGreen
+        fcmPortReachable == false -> HeroOfflineAmber
+        else -> HeroTextMuted
     }
 
     val dotPulseTransition = rememberInfiniteTransition(label = "hero_dot_pulse")
@@ -396,17 +455,19 @@ private fun ObsidianHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hero_status_card")
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(colors.heroStart, colors.heroEnd)
-                )
+            .sculptedCard(
+                cornerRadius = 30.dp,
+                isDark = colors.isDark,
+                style = SculptedStyle.OBSIDIAN
             )
-            .border(1.dp, colors.heroBorder, shape)
-            .padding(20.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Top Row: compact mode status pill on left, compact monospace metric on right
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(30.dp))
+                .padding(20.dp)
+        ) {
+            // Top Row: compact mode status pill on left, clickable live 5228 latency pill on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -438,16 +499,32 @@ private fun ObsidianHeroCard(
                     )
                 }
 
-                Text(
-                    text = "$latencyLabel · $pushHealthPercent%",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = if (isEngineActive) HeroTextPrimary else HeroTextMuted,
-                    maxLines = 1,
-                    modifier = Modifier.testTag("hero_metric_text")
-                )
+                Row(
+                    modifier = Modifier
+                        .testTag("hero_latency_pill")
+                        .clip(CircleShape)
+                        .background(HeroPillSurface)
+                        .clickable(enabled = !isProbingLatency, onClick = onProbeLatencyNow)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(latencyDotColor)
+                    )
+                    Text(
+                        text = latencyPillText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = if (fcmPortReachable == false) HeroTextMuted else HeroTextPrimary,
+                        maxLines = 1
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -793,6 +870,62 @@ private fun HeroModeSegment(
 }
 
 @Composable
+private fun SmartProfileSelectorStrip(
+    activeProfile: SmartProfile?,
+    onSelectProfile: (SmartProfile) -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("smart_profiles_card"),
+        cornerRadius = 22.dp,
+        style = SculptedStyle.COMPACT,
+        contentPadding = PaddingValues(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SmartProfile.entries.forEach { profile ->
+                val selected = activeProfile == profile
+                val bg by animateColorAsState(
+                    targetValue = if (selected) colors.pillSelectedBg else Color.Transparent,
+                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    label = "profile_pill_bg_${profile.id}"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) colors.pillSelectedText else colors.mutedText,
+                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    label = "profile_pill_fg_${profile.id}"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_pill_${profile.id}")
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(bg)
+                        .clickable { onSelectProfile(profile) }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = profile.displayName,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                        color = fg,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PowerKeeperConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
@@ -870,6 +1003,8 @@ private fun BentoMetricsRow(
                 .weight(1f)
                 .fillMaxHeight()
                 .testTag("bento_fcm_pulse_card"),
+            cornerRadius = 22.dp,
+            style = SculptedStyle.COMPACT,
             contentPadding = PaddingValues(16.dp)
         ) {
             Row(
@@ -953,6 +1088,8 @@ private fun BentoMetricsRow(
                 .weight(1f)
                 .fillMaxHeight()
                 .testTag("bento_guard_card"),
+            cornerRadius = 22.dp,
+            style = SculptedStyle.COMPACT,
             contentPadding = PaddingValues(16.dp)
         ) {
             Row(

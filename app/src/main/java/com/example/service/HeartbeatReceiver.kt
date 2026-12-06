@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.PowerManager
+import com.example.core.PushLatencyProber
 import com.example.core.PushMode
 import com.example.core.ShizukuShellExecutor
 import com.example.data.EngineCommandLog
@@ -35,10 +36,12 @@ class HeartbeatReceiver : BroadcastReceiver() {
             return
         }
 
-        // 1. Low-Battery Auto-Pause (<15% not charging -> pause & re-enable Doze once; >=20% or charging -> resume)
+        // 1. Low-Battery Auto-Pause (<threshold not charging -> pause & re-enable Doze once; >=threshold+5 or charging -> resume)
         if (prefs.isLowBatteryPauseEnabled()) {
+            val threshold = prefs.getLowBatteryThreshold()
+            val resumeThreshold = (threshold + 5).coerceAtMost(95)
             val (capacity, isCharging) = readBatteryState(appContext)
-            if (capacity in 0..14 && !isCharging) {
+            if (capacity in 0 until threshold && !isCharging) {
                 if (!prefs.isLowBatteryPaused()) {
                     prefs.setLowBatteryPaused(true)
                     prefs.appendCommandLog(
@@ -46,7 +49,7 @@ class HeartbeatReceiver : BroadcastReceiver() {
                             timestampMs = System.currentTimeMillis(),
                             command = "low_battery_pause ($capacity%)",
                             success = true,
-                            detail = "Paused below 15% • Doze restored"
+                            detail = "Paused below $threshold% • Doze restored"
                         )
                     )
                     if (ShizukuShellExecutor.isShizukuReady()) {
@@ -63,14 +66,14 @@ class HeartbeatReceiver : BroadcastReceiver() {
                 HyperPushService.scheduleNextHeartbeatAlarm(appContext)
                 return
             } else if (prefs.isLowBatteryPaused()) {
-                if (isCharging || capacity >= 20) {
+                if (isCharging || capacity >= resumeThreshold) {
                     prefs.setLowBatteryPaused(false)
                     prefs.appendCommandLog(
                         EngineCommandLog(
                             timestampMs = System.currentTimeMillis(),
                             command = "low_battery_resume ($capacity%)",
                             success = true,
-                            detail = if (isCharging) "Charging detected • resumed" else "Battery ≥20% • resumed"
+                            detail = if (isCharging) "Charging detected • resumed" else "Battery >=$resumeThreshold% • resumed"
                         )
                     )
                     if (prefs.isDisableDeepDoze() &&
@@ -87,7 +90,6 @@ class HeartbeatReceiver : BroadcastReceiver() {
                         }
                     }
                 } else {
-                    // Hysteresis band (15..19% not charging): stay paused until >= 20% or charging
                     HyperPushService.scheduleNextHeartbeatAlarm(appContext)
                     return
                 }
@@ -102,14 +104,21 @@ class HeartbeatReceiver : BroadcastReceiver() {
             return
         }
 
-        // 3. Screen-Aware Heartbeat: skip wake lock & broadcast while screen is ON
+        // 3. Screen-Aware Smart 5228 Watchdog: skip wake lock & probe while screen is ON
         val powerManager = appContext.getSystemService(PowerManager::class.java)
         val isScreenOn = runCatching { powerManager?.isInteractive == true }.getOrDefault(false)
         if (!isScreenOn) {
-            sendFcmHeartbeat(appContext, logToActivity = true)
+            val pendingResult = goAsync()
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    runSmart5228Watchdog(appContext, handoverDetail = null)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         }
 
-        // 4. Adaptive Heartbeat Interval (4 / 8 / 12 min)
+        // 4. Adaptive Heartbeat Interval (4 / 8 / 12 / 16 min)
         HyperPushService.scheduleNextHeartbeatAlarm(appContext)
     }
 
@@ -156,7 +165,94 @@ class HeartbeatReceiver : BroadcastReceiver() {
         private const val ACTION_GTALK_HEARTBEAT = "com.google.android.intent.action.GTALK_HEARTBEAT"
         private const val ACTION_MCS_HEARTBEAT = "com.google.android.intent.action.MCS_HEARTBEAT"
         private const val WAKE_LOCK_TAG = "HyperPush::HeartbeatWakeLock"
-        private const val WAKE_LOCK_TIMEOUT_MS = 2_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 4_000L
+        private const val FCM_PROBE_HOST = "mtalk.google.com"
+        private const val FCM_PROBE_PORT = 5228
+        private const val FCM_PROBE_TIMEOUT_MS = 1_500
+
+        suspend fun probeFcmPort5228(): Boolean =
+            PushLatencyProber.probeMtalk5228(timeoutMs = FCM_PROBE_TIMEOUT_MS).reachable
+
+        suspend fun runSmart5228Watchdog(
+            context: Context,
+            handoverDetail: String? = null
+        ): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val appContext = context.applicationContext
+            val powerManager = appContext.getSystemService(PowerManager::class.java)
+            val wakeLock = runCatching {
+                powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)?.apply {
+                    setReferenceCounted(false)
+                    acquire(WAKE_LOCK_TIMEOUT_MS)
+                }
+            }.getOrNull()
+
+            try {
+                var probe = PushLatencyProber.probeMtalk5228(timeoutMs = FCM_PROBE_TIMEOUT_MS)
+                val is5228Healthy = probe.reachable
+                val broadcastOk = dispatchHeartbeatBroadcasts(appContext)
+
+                if (!is5228Healthy && ShizukuShellExecutor.isShizukuReady()) {
+                    ShizukuShellExecutor.exec(
+                        command = "am broadcast -a com.google.android.gcm.CONNECTED",
+                        preferences = null,
+                        recordLog = false
+                    )
+                    // Re-probe latency right after heal attempt
+                    probe = PushLatencyProber.probeMtalk5228(timeoutMs = PushLatencyProber.DEFAULT_TIMEOUT_MS)
+                }
+
+                val prefs = HyperPushPreferences(appContext)
+                prefs.setLastFcmLatencyMs(probe.latencyMs)
+                val (count, ts) = prefs.recordHeartbeatPing()
+                prefs.recordTelemetryCycle(success = probe.reachable || broadcastOk, nowMs = ts)
+
+                val latencySuffix = probe.latencyMs?.let { "${it} ms" } ?: "Offline"
+                val logCommand = when {
+                    !is5228Healthy -> "FCM Socket Healed (5228)"
+                    !handoverDetail.isNullOrBlank() -> "5228 Healthy ($handoverDetail)"
+                    else -> "5228 Healthy · $latencySuffix"
+                }
+                val logDetail = when {
+                    !is5228Healthy && !handoverDetail.isNullOrBlank() ->
+                        "$handoverDetail • Reconnected ($latencySuffix · #$count)"
+                    !is5228Healthy ->
+                        "GTALK + MCS + GCM heal ($latencySuffix · #$count)"
+                    else ->
+                        "Keep-alive ping #$count today ($latencySuffix)"
+                }
+
+                prefs.appendCommandLog(
+                    EngineCommandLog(
+                        timestampMs = ts,
+                        command = logCommand,
+                        success = broadcastOk,
+                        detail = logDetail
+                    )
+                )
+                probe.reachable
+            } finally {
+                runCatching {
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
+                    }
+                }
+            }
+        }
+
+        private fun dispatchHeartbeatBroadcasts(context: Context): Boolean {
+            var ok = true
+            try {
+                context.sendBroadcast(Intent(ACTION_GTALK_HEARTBEAT))
+            } catch (_: Throwable) {
+                ok = false
+            }
+            try {
+                context.sendBroadcast(Intent(ACTION_MCS_HEARTBEAT))
+            } catch (_: Throwable) {
+                ok = false
+            }
+            return ok
+        }
 
         fun sendFcmHeartbeat(context: Context, logToActivity: Boolean = true): Pair<Int, Long> {
             val powerManager = context.getSystemService(PowerManager::class.java)
@@ -167,18 +263,8 @@ class HeartbeatReceiver : BroadcastReceiver() {
                 }
             }.getOrNull()
 
-            var broadcastSuccess = true
-            try {
-                try {
-                    context.sendBroadcast(Intent(ACTION_GTALK_HEARTBEAT))
-                } catch (_: Throwable) {
-                    broadcastSuccess = false
-                }
-                try {
-                    context.sendBroadcast(Intent(ACTION_MCS_HEARTBEAT))
-                } catch (_: Throwable) {
-                    broadcastSuccess = false
-                }
+            val broadcastSuccess = try {
+                dispatchHeartbeatBroadcasts(context)
             } finally {
                 runCatching {
                     if (wakeLock?.isHeld == true) {
