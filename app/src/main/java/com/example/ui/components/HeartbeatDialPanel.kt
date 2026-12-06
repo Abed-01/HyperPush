@@ -19,11 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -146,7 +142,7 @@ fun HeartbeatDialPanel(
                     )
 
                     DialStepperButton(
-                        icon = Icons.Rounded.Remove,
+                        icon = HyperIcons.MinusBold,
                         contentDescription = stringResource(R.string.cd_decrease_heartbeat),
                         enabled = clamped > DIAL_MIN_MINUTES,
                         onClick = { onIntervalChange((clamped - 1).coerceAtLeast(DIAL_MIN_MINUTES)) },
@@ -154,7 +150,7 @@ fun HeartbeatDialPanel(
                     )
 
                     DialStepperButton(
-                        icon = Icons.Rounded.Add,
+                        icon = HyperIcons.PlusBold,
                         contentDescription = stringResource(R.string.cd_increase_heartbeat),
                         enabled = clamped < DIAL_MAX_MINUTES,
                         onClick = { onIntervalChange((clamped + 1).coerceAtMost(DIAL_MAX_MINUTES)) },
@@ -185,10 +181,10 @@ fun HeartbeatDialPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SculptedIconWell(
-                            icon = Icons.Rounded.Bedtime,
+                            icon = HyperIcons.NightDoze,
                             active = sleepScheduleEnabled,
-                            size = 34.dp,
-                            iconSize = 18.dp
+                            size = 38.dp,
+                            iconSize = 19.dp
                         )
                         MonochromeSwitch(
                             checked = sleepScheduleEnabled,
@@ -228,10 +224,10 @@ fun HeartbeatDialPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SculptedIconWell(
-                            icon = Icons.Rounded.BatteryAlert,
+                            icon = HyperIcons.LowBatteryPause,
                             active = lowBatteryPauseEnabled,
-                            size = 34.dp,
-                            iconSize = 18.dp
+                            size = 38.dp,
+                            iconSize = 19.dp
                         )
                         MonochromeSwitch(
                             checked = lowBatteryPauseEnabled,
@@ -466,18 +462,27 @@ private fun DialStepperButton(
             .testTag(testTag)
             .minimumInteractiveComponentSize()
             .size(44.dp)
-            .clip(CircleShape)
-            .background(colors.subtleSurface)
-            .border(1.dp, colors.cardBorder, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .sculptedCard(
+                cornerRadius = 999.dp,
+                isDark = colors.isDark,
+                style = SculptedStyle.ELEVATED_CIRCLE
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) colors.primaryText else colors.mutedText.copy(alpha = 0.4f),
-            modifier = Modifier.size(19.dp)
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) colors.primaryText else colors.mutedText.copy(alpha = 0.4f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 

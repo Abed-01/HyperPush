@@ -162,8 +162,18 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putInt(KEY_LOW_BATTERY_THRESHOLD, thresholdPercent.coerceIn(10, 30)).apply()
     }
 
-    fun getActiveProfileId(): String =
-        prefs.getString(KEY_ACTIVE_PROFILE, DEFAULT_ACTIVE_PROFILE) ?: DEFAULT_ACTIVE_PROFILE
+    fun getActiveProfileId(): String {
+        val stored = prefs.getString(KEY_ACTIVE_PROFILE, null)
+        if (!stored.isNullOrBlank()) return stored
+        // If an existing user already saved customized settings prior to v4.0, highlight Custom
+        val hasCustomOverrides =
+            prefs.getString(KEY_DOZE_MODE_TYPE, DOZE_MODE_DEEP_ONLY) != DOZE_MODE_DEEP_ONLY ||
+                prefs.getInt(KEY_HEARTBEAT_INTERVAL_MINUTES, DEFAULT_HEARTBEAT_INTERVAL_MINUTES) != DEFAULT_HEARTBEAT_INTERVAL_MINUTES ||
+                prefs.getBoolean(KEY_RAM_TUNING_ENABLED, false) ||
+                !prefs.getBoolean(KEY_SLEEP_SCHEDULE_ENABLED, true) ||
+                !prefs.getBoolean(KEY_LOW_BATTERY_PAUSE_ENABLED, true)
+        return if (hasCustomOverrides) "custom" else DEFAULT_ACTIVE_PROFILE
+    }
 
     fun setActiveProfileId(profileId: String) {
         prefs.edit().putString(KEY_ACTIVE_PROFILE, profileId).apply()
@@ -179,6 +189,12 @@ class HyperPushPreferences(context: Context) {
     fun setLastFcmLatencyMs(latencyMs: Long?) {
         val stored = latencyMs?.coerceAtLeast(1L) ?: -1L
         prefs.edit().putLong(KEY_LAST_FCM_LATENCY_MS, stored).apply()
+    }
+
+    fun getLastFcmPort(): Int = prefs.getInt(KEY_LAST_FCM_PORT, 5228)
+
+    fun setLastFcmPort(port: Int) {
+        prefs.edit().putInt(KEY_LAST_FCM_PORT, port).apply()
     }
 
     fun getHeartbeatIntervalMinutes(): Int {
@@ -739,6 +755,7 @@ class HyperPushPreferences(context: Context) {
         const val KEY_PULSE_CYCLES = "fcm_pulse_cycles"
         const val KEY_TELEMETRY_UPDATED = "telemetry_updated"
         const val KEY_LAST_FCM_LATENCY_MS = "last_fcm_latency_ms"
+        const val KEY_LAST_FCM_PORT = "last_fcm_port"
         const val KEY_SCREEN_OFF_PUSH_COUNT_TODAY = "screen_off_push_count_today"
         private const val KEY_SCREEN_OFF_PUSH_DATE = "screen_off_push_date"
         private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"

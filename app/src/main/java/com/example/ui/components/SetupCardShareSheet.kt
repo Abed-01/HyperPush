@@ -93,6 +93,7 @@ private data class SetupCardSnapshot(
     val checksTotal: Int,
     val latencyLabel: String,
     val port5228Online: Boolean,
+    val fcmPort: Int,
     val engineSummary: String,
     val protectedAppsText: String,
     val lockedPushText: String,
@@ -127,11 +128,12 @@ fun SetupCardShareSheet(
         }
         val profileLabel = uiState.activeSmartProfile?.displayName ?: "Custom"
         val latencyMs = uiState.fcmLatencyMs
+        val activePort = uiState.fcmPort
         val online = latencyMs != null && uiState.fcmPortReachable != false
         val latencyPill = if (online && latencyMs != null) {
-            "${latencyMs} ms · 5228"
+            "${latencyMs} ms · $activePort"
         } else {
-            "Offline · 5228"
+            "Offline · $activePort"
         }
         val portValue = if (online && latencyMs != null) {
             "${latencyMs} ms"
@@ -149,6 +151,7 @@ fun SetupCardShareSheet(
             checksTotal = checks.size,
             latencyLabel = latencyPill,
             port5228Online = online,
+            fcmPort = activePort,
             engineSummary = "$modeLabel · $profileLabel",
             protectedAppsText = "${uiState.activeProtectedCount} apps",
             lockedPushText = "${uiState.screenOffPushCountToday} today",
@@ -458,7 +461,7 @@ private fun ObsidianSetupCardPreview(
                         modifier = Modifier.weight(1f)
                     )
                     ObsidianStatTile(
-                        label = "PORT 5228",
+                        label = "PORT ${snapshot.fcmPort}",
                         value = snapshot.portValueText,
                         modifier = Modifier.weight(1f)
                     )
@@ -751,7 +754,7 @@ private fun renderSetupCardBitmap(
         "ENGINE" to snapshot.engineSummary,
         "PROTECTED" to snapshot.protectedAppsText,
         "LOCKED PUSH" to snapshot.lockedPushText,
-        "PORT 5228" to snapshot.portValueText
+        "PORT ${snapshot.fcmPort}" to snapshot.portValueText
     )
 
     val tileLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

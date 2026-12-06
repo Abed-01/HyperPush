@@ -24,7 +24,8 @@ enum class SculptedStyle {
     COMPACT,
     OBSIDIAN,
     DIAL_CORE,
-    FLOATING_DOCK
+    FLOATING_DOCK,
+    ELEVATED_CIRCLE
 }
 
 private data class ShadowSpec(
@@ -35,9 +36,9 @@ private data class ShadowSpec(
 )
 
 /**
- * Custom dual-layer Sculpted Depth surface modifier rendered via native BlurMaskFilter shadows
- * plus directional gradients and subtle specular edges. Apply BEFORE any inner clip/padding so
- * outer diffused shadows never clip.
+ * Custom dual-layer Sculpted Depth surface modifier rendered via native Skia BlurMaskFilter
+ * shadows plus directional gradients and crisp specular edges. Always apply BEFORE any inner
+ * clip/padding so diffused shadows extend cleanly with zero edge clipping.
  */
 fun Modifier.sculptedCard(
     cornerRadius: Dp,
@@ -49,42 +50,51 @@ fun Modifier.sculptedCard(
 
     val shadows: List<ShadowSpec> = when (style) {
         SculptedStyle.MAJOR -> if (isDark) {
-            listOf(ShadowSpec(0.dp, 16.dp, 36.dp, Color.Black.copy(alpha = 0.62f)))
+            listOf(ShadowSpec(0.dp, 16.dp, 34.dp, Color.Black.copy(alpha = 0.66f)))
         } else {
             listOf(
-                ShadowSpec(9.dp, 13.dp, 26.dp, Color(0xFF0F172A).copy(alpha = 0.08f)),
-                ShadowSpec((-5).dp, (-5).dp, 16.dp, Color.White.copy(alpha = 0.95f))
+                ShadowSpec(8.dp, 12.dp, 22.dp, Color(0xFF0F172A).copy(alpha = 0.14f)),
+                ShadowSpec((-5).dp, (-5).dp, 14.dp, Color.White.copy(alpha = 0.98f))
             )
         }
 
         SculptedStyle.COMPACT -> if (isDark) {
-            listOf(ShadowSpec(0.dp, 10.dp, 24.dp, Color.Black.copy(alpha = 0.52f)))
+            listOf(ShadowSpec(0.dp, 10.dp, 22.dp, Color.Black.copy(alpha = 0.56f)))
         } else {
             listOf(
-                ShadowSpec(6.dp, 9.dp, 20.dp, Color(0xFF0F172A).copy(alpha = 0.068f)),
-                ShadowSpec((-4).dp, (-4).dp, 12.dp, Color.White.copy(alpha = 0.92f))
+                ShadowSpec(5.dp, 8.dp, 16.dp, Color(0xFF0F172A).copy(alpha = 0.12f)),
+                ShadowSpec((-4).dp, (-4).dp, 10.dp, Color.White.copy(alpha = 0.96f))
             )
         }
 
         SculptedStyle.OBSIDIAN -> if (isDark) {
-            listOf(ShadowSpec(0.dp, 20.dp, 44.dp, Color.Black.copy(alpha = 0.72f)))
+            listOf(ShadowSpec(0.dp, 20.dp, 42.dp, Color.Black.copy(alpha = 0.76f)))
         } else {
-            listOf(ShadowSpec(0.dp, 18.dp, 38.dp, Color(0xFF0F172A).copy(alpha = 0.24f)))
+            listOf(ShadowSpec(0.dp, 16.dp, 34.dp, Color(0xFF0F172A).copy(alpha = 0.28f)))
         }
 
         SculptedStyle.DIAL_CORE -> if (isDark) {
-            listOf(ShadowSpec(0.dp, 18.dp, 42.dp, Color.Black.copy(alpha = 0.72f)))
+            listOf(ShadowSpec(0.dp, 18.dp, 40.dp, Color.Black.copy(alpha = 0.74f)))
         } else {
             listOf(
-                ShadowSpec(10.dp, 14.dp, 32.dp, Color(0xFF0F172A).copy(alpha = 0.11f)),
-                ShadowSpec((-6).dp, (-6).dp, 18.dp, Color.White.copy(alpha = 0.96f))
+                ShadowSpec(8.dp, 12.dp, 24.dp, Color(0xFF0F172A).copy(alpha = 0.17f)),
+                ShadowSpec((-6).dp, (-6).dp, 14.dp, Color.White)
             )
         }
 
         SculptedStyle.FLOATING_DOCK -> if (isDark) {
-            listOf(ShadowSpec(0.dp, 18.dp, 40.dp, Color.Black.copy(alpha = 0.75f)))
+            listOf(ShadowSpec(0.dp, 18.dp, 38.dp, Color.Black.copy(alpha = 0.78f)))
         } else {
-            listOf(ShadowSpec(0.dp, 16.dp, 36.dp, Color(0xFF0F172A).copy(alpha = 0.16f)))
+            listOf(ShadowSpec(0.dp, 14.dp, 32.dp, Color(0xFF0F172A).copy(alpha = 0.18f)))
+        }
+
+        SculptedStyle.ELEVATED_CIRCLE -> if (isDark) {
+            listOf(ShadowSpec(0.dp, 6.dp, 14.dp, Color.Black.copy(alpha = 0.54f)))
+        } else {
+            listOf(
+                ShadowSpec(3.dp, 5.dp, 12.dp, Color(0xFF0F172A).copy(alpha = 0.12f)),
+                ShadowSpec((-2).dp, (-2).dp, 8.dp, Color.White.copy(alpha = 0.96f))
+            )
         }
     }
 
@@ -186,6 +196,20 @@ fun Modifier.sculptedCard(
                 colors = listOf(Color(0xF0FFFFFF), Color(0xF0FFFFFF))
             )
         }
+
+        SculptedStyle.ELEVATED_CIRCLE -> if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(Color(0xFF21212A), Color(0xFF1A1A21)),
+                start = gradStart,
+                end = gradEnd
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA)),
+                start = gradStart,
+                end = gradEnd
+            )
+        }
     }
 
     val cr = CornerRadius(radiusPx, radiusPx)
@@ -194,7 +218,7 @@ fun Modifier.sculptedCard(
         cornerRadius = cr
     )
 
-    // 3. Render 1dp border / top specular specular rim
+    // 3. Render 1dp crisp specular rim border
     val strokePx = 1.dp.toPx()
     val halfStroke = strokePx / 2f
     val borderInsetTopLeft = Offset(halfStroke, halfStroke)
@@ -210,7 +234,7 @@ fun Modifier.sculptedCard(
     when (style) {
         SculptedStyle.MAJOR -> if (isDark) {
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.075f),
+                color = Color.White.copy(alpha = 0.08f),
                 topLeft = borderInsetTopLeft,
                 size = borderInsetSize,
                 cornerRadius = borderCorner,
@@ -220,9 +244,9 @@ fun Modifier.sculptedCard(
             drawRoundRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.96f),
-                        Color.White.copy(alpha = 0.25f),
-                        Color(0xFF0F172A).copy(alpha = 0.03f)
+                        Color.White,
+                        Color.White.copy(alpha = 0.35f),
+                        Color(0xFF0F172A).copy(alpha = 0.05f)
                     )
                 ),
                 topLeft = borderInsetTopLeft,
@@ -234,7 +258,7 @@ fun Modifier.sculptedCard(
 
         SculptedStyle.COMPACT -> if (isDark) {
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.07f),
+                color = Color.White.copy(alpha = 0.075f),
                 topLeft = borderInsetTopLeft,
                 size = borderInsetSize,
                 cornerRadius = borderCorner,
@@ -244,9 +268,9 @@ fun Modifier.sculptedCard(
             drawRoundRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.94f),
-                        Color.White.copy(alpha = 0.20f),
-                        Color(0xFF0F172A).copy(alpha = 0.025f)
+                        Color.White,
+                        Color.White.copy(alpha = 0.30f),
+                        Color(0xFF0F172A).copy(alpha = 0.05f)
                     )
                 ),
                 topLeft = borderInsetTopLeft,
@@ -282,7 +306,7 @@ fun Modifier.sculptedCard(
 
         SculptedStyle.DIAL_CORE -> if (isDark) {
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.08f),
+                color = Color.White.copy(alpha = 0.09f),
                 topLeft = borderInsetTopLeft,
                 size = borderInsetSize,
                 cornerRadius = borderCorner,
@@ -290,13 +314,7 @@ fun Modifier.sculptedCard(
             )
         } else {
             drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.96f),
-                        Color.White.copy(alpha = 0.25f),
-                        Color(0xFF0F172A).copy(alpha = 0.03f)
-                    )
-                ),
+                color = Color.White,
                 topLeft = borderInsetTopLeft,
                 size = borderInsetSize,
                 cornerRadius = borderCorner,
@@ -316,7 +334,30 @@ fun Modifier.sculptedCard(
             drawRoundRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.96f),
+                        Color.White,
+                        Color(0xFF0F172A).copy(alpha = 0.06f)
+                    )
+                ),
+                topLeft = borderInsetTopLeft,
+                size = borderInsetSize,
+                cornerRadius = borderCorner,
+                style = Stroke(width = strokePx)
+            )
+        }
+
+        SculptedStyle.ELEVATED_CIRCLE -> if (isDark) {
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.09f),
+                topLeft = borderInsetTopLeft,
+                size = borderInsetSize,
+                cornerRadius = borderCorner,
+                style = Stroke(width = strokePx)
+            )
+        } else {
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White,
                         Color(0xFF0F172A).copy(alpha = 0.05f)
                     )
                 ),

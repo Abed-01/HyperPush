@@ -63,6 +63,7 @@ fun LiveConsoleCard(
     totalPingsToday: Int,
     dozeStatusLabel: String,
     fcmPortReachable: Boolean?,
+    fcmPort: Int = 5228,
     logs: List<EngineCommandLog>,
     isExecuting: Boolean,
     onRunNowClick: () -> Unit,
@@ -109,8 +110,8 @@ fun LiveConsoleCard(
         null -> HeroTextMuted
     }
     val portLabel = when (fcmPortReachable) {
-        true -> stringResource(R.string.port_5228_ok)
-        false -> stringResource(R.string.port_5228_err)
+        true -> stringResource(R.string.port_ok_fmt, fcmPort)
+        false -> stringResource(R.string.port_err_fmt, fcmPort)
         null -> stringResource(R.string.port_5228_checking)
     }
 

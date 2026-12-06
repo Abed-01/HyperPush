@@ -35,35 +35,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.Autorenew
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Contacts
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DoNotDisturbOn
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NorthEast
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PhoneInTalk
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -98,8 +71,11 @@ import com.example.ui.components.FeaturePickerType
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HeartbeatDialPanel
 import com.example.ui.components.HyperCard
+import com.example.ui.components.HyperIcons
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
+import com.example.ui.components.ObsidianGroupIconWell
+import com.example.ui.components.SculptedChevronWell
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.theme.HyperPushTheme
@@ -180,9 +156,9 @@ fun SettingsScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
+            start = 18.dp,
+            end = 18.dp,
+            top = contentPadding.calculateTopPadding() + 14.dp,
             bottom = contentPadding.calculateBottomPadding() + 48.dp
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -246,7 +222,7 @@ fun SettingsScreen(
             // Group 1 — China to Global (or HyperOS Toolkit on Global ROM) — COLLAPSED by default
             item(key = "group_china_to_global") {
                 CollapsibleSettingsGroupCard(
-                    icon = Icons.Rounded.Public,
+                    icon = HyperIcons.GroupChinaGlobal,
                     title = if (isChinaRom) {
                         stringResource(R.string.settings_group_china_global)
                     } else {
@@ -260,7 +236,7 @@ fun SettingsScreen(
                     if (isChinaRom) {
                         // 1. CN Bloatware Cleaner + Open pill (China ROM only)
                         SettingsActionRow(
-                            icon = Icons.Rounded.CleaningServices,
+                            icon = HyperIcons.CnBloatCleaner,
                             title = stringResource(R.string.settings_cn_debloater_title),
                             subtitle = stringResource(R.string.settings_cn_debloater_desc),
                             actionLabel = stringResource(R.string.settings_action_open),
@@ -272,7 +248,7 @@ fun SettingsScreen(
 
                     // 2. Download Guard + Apps (N) + Switch
                     SettingsFeatureToggleRow(
-                        icon = Icons.Rounded.Download,
+                        icon = HyperIcons.DownloadGuard,
                         title = stringResource(R.string.settings_download_guard_short),
                         subtitle = stringResource(R.string.settings_download_guard_sub),
                         appCount = uiState.downloadGuardApps.size,
@@ -286,7 +262,7 @@ fun SettingsScreen(
 
                     // 3. Incoming Call Wake + Apps (N) + Switch
                     SettingsFeatureToggleRow(
-                        icon = Icons.Rounded.PhoneInTalk,
+                        icon = HyperIcons.IncomingCallWake,
                         title = stringResource(R.string.settings_call_wake_short),
                         subtitle = stringResource(R.string.settings_call_wake_sub),
                         appCount = uiState.callWakeApps.size,
@@ -300,7 +276,7 @@ fun SettingsScreen(
 
                     // 4. Prevent App Freeze + Apps (N) + Switch
                     SettingsFeatureToggleRow(
-                        icon = Icons.Rounded.AcUnit,
+                        icon = HyperIcons.PreventAppFreeze,
                         title = stringResource(R.string.settings_prevent_freeze_title),
                         subtitle = stringResource(R.string.settings_prevent_freeze_sub),
                         appCount = uiState.antiFreezeApps.size,
@@ -314,7 +290,7 @@ fun SettingsScreen(
 
                     // 5. On-Demand Contacts + Apps (N) + Sync pill + Switch
                     SettingsFeatureToggleRow(
-                        icon = Icons.Rounded.Contacts,
+                        icon = HyperIcons.OnDemandContacts,
                         title = stringResource(R.string.settings_contacts_short),
                         subtitle = stringResource(R.string.settings_contacts_sub),
                         appCount = uiState.contactsGuardApps.size,
@@ -331,7 +307,7 @@ fun SettingsScreen(
 
                     // 6. Photos & Drive Sync + Apps (N) + Switch
                     SettingsFeatureToggleRow(
-                        icon = Icons.Rounded.CloudUpload,
+                        icon = HyperIcons.PhotosDriveSync,
                         title = stringResource(R.string.settings_cloud_backup_title),
                         subtitle = stringResource(R.string.settings_cloud_backup_sub),
                         appCount = uiState.cloudBackupApps.size,
@@ -345,7 +321,7 @@ fun SettingsScreen(
 
                     // 7. Gboard in Passwords + Switch
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.Keyboard,
+                        icon = HyperIcons.GboardPasswords,
                         title = stringResource(R.string.settings_gboard_passwords_title),
                         subtitle = stringResource(R.string.settings_gboard_passwords_sub),
                         checked = uiState.gboardInPasswordsEnabled,
@@ -356,7 +332,7 @@ fun SettingsScreen(
 
                     // 8. SMS OTP Auto-Fill + Switch
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.Sms,
+                        icon = HyperIcons.SmsOtpAutoFill,
                         title = stringResource(R.string.settings_sms_otp_title),
                         subtitle = stringResource(R.string.settings_sms_otp_sub),
                         checked = uiState.smsOtpAutoFillEnabled,
@@ -369,7 +345,7 @@ fun SettingsScreen(
             // Group 2 — Battery & Engine — COLLAPSED by default
             item(key = "group_battery_engine") {
                 CollapsibleSettingsGroupCard(
-                    icon = Icons.Rounded.Bolt,
+                    icon = HyperIcons.GroupBatteryEngine,
                     title = stringResource(R.string.settings_group_battery_engine),
                     badgeText = if (uiState.dozeModeType == HyperPushPreferences.DOZE_MODE_ALL) {
                         stringResource(R.string.settings_doze_all)
@@ -383,7 +359,7 @@ fun SettingsScreen(
                     // 1. Night Doze Schedule + start/end hour picker pills
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsSimpleToggleRow(
-                            icon = Icons.Rounded.Bedtime,
+                            icon = HyperIcons.NightDoze,
                             title = stringResource(R.string.settings_night_doze_title),
                             subtitle = stringResource(
                                 R.string.settings_night_doze_range_fmt,
@@ -398,7 +374,7 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 42.dp),
+                                    .padding(start = 48.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CompactChipButton(
@@ -426,7 +402,7 @@ fun SettingsScreen(
 
                     // 2. Low-Battery Pause
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.BatteryAlert,
+                        icon = HyperIcons.LowBatteryPause,
                         title = stringResource(R.string.settings_low_battery_short),
                         subtitle = stringResource(
                             R.string.settings_low_battery_threshold_fmt,
@@ -440,7 +416,7 @@ fun SettingsScreen(
 
                     // 3. Wi-Fi Always-On
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.Wifi,
+                        icon = HyperIcons.WifiAlwaysOn,
                         title = stringResource(R.string.settings_wifi_short),
                         subtitle = stringResource(R.string.settings_wifi_sub),
                         checked = uiState.wifiAlwaysOnEnabled,
@@ -451,7 +427,7 @@ fun SettingsScreen(
 
                     // 4. Auto-Reapply Shizuku
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.Autorenew,
+                        icon = HyperIcons.AutoReapplyShizuku,
                         title = stringResource(R.string.settings_auto_reapply_short),
                         subtitle = stringResource(R.string.settings_auto_reapply_sub),
                         checked = uiState.autoReapplyOnShizuku,
@@ -462,7 +438,7 @@ fun SettingsScreen(
 
                     // 5. Google FCM Stack Lock
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.NotificationsActive,
+                        icon = HyperIcons.FcmStackLock,
                         title = stringResource(R.string.settings_fcm_lock_short),
                         subtitle = stringResource(R.string.settings_fcm_lock_sub),
                         checked = uiState.googleFcmLock,
@@ -480,10 +456,10 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SculptedIconWell(
-                            icon = Icons.Rounded.DoNotDisturbOn,
+                            icon = HyperIcons.DozeLevel,
                             active = true,
-                            size = 32.dp,
-                            iconSize = 16.dp
+                            size = 38.dp,
+                            iconSize = 19.dp
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -506,7 +482,7 @@ fun SettingsScreen(
 
                     // 7. RAM Killer Tuning (OFF by default)
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.Memory,
+                        icon = HyperIcons.RamTuning,
                         title = stringResource(R.string.settings_ram_tuning_short),
                         subtitle = stringResource(R.string.settings_ram_tuning_sub),
                         checked = uiState.ramTuningEnabled,
@@ -517,7 +493,7 @@ fun SettingsScreen(
 
                     // 8. Disable App Standby (ON by default)
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.Security,
+                        icon = HyperIcons.DisableAppStandby,
                         title = stringResource(R.string.settings_disable_app_standby_title),
                         subtitle = stringResource(R.string.settings_disable_app_standby_sub),
                         checked = uiState.disableAppStandbyEnabled,
@@ -528,7 +504,7 @@ fun SettingsScreen(
 
                     // 9. Bypass Phantom Killer (ON by default)
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.Backup,
+                        icon = HyperIcons.BypassPhantomKiller,
                         title = stringResource(R.string.settings_bypass_phantom_killer_title),
                         subtitle = stringResource(R.string.settings_bypass_phantom_killer_sub),
                         checked = uiState.bypassPhantomKillerEnabled,
@@ -541,7 +517,7 @@ fun SettingsScreen(
             // Group 3 — System, Updates & Support — EXPANDED by default
             item(key = "group_system_updates") {
                 CollapsibleSettingsGroupCard(
-                    icon = Icons.Rounded.Tune,
+                    icon = HyperIcons.GroupSystemSupport,
                     title = stringResource(R.string.settings_group_system_support),
                     badgeText = "v${BuildConfig.VERSION_NAME}",
                     expanded = openGroup == "system",
@@ -550,7 +526,7 @@ fun SettingsScreen(
                 ) {
                     // 1. Dark Theme
                     SettingsSimpleToggleRow(
-                        icon = Icons.Rounded.DarkMode,
+                        icon = HyperIcons.DarkTheme,
                         title = stringResource(R.string.settings_dark_theme_title),
                         subtitle = stringResource(R.string.settings_dark_theme_desc),
                         checked = uiState.isDarkTheme,
@@ -568,10 +544,10 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SculptedIconWell(
-                            icon = Icons.Rounded.SaveAlt,
+                            icon = HyperIcons.ConfigBackup,
                             active = true,
-                            size = 32.dp,
-                            iconSize = 16.dp
+                            size = 38.dp,
+                            iconSize = 19.dp
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -609,10 +585,10 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SculptedIconWell(
-                            icon = Icons.Rounded.SystemUpdate,
+                            icon = HyperIcons.CheckUpdates,
                             active = true,
-                            size = 32.dp,
-                            iconSize = 16.dp
+                            size = 38.dp,
+                            iconSize = 19.dp
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -647,7 +623,7 @@ fun SettingsScreen(
 
                     // 4. Telegram Support Channel
                     SettingsExternalLinkRow(
-                        icon = Icons.AutoMirrored.Rounded.Send,
+                        icon = HyperIcons.SupportChannel,
                         title = stringResource(R.string.settings_support_channel_title),
                         subtitle = stringResource(R.string.settings_support_channel_sub),
                         onClick = { openExternalUrl(context, TELEGRAM_SUPPORT_CHANNEL_URL) },
@@ -657,7 +633,7 @@ fun SettingsScreen(
 
                     // 5. Telegram Discussion Group
                     SettingsExternalLinkRow(
-                        icon = Icons.Rounded.ChatBubbleOutline,
+                        icon = HyperIcons.DiscussionGroup,
                         title = stringResource(R.string.settings_discussion_group_title),
                         subtitle = stringResource(R.string.settings_discussion_group_sub),
                         onClick = { openExternalUrl(context, TELEGRAM_DISCUSSION_GROUP_URL) },
@@ -795,14 +771,13 @@ private fun CollapsibleSettingsGroupCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                SculptedIconWell(
+                ObsidianGroupIconWell(
                     icon = icon,
-                    active = true,
-                    size = 36.dp,
-                    iconSize = 18.dp
+                    size = 40.dp,
+                    iconSize = 19.dp
                 )
                 Text(
                     text = title,
@@ -828,15 +803,8 @@ private fun CollapsibleSettingsGroupCard(
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                tint = colors.mutedText,
-                modifier = Modifier
-                    .size(22.dp)
-                    .rotate(chevronAngle)
-            )
+            Spacer(modifier = Modifier.width(8.dp))
+            SculptedChevronWell(rotationDegrees = chevronAngle)
         }
 
         AnimatedVisibility(
@@ -875,8 +843,8 @@ private fun SettingsActionRow(
         SculptedIconWell(
             icon = icon,
             active = true,
-            size = 32.dp,
-            iconSize = 16.dp
+            size = 38.dp,
+            iconSize = 19.dp
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -935,8 +903,8 @@ private fun SettingsFeatureToggleRow(
             SculptedIconWell(
                 icon = icon,
                 active = checked,
-                size = 32.dp,
-                iconSize = 16.dp
+                size = 38.dp,
+                iconSize = 19.dp
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -963,7 +931,7 @@ private fun SettingsFeatureToggleRow(
         }
 
         Row(
-            modifier = Modifier.padding(start = 42.dp),
+            modifier = Modifier.padding(start = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1004,8 +972,8 @@ private fun SettingsSimpleToggleRow(
         SculptedIconWell(
             icon = icon,
             active = checked,
-            size = 32.dp,
-            iconSize = 16.dp
+            size = 38.dp,
+            iconSize = 19.dp
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1130,7 +1098,7 @@ private fun GroupRowDivider() {
     val colors = HyperPushTheme.colors
     HorizontalDivider(
         color = colors.divider,
-        modifier = Modifier.padding(start = 42.dp, top = 8.dp, bottom = 8.dp)
+        modifier = Modifier.padding(start = 48.dp, top = 8.dp, bottom = 8.dp)
     )
 }
 
@@ -1235,8 +1203,8 @@ private fun SettingsExternalLinkRow(
         SculptedIconWell(
             icon = icon,
             active = true,
-            size = 32.dp,
-            iconSize = 16.dp
+            size = 38.dp,
+            iconSize = 19.dp
         )
 
         Column(modifier = Modifier.weight(1f)) {

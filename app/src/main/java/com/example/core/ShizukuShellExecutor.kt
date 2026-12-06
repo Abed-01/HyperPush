@@ -38,6 +38,8 @@ data class PushDiagnosticResult(
     val gmsInstalled: Boolean = false,
     val gsfInstalled: Boolean = false,
     val port5228Reachable: Boolean = false,
+    val fcmLatencyMs: Long? = null,
+    val fcmPort: Int = PushLatencyProber.DEFAULT_PORT,
     val dozeDisabled: Boolean = false,
     val dozeLabel: String = "UNK"
 )
@@ -166,17 +168,11 @@ object ShizukuShellExecutor {
     suspend fun checkFcmSocketReachable(
         preferences: HyperPushPreferences? = null
     ): Boolean = withContext(Dispatchers.IO) {
-        val socket = Socket()
-        val reachable = try {
-            socket.connect(InetSocketAddress("mtalk.google.com", 5228), 1_500)
-            socket.isConnected
-        } catch (_: Throwable) {
-            false
-        } finally {
-            runCatching { socket.close() }
-        }
-        preferences?.recordTelemetryCycle(success = reachable)
-        reachable
+        val probe = PushLatencyProber.probeMtalk5228()
+        preferences?.setLastFcmLatencyMs(probe.latencyMs)
+        preferences?.setLastFcmPort(probe.port)
+        preferences?.recordTelemetryCycle(success = probe.reachable, nowMs = probe.timestampMs)
+        probe.reachable
     }
 
     private val newProcessMethod: Method? by lazy {
@@ -956,10 +952,13 @@ object ShizukuShellExecutor {
     }
 
     /**
-     * Grants Android full-screen call & lock-screen wake appops plus MIUI Show-on-Lock-Screen (10020)
-     * and Background Pop-Up (10021) ops for a single app/user.
+     * Permanent overnight Incoming Call Wake protection:
+     * 1. Auto anti-freeze + standby exemption (exempted -> active fallback, deviceidle whitelist,
+     *    RUN_IN_BACKGROUND, RUN_ANY_IN_BACKGROUND) so HyperOS millet freezer never kills the app overnight.
+     * 2. Enforces all Android & MIUI lock-screen full-screen wake flags (USE_FULL_SCREEN_INTENT,
+     *    WAKE_LOCK, START_FOREGROUND, SYSTEM_ALERT_WINDOW, 10020, 10021, TURN_SCREEN_ON).
      */
-    suspend fun applyCallWakeForApp(
+    suspend fun applyIncomingCallWake(
         pkg: String,
         userId: Int = AppTargetKey.USER_PRIMARY,
         preferences: HyperPushPreferences? = null
@@ -971,18 +970,35 @@ object ShizukuShellExecutor {
             )
         }
 
+        // 1. Anti-Freeze + Standby Exemption so HyperOS overnight freezer never suspends the app
+        setStandbyBucketExemptOrActive(
+            pkg = pkg,
+            userId = userId,
+            preferences = preferences,
+            recordLog = false
+        )
+        exec("dumpsys deviceidle whitelist +$pkg", preferences, recordLog = false)
+        exec("cmd appops set --user $userId $pkg RUN_IN_BACKGROUND allow", preferences, recordLog = false)
+        exec("cmd appops set --user $userId $pkg RUN_ANY_IN_BACKGROUND allow", preferences, recordLog = false)
+
+        // 2. Enforce ALL lock-screen full-screen wake flags
         val fullScreenRes = exec(
             "cmd appops set --user $userId $pkg USE_FULL_SCREEN_INTENT allow",
             preferences,
             recordLog = false
         )
         exec(
-            "cmd appops set --user $userId $pkg SYSTEM_ALERT_WINDOW allow",
+            "cmd appops set --user $userId $pkg WAKE_LOCK allow",
             preferences,
             recordLog = false
         )
         exec(
-            "cmd appops set --user $userId $pkg WAKE_LOCK allow",
+            "cmd appops set --user $userId $pkg START_FOREGROUND allow",
+            preferences,
+            recordLog = false
+        )
+        exec(
+            "cmd appops set --user $userId $pkg SYSTEM_ALERT_WINDOW allow",
             preferences,
             recordLog = false
         )
@@ -1010,13 +1026,21 @@ object ShizukuShellExecutor {
         )
     }
 
+    suspend fun applyCallWakeForApp(
+        pkg: String,
+        userId: Int = AppTargetKey.USER_PRIMARY,
+        preferences: HyperPushPreferences? = null
+    ): CallWakeResult = applyIncomingCallWake(pkg = pkg, userId = userId, preferences = preferences)
+
     /**
-     * Incoming Call Wake: applies full-screen & lock-screen ring/pop-up ops ONLY to selected Call Wake apps.
+     * Incoming Call Wake: applies anti-freeze exemption + full-screen & lock-screen ring/pop-up ops
+     * ONLY to selected Call Wake apps (supporting both user 0 and Dual --user 999).
      */
     suspend fun applyCallWakeFix(
         enabled: Boolean,
         selectedAppKeys: Set<String>,
-        preferences: HyperPushPreferences? = null
+        preferences: HyperPushPreferences? = null,
+        silentReapply: Boolean = false
     ): CallWakeBatchResult = withContext(Dispatchers.IO) {
         if (!isShizukuReady() || selectedAppKeys.isEmpty()) {
             return@withContext CallWakeBatchResult(
@@ -1030,7 +1054,7 @@ object ShizukuShellExecutor {
             for (rawKey in selectedAppKeys) {
                 val (userId, pkg) = AppTargetKey.parse(rawKey)
                 if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
-                perAppResults[rawKey] = applyCallWakeForApp(
+                perAppResults[rawKey] = applyIncomingCallWake(
                     pkg = pkg,
                     userId = userId,
                     preferences = preferences
@@ -1041,12 +1065,16 @@ object ShizukuShellExecutor {
             preferences?.appendCommandLog(
                 EngineCommandLog(
                     timestampMs = System.currentTimeMillis(),
-                    command = "call-wake --allow (${perAppResults.size})",
+                    command = if (silentReapply) {
+                        "call-wake --reapply (${perAppResults.size})"
+                    } else {
+                        "call-wake --allow (${perAppResults.size})"
+                    },
                     success = true,
                     detail = if (allMiuiGranted) {
-                        "Full-screen & MIUI lock-screen granted"
+                        "Anti-freeze & lock-screen call wake locked"
                     } else {
-                        "Full-screen set; MIUI lock-screen needs manual permission"
+                        "Anti-freeze & full-screen set; MIUI popup needs permission"
                     }
                 )
             )
@@ -1454,8 +1482,12 @@ object ShizukuShellExecutor {
             val gsfDeferred = async {
                 isPackageInstalledAndEnabled(context, "com.google.android.gsf")
             }
-            val portDeferred = async {
-                checkFcmSocketReachable(preferences)
+            val probeDeferred = async {
+                val probe = PushLatencyProber.probeMtalk5228()
+                preferences?.setLastFcmLatencyMs(probe.latencyMs)
+                preferences?.setLastFcmPort(probe.port)
+                preferences?.recordTelemetryCycle(success = probe.reachable, nowMs = probe.timestampMs)
+                probe
             }
             val dozeDeferred = async {
                 if (isShizukuReady()) {
@@ -1467,7 +1499,7 @@ object ShizukuShellExecutor {
 
             val gmsOk = gmsDeferred.await()
             val gsfOk = gsfDeferred.await()
-            val portOk = portDeferred.await()
+            val probe = probeDeferred.await()
             val dozeLabel = dozeDeferred.await()
             val dozeOff = dozeLabel.equals("DEEP OFF", ignoreCase = true) ||
                 dozeLabel.equals("ALL OFF", ignoreCase = true) ||
@@ -1476,7 +1508,9 @@ object ShizukuShellExecutor {
             PushDiagnosticResult(
                 gmsInstalled = gmsOk,
                 gsfInstalled = gsfOk,
-                port5228Reachable = portOk,
+                port5228Reachable = probe.reachable,
+                fcmLatencyMs = probe.latencyMs,
+                fcmPort = probe.port,
                 dozeDisabled = dozeOff,
                 dozeLabel = dozeLabel
             )

@@ -198,6 +198,7 @@ data class HyperPushUiState(
     val savedCleanedBloatPackages: Set<String> = emptySet(),
     val romType: RomType = RomType.CHINA,
     val fcmLatencyMs: Long? = null,
+    val fcmPort: Int = PushLatencyProber.DEFAULT_PORT,
     val isProbingLatency: Boolean = false,
     val activeProfileId: String = HyperPushPreferences.DEFAULT_ACTIVE_PROFILE,
     val lowBatteryThreshold: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD
@@ -346,6 +347,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
             romType = RomDetector.detect(appContext).type,
             fcmLatencyMs = preferences.getLastFcmLatencyMs(),
+            fcmPort = preferences.getLastFcmPort(),
             activeProfileId = preferences.getActiveProfileId(),
             lowBatteryThreshold = preferences.getLowBatteryThreshold()
         )
@@ -365,6 +367,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             key == HyperPushPreferences.KEY_PULSE_CYCLES ||
             key == HyperPushPreferences.KEY_TELEMETRY_UPDATED ||
             key == HyperPushPreferences.KEY_LAST_FCM_LATENCY_MS ||
+            key == HyperPushPreferences.KEY_LAST_FCM_PORT ||
             key == HyperPushPreferences.KEY_SCREEN_OFF_PUSH_COUNT_TODAY
         ) {
             refreshTelemetryFromPrefs()
@@ -414,6 +417,10 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                         refreshStandbyBuckets()
                         res
                     }
+                } else if (preferences.isCallWakeFixEnabled() && preferences.getCallWakeApps().isNotEmpty()) {
+                    viewModelScope.launch {
+                        engineController.reapplyCallWakeSilently()
+                    }
                 }
             }
         } else {
@@ -440,6 +447,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     it.copy(
                         pushDiagnostic = diag,
                         fcmPortReachable = diag.port5228Reachable,
+                        fcmLatencyMs = diag.fcmLatencyMs ?: it.fcmLatencyMs,
+                        fcmPort = diag.fcmPort,
                         dozeStatusLabel = diag.dozeLabel,
                         fcmPulseBars = preferences.getRecentPulseCycles(),
                         weeklyDelivery = loadWeeklyDeliveryPoints()
@@ -474,14 +483,16 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 val res = PushLatencyProber.probeMtalk5228()
                 preferences.setLastFcmLatencyMs(res.latencyMs)
+                preferences.setLastFcmPort(res.port)
                 preferences.recordTelemetryCycle(success = res.reachable, nowMs = res.timestampMs)
                 if (logToConsole) {
                     preferences.appendCommandLog(
                         EngineCommandLog(
                             timestampMs = res.timestampMs,
-                            command = "probe mtalk.google.com:5228",
+                            command = "probe mtalk.google.com:${res.port}",
                             success = res.reachable,
-                            detail = res.latencyMs?.let { "TCP connected in $it ms" } ?: "Port 5228 unreachable"
+                            detail = res.latencyMs?.let { "TCP connected in $it ms (port ${res.port})" }
+                                ?: "FCM ports unreachable"
                         )
                     )
                 }
@@ -489,6 +500,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     it.copy(
                         fcmPortReachable = res.reachable,
                         fcmLatencyMs = res.latencyMs,
+                        fcmPort = res.port,
                         fcmPulseBars = preferences.getRecentPulseCycles(),
                         weeklyDelivery = loadWeeklyDeliveryPoints(),
                         recentCommandLogs = preferences.getRecentCommandLogs()
@@ -539,6 +551,10 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 message = "Applied ${profile.displayName} profile"
             )
         }
+    }
+
+    fun selectCustomProfile() {
+        markCustomProfile()
     }
 
     private fun markCustomProfile() {
@@ -610,6 +626,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 fcmPulseBars = preferences.getRecentPulseCycles(),
                 weeklyDelivery = loadWeeklyDeliveryPoints(),
                 fcmLatencyMs = measuredLatency,
+                fcmPort = preferences.getLastFcmPort(),
                 fcmPortReachable = if (preferences.hasMeasuredFcmLatency()) measuredLatency != null else it.fcmPortReachable,
                 screenOffPushCountToday = preferences.getScreenOffPushCountToday(),
                 isNotificationListenerEnabled = PushNotificationListener.isNotificationAccessGranted(appContext)
@@ -1191,6 +1208,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setDownloadGuardEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setDownloadGuardEnabled(enabled)
         _uiState.update { it.copy(downloadGuardEnabled = enabled) }
         runEngineTask {
@@ -1221,6 +1239,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setPreventAppFreezeEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setPreventAppFreezeEnabled(enabled)
         _uiState.update { it.copy(preventAppFreezeEnabled = enabled) }
         runEngineTask {
@@ -1232,6 +1251,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setCloudBackupSyncEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setCloudBackupSyncEnabled(enabled)
         _uiState.update { it.copy(cloudBackupSyncEnabled = enabled) }
         runEngineTask {
@@ -1243,6 +1263,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setGboardInPasswordsEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setGboardInPasswordsEnabled(enabled)
         _uiState.update { it.copy(gboardInPasswordsEnabled = enabled) }
         runEngineTask {
@@ -1251,6 +1272,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setSmsOtpAutoFillEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setSmsOtpAutoFillEnabled(enabled)
         _uiState.update { it.copy(smsOtpAutoFillEnabled = enabled) }
         runEngineTask {
@@ -1282,6 +1304,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setDisableAppStandbyEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setDisableAppStandbyEnabled(enabled)
         _uiState.update { it.copy(disableAppStandbyEnabled = enabled) }
         runEngineTask {
@@ -1290,6 +1313,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setBypassPhantomKillerEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setBypassPhantomKillerEnabled(enabled)
         _uiState.update { it.copy(bypassPhantomKillerEnabled = enabled) }
         runEngineTask {
@@ -1298,11 +1322,13 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setAutoReapplyOnShizuku(enabled: Boolean) {
+        markCustomProfile()
         preferences.setAutoReapplyOnShizuku(enabled)
         _uiState.update { it.copy(autoReapplyOnShizuku = enabled) }
     }
 
     fun setContactsSyncGuardEnabled(enabled: Boolean) {
+        markCustomProfile()
         preferences.setContactsSyncGuardEnabled(enabled)
         _uiState.update { it.copy(contactsSyncGuardEnabled = enabled) }
         runEngineTask {

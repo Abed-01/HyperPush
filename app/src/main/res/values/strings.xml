@@ -79,7 +79,7 @@
 
     <!-- Monitor & HyperOS Fix Screen -->
     <string name="monitor_title">Monitor</string>
-    <string name="monitor_subtitle">Delivery telemetry &amp; HyperOS CN fixes</string>
+    <string name="monitor_subtitle">Push telemetry &amp; health</string>
     <string name="monitor_weekly_title">Weekly Delivery</string>
     <string name="monitor_weekly_avg_fmt">%1$d%% avg reliability</string>
     <string name="monitor_weekly_no_data">-- avg reliability</string>
@@ -198,6 +198,8 @@
     <string name="live_console_stat_pings">PINGS</string>
     <string name="live_console_stat_doze">DOZE</string>
     <string name="port_5228_err">5228 ERR</string>
+    <string name="port_ok_fmt">%1$d OK</string>
+    <string name="port_err_fmt">%1$d ERR</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_section_battery">Battery &amp; Sleep Guard</string>
@@ -243,6 +245,7 @@
     <string name="monitor_diag_title">Push Stack Health</string>
     <string name="monitor_diag_subtitle">Live GMS, GSF, TCP 5228 &amp; Doze check</string>
     <string name="monitor_diag_check_btn">Check</string>
+    <string name="monitor_diag_test_btn">Test</string>
     <string name="monitor_diag_checking_btn">Checking…</string>
     <string name="monitor_diag_pill_gms">GMS</string>
     <string name="monitor_diag_pill_gsf">GSF</string>
@@ -312,7 +315,7 @@
     <string name="settings_download_guard_short">Download Guard</string>
     <string name="settings_download_guard_sub">Chrome &amp; System Manager</string>
     <string name="settings_call_wake_short">Incoming Call Wake</string>
-    <string name="settings_call_wake_sub">Lock-screen ring &amp; pop-up</string>
+    <string name="settings_call_wake_sub">Auto anti-freeze + 6h re-apply</string>
     <string name="settings_prevent_freeze_title">Prevent App Freeze</string>
     <string name="settings_prevent_freeze_sub">Keep selected apps unfrozen</string>
     <string name="settings_contacts_short">On-Demand Contacts</string>
@@ -408,7 +411,7 @@
     <string name="settings_bypass_phantom_killer_title">Bypass Phantom Killer</string>
     <string name="settings_bypass_phantom_killer_sub">Prevent killing background sub-processes</string>
     <string name="monitor_locked_push_title">Locked Push</string>
-    <string name="monitor_locked_push_sub">Screen-off guarded deliveries today</string>
+    <string name="monitor_locked_push_sub">Screen-off deliveries today</string>
     <string name="monitor_locked_push_received_fmt">%1$d received</string>
     <string name="monitor_locked_push_enable">Enable</string>
     <string name="debloat_reclean_saved_fmt">Re-Clean Saved (%1$d)</string>
@@ -418,13 +421,19 @@
     <string name="hero_latency_probing">Ping...</string>
     <string name="hero_latency_ms_fmt">%1$d ms · 5228</string>
     <string name="hero_latency_offline">Offline · 5228</string>
+    <string name="hero_latency_ms_port_fmt">%1$d ms · %2$d</string>
+    <string name="hero_latency_offline_port_fmt">Offline · %1$d</string>
+    <string name="profile_daily">Daily</string>
+    <string name="profile_ultra">Ultra</string>
+    <string name="profile_eco">Eco</string>
+    <string name="profile_custom">Custom</string>
     <string name="settings_version_edition_fmt">HyperPush v%1$s</string>
     <string name="settings_group_hyperos_toolkit">HyperOS Toolkit</string>
     <string name="settings_low_battery_threshold_fmt">Auto-pause below %1$d%%</string>
     <string name="settings_group_system_support">System, Updates &amp; Support</string>
 
     <string name="cd_share_setup_card">Share setup card</string>
-    <string name="monitor_subtitle_global">Delivery telemetry &amp; HyperOS fixes</string>
+    <string name="monitor_subtitle_global">Push telemetry &amp; health</string>
     <string name="monitor_checklist_title_global">HyperOS Checklist</string>
     <string name="monitor_readiness_title">Global Readiness</string>
     <string name="monitor_readiness_title_global">Push Readiness</string>

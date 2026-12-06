@@ -79,9 +79,9 @@ fun AppsGuardScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
+            start = 18.dp,
+            end = 18.dp,
+            top = contentPadding.calculateTopPadding() + 14.dp,
             bottom = contentPadding.calculateBottomPadding() + 130.dp
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)

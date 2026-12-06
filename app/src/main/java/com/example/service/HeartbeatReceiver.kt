@@ -166,12 +166,9 @@ class HeartbeatReceiver : BroadcastReceiver() {
         private const val ACTION_MCS_HEARTBEAT = "com.google.android.intent.action.MCS_HEARTBEAT"
         private const val WAKE_LOCK_TAG = "HyperPush::HeartbeatWakeLock"
         private const val WAKE_LOCK_TIMEOUT_MS = 4_000L
-        private const val FCM_PROBE_HOST = "mtalk.google.com"
-        private const val FCM_PROBE_PORT = 5228
-        private const val FCM_PROBE_TIMEOUT_MS = 1_500
 
         suspend fun probeFcmPort5228(): Boolean =
-            PushLatencyProber.probeMtalk5228(timeoutMs = FCM_PROBE_TIMEOUT_MS).reachable
+            PushLatencyProber.probeMtalk5228(timeoutMs = PushLatencyProber.DEFAULT_TIMEOUT_MS).reachable
 
         suspend fun runSmart5228Watchdog(
             context: Context,
@@ -187,11 +184,11 @@ class HeartbeatReceiver : BroadcastReceiver() {
             }.getOrNull()
 
             try {
-                var probe = PushLatencyProber.probeMtalk5228(timeoutMs = FCM_PROBE_TIMEOUT_MS)
-                val is5228Healthy = probe.reachable
+                var probe = PushLatencyProber.probeMtalk5228(timeoutMs = PushLatencyProber.DEFAULT_TIMEOUT_MS)
+                val isFcmHealthy = probe.reachable
                 val broadcastOk = dispatchHeartbeatBroadcasts(appContext)
 
-                if (!is5228Healthy && ShizukuShellExecutor.isShizukuReady()) {
+                if (!isFcmHealthy && ShizukuShellExecutor.isShizukuReady()) {
                     ShizukuShellExecutor.exec(
                         command = "am broadcast -a com.google.android.gcm.CONNECTED",
                         preferences = null,
@@ -203,19 +200,21 @@ class HeartbeatReceiver : BroadcastReceiver() {
 
                 val prefs = HyperPushPreferences(appContext)
                 prefs.setLastFcmLatencyMs(probe.latencyMs)
+                prefs.setLastFcmPort(probe.port)
                 val (count, ts) = prefs.recordHeartbeatPing()
                 prefs.recordTelemetryCycle(success = probe.reachable || broadcastOk, nowMs = ts)
 
                 val latencySuffix = probe.latencyMs?.let { "${it} ms" } ?: "Offline"
+                val portLabel = probe.port.toString()
                 val logCommand = when {
-                    !is5228Healthy -> "FCM Socket Healed (5228)"
-                    !handoverDetail.isNullOrBlank() -> "5228 Healthy ($handoverDetail)"
-                    else -> "5228 Healthy · $latencySuffix"
+                    !isFcmHealthy -> "FCM Socket Healed ($portLabel)"
+                    !handoverDetail.isNullOrBlank() -> "$portLabel Healthy ($handoverDetail)"
+                    else -> "$portLabel Healthy · $latencySuffix"
                 }
                 val logDetail = when {
-                    !is5228Healthy && !handoverDetail.isNullOrBlank() ->
+                    !isFcmHealthy && !handoverDetail.isNullOrBlank() ->
                         "$handoverDetail • Reconnected ($latencySuffix · #$count)"
-                    !is5228Healthy ->
+                    !isFcmHealthy ->
                         "GTALK + MCS + GCM heal ($latencySuffix · #$count)"
                     else ->
                         "Keep-alive ping #$count today ($latencySuffix)"

@@ -122,9 +122,9 @@ fun MonitorScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
+            start = 18.dp,
+            end = 18.dp,
+            top = contentPadding.calculateTopPadding() + 14.dp,
             bottom = contentPadding.calculateBottomPadding() + 130.dp
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -196,6 +196,7 @@ fun MonitorScreen(
         item(key = "push_stack_diagnostic") {
             PushStackDiagnosticCard(
                 diagnostic = uiState.pushDiagnostic,
+                fcmPort = uiState.fcmPort,
                 isChecking = uiState.isRunningDiagnostic,
                 screenOffPushCountToday = uiState.screenOffPushCountToday,
                 isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
@@ -617,8 +618,8 @@ private fun PowerKeeperStatusCard(
                 SculptedIconWell(
                     icon = Icons.Rounded.Shield,
                     active = !isDisabled,
-                    size = 36.dp,
-                    iconSize = 18.dp
+                    size = 38.dp,
+                    iconSize = 19.dp
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -682,6 +683,7 @@ private fun PowerKeeperStatusCard(
 @Composable
 private fun PushStackDiagnosticCard(
     diagnostic: PushDiagnosticResult?,
+    fcmPort: Int,
     isChecking: Boolean,
     screenOffPushCountToday: Int,
     isNotificationListenerEnabled: Boolean,
@@ -689,6 +691,7 @@ private fun PushStackDiagnosticCard(
     onOpenNotificationListenerSettings: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
+    val activePort = diagnostic?.fcmPort ?: fcmPort
 
     HyperCard(
         modifier = Modifier
@@ -716,12 +719,18 @@ private fun PushStackDiagnosticCard(
                 )
             }
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             MonochromePillButton(
-                text = if (isChecking) "..." else stringResource(R.string.monitor_diag_check_btn),
+                text = stringResource(R.string.monitor_diag_test_btn),
                 onClick = { if (!isChecking) onCheckClick() },
+                enabled = !isChecking,
                 modifier = Modifier.testTag("monitor_diag_check_button"),
                 leadingIcon = Icons.Rounded.Refresh,
-                horizontalPadding = 14.dp
+                iconSize = 14.dp,
+                horizontalPadding = 14.dp,
+                verticalPadding = 8.dp,
+                height = 36.dp
             )
         }
 
@@ -752,10 +761,10 @@ private fun PushStackDiagnosticCard(
                 modifier = Modifier.weight(1f)
             )
             DiagnosticStatusPill(
-                label = stringResource(R.string.monitor_diag_5228),
+                label = activePort.toString(),
                 value = when {
                     diagnostic == null -> "--"
-                    diagnostic.port5228Reachable -> "OPEN"
+                    diagnostic.port5228Reachable -> "OK"
                     else -> "BLOCK"
                 },
                 isOk = diagnostic?.port5228Reachable == true,
@@ -790,8 +799,8 @@ private fun PushStackDiagnosticCard(
                 SculptedIconWell(
                     icon = Icons.Rounded.NotificationsActive,
                     active = isNotificationListenerEnabled,
-                    size = 34.dp,
-                    iconSize = 17.dp
+                    size = 38.dp,
+                    iconSize = 19.dp
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -1019,8 +1028,8 @@ private fun ChecklistActionRow(
         SculptedIconWell(
             icon = icon,
             active = true,
-            size = 36.dp,
-            iconSize = 18.dp
+            size = 38.dp,
+            iconSize = 19.dp
         )
 
         Column(modifier = Modifier.weight(1f)) {

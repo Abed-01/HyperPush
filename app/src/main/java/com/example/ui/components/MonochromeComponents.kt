@@ -8,9 +8,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint as AndroidPaint
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,12 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,9 +49,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -74,9 +78,9 @@ enum class HyperTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    HOME("home", R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_tab_home"),
-    APPS("apps", R.string.nav_apps, Icons.Filled.Apps, Icons.Outlined.Apps, "nav_tab_apps"),
-    MONITOR("monitor", R.string.nav_monitor, Icons.Filled.Insights, Icons.Outlined.Insights, "nav_tab_monitor")
+    HOME("home", R.string.nav_home, HyperIcons.NavHome, HyperIcons.NavHome, "nav_tab_home"),
+    APPS("apps", R.string.nav_apps, HyperIcons.NavApps, HyperIcons.NavApps, "nav_tab_apps"),
+    MONITOR("monitor", R.string.nav_monitor, HyperIcons.NavMonitor, HyperIcons.NavMonitor, "nav_tab_monitor")
 }
 
 @Composable
@@ -115,28 +119,36 @@ fun HyperCard(
 fun SculptedIconWell(
     icon: ImageVector,
     active: Boolean = true,
-    size: Dp = 32.dp,
-    iconSize: Dp = 16.dp,
+    size: Dp = 38.dp,
+    iconSize: Dp = 19.dp,
     contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
-    val bg by animateColorAsState(
-        targetValue = if (active) colors.iconWellOn else colors.iconWellOff,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "icon_well_bg"
-    )
     val tint by animateColorAsState(
-        targetValue = if (active) colors.primaryText else colors.iconOffTint,
+        targetValue = if (active) {
+            if (colors.isDark) Color.White else Color(0xFF0B0B0D)
+        } else {
+            Color(0xFF7E808D)
+        },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "icon_well_tint"
     )
+    val wellBrush = remember(colors.isDark) {
+        if (colors.isDark) {
+            Brush.verticalGradient(listOf(Color(0xFF252530), Color(0xFF1C1C24)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFFF3F5FA), Color(0xFFE7EAF2)))
+        }
+    }
+    val rimColor = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.White
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(bg),
+            .background(wellBrush)
+            .border(1.dp, rimColor, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -144,6 +156,90 @@ fun SculptedIconWell(
             contentDescription = contentDescription,
             tint = tint,
             modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
+fun ObsidianGroupIconWell(
+    icon: ImageVector,
+    size: Dp = 40.dp,
+    iconSize: Dp = 19.dp,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val isDark = HyperPushTheme.colors.isDark
+    val fillColor = if (isDark) Color.White else Color(0xFF0B0B0D)
+    val iconTint = if (isDark) Color(0xFF09090C) else Color.White
+    val shadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.45f)
+    } else {
+        Color(0xFF0F172A).copy(alpha = 0.24f)
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .drawBehind {
+                drawIntoCanvas { canvas ->
+                    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                        color = shadowColor.toArgb()
+                        maskFilter = BlurMaskFilter(10.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val r = this.size.minDimension / 2f
+                    canvas.nativeCanvas.drawCircle(
+                        this.size.width / 2f,
+                        this.size.height / 2f + 4.dp.toPx(),
+                        r,
+                        paint
+                    )
+                    paint.maskFilter = null
+                }
+            }
+            .clip(CircleShape)
+            .background(fillColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
+fun SculptedChevronWell(
+    rotationDegrees: Float,
+    modifier: Modifier = Modifier
+) {
+    val isDark = HyperPushTheme.colors.isDark
+    val wellBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(listOf(Color(0xFF252530), Color(0xFF1C1C24)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFFF3F5FA), Color(0xFFE7EAF2)))
+        }
+    }
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White
+    val tint = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF0B0B0D)
+
+    Box(
+        modifier = modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(wellBrush)
+            .border(1.dp, rimColor, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = HyperIcons.ChevronDownBold,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier
+                .size(17.dp)
+                .rotate(rotationDegrees)
         )
     }
 }
@@ -230,6 +326,7 @@ fun MonochromePillButton(
     borderColor: Color? = null,
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
+    iconSize: Dp = 15.dp,
     horizontalPadding: Dp = 15.dp,
     verticalPadding: Dp = 7.dp,
     height: Dp = 36.dp
@@ -262,7 +359,7 @@ fun MonochromePillButton(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(iconSize)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
@@ -270,14 +367,15 @@ fun MonochromePillButton(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
             if (trailingIcon != null) {
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = trailingIcon,
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(iconSize)
                 )
             }
         }
@@ -434,7 +532,7 @@ fun AppDrawableIcon(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Outlined.Apps,
+                imageVector = Icons.Rounded.Apps,
                 contentDescription = contentDescription,
                 tint = HyperPushTheme.colors.mutedText,
                 modifier = Modifier.size(size * 0.55f)

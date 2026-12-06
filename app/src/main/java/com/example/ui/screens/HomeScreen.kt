@@ -68,7 +68,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -121,6 +120,7 @@ fun HomeScreen(
     onCheckFcmPort: () -> Unit,
     onProbeLatencyNow: () -> Unit,
     onSelectSmartProfile: (SmartProfile) -> Unit,
+    onSelectCustomProfile: () -> Unit,
     onRunEngineNow: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -132,9 +132,9 @@ fun HomeScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
+            start = 18.dp,
+            end = 18.dp,
+            top = contentPadding.calculateTopPadding() + 14.dp,
             bottom = contentPadding.calculateBottomPadding() + 130.dp
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -168,6 +168,7 @@ fun HomeScreen(
                 pushMode = uiState.pushMode,
                 fcmLatencyMs = uiState.fcmLatencyMs,
                 fcmPortReachable = uiState.fcmPortReachable,
+                fcmPort = uiState.fcmPort,
                 isProbingLatency = uiState.isProbingLatency,
                 onProbeLatencyNow = onProbeLatencyNow,
                 onToggleEngineActive = onToggleEngineActive,
@@ -178,7 +179,8 @@ fun HomeScreen(
         item(key = "smart_profiles_strip") {
             SmartProfileSelectorStrip(
                 activeProfile = uiState.activeSmartProfile,
-                onSelectProfile = onSelectSmartProfile
+                onSelectProfile = onSelectSmartProfile,
+                onSelectCustomProfile = onSelectCustomProfile
             )
         }
 
@@ -206,6 +208,7 @@ fun HomeScreen(
                 totalPingsToday = uiState.totalPingsToday,
                 dozeStatusLabel = uiState.dozeStatusLabel,
                 fcmPortReachable = uiState.fcmPortReachable,
+                fcmPort = uiState.fcmPort,
                 logs = uiState.recentCommandLogs,
                 isExecuting = uiState.isExecutingEngine,
                 onRunNowClick = onRunEngineNow
@@ -411,6 +414,7 @@ private fun ObsidianHeroCard(
     pushMode: PushMode,
     fcmLatencyMs: Long?,
     fcmPortReachable: Boolean?,
+    fcmPort: Int = 5228,
     isProbingLatency: Boolean,
     onProbeLatencyNow: () -> Unit,
     onToggleEngineActive: () -> Unit,
@@ -428,8 +432,8 @@ private fun ObsidianHeroCard(
     val latencyPillText = when {
         isProbingLatency -> stringResource(R.string.hero_latency_probing)
         fcmLatencyMs != null && fcmPortReachable != false ->
-            stringResource(R.string.hero_latency_ms_fmt, fcmLatencyMs)
-        fcmPortReachable == false -> stringResource(R.string.hero_latency_offline)
+            stringResource(R.string.hero_latency_ms_port_fmt, fcmLatencyMs, fcmPort)
+        fcmPortReachable == false -> stringResource(R.string.hero_latency_offline_port_fmt, fcmPort)
         else -> stringResource(R.string.hero_latency_probing)
     }
 
@@ -872,7 +876,8 @@ private fun HeroModeSegment(
 @Composable
 private fun SmartProfileSelectorStrip(
     activeProfile: SmartProfile?,
-    onSelectProfile: (SmartProfile) -> Unit
+    onSelectProfile: (SmartProfile) -> Unit,
+    onSelectCustomProfile: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
     HyperCard(
@@ -885,43 +890,71 @@ private fun SmartProfileSelectorStrip(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SmartProfile.entries.forEach { profile ->
-                val selected = activeProfile == profile
-                val bg by animateColorAsState(
-                    targetValue = if (selected) colors.pillSelectedBg else Color.Transparent,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                    label = "profile_pill_bg_${profile.id}"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (selected) colors.pillSelectedText else colors.mutedText,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                    label = "profile_pill_fg_${profile.id}"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("profile_pill_${profile.id}")
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(bg)
-                        .clickable { onSelectProfile(profile) }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = profile.displayName,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
-                        color = fg,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                val labelRes = when (profile) {
+                    SmartProfile.DAILY -> R.string.profile_daily
+                    SmartProfile.ULTRA_PUSH -> R.string.profile_ultra
+                    SmartProfile.ECO -> R.string.profile_eco
                 }
+                SmartProfilePillItem(
+                    label = stringResource(labelRes),
+                    selected = activeProfile == profile,
+                    onClick = { onSelectProfile(profile) },
+                    testTag = "profile_pill_${profile.id}",
+                    modifier = Modifier.weight(1f)
+                )
             }
+            SmartProfilePillItem(
+                label = stringResource(R.string.profile_custom),
+                selected = activeProfile == null,
+                onClick = onSelectCustomProfile,
+                testTag = "profile_pill_custom",
+                modifier = Modifier.weight(1f)
+            )
         }
+    }
+}
+
+@Composable
+private fun SmartProfilePillItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.pillSelectedBg else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "profile_pill_bg_$testTag"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) colors.pillSelectedText else colors.mutedText,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "profile_pill_fg_$testTag"
+    )
+    Box(
+        modifier = modifier
+            .testTag(testTag)
+            .height(38.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+            color = fg,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

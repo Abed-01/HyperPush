@@ -6,6 +6,7 @@ import com.example.data.DebloatAppItem
 import com.example.data.DebloatCategory
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
+import com.example.service.CallWakeReapplyWorker
 import com.example.service.HeartbeatReceiver
 import com.example.service.HyperPushService
 import com.example.service.SleepScheduleReceiver
@@ -544,6 +545,7 @@ class PushEngineController(context: Context) {
         selectedAppKeys: Set<String>
     ): CallWakeActionResult = withContext(Dispatchers.IO) {
         if (!enabled) {
+            CallWakeReapplyWorker.cancelPeriodicReapply(appContext)
             if (ShizukuShellExecutor.isShizukuReady() && selectedAppKeys.isNotEmpty()) {
                 ShizukuShellExecutor.applyCallWakeFix(false, selectedAppKeys, preferences)
             }
@@ -562,6 +564,7 @@ class PushEngineController(context: Context) {
         }
 
         if (selectedAppKeys.isEmpty()) {
+            CallWakeReapplyWorker.cancelPeriodicReapply(appContext)
             return@withContext CallWakeActionResult(
                 actionResult = EngineActionResult(
                     success = true,
@@ -571,6 +574,8 @@ class PushEngineController(context: Context) {
                 miuiLockScreenGranted = true
             )
         }
+
+        CallWakeReapplyWorker.schedulePeriodicReapply(appContext)
 
         if (!ShizukuShellExecutor.isShizukuReady()) {
             return@withContext CallWakeActionResult(
@@ -606,6 +611,18 @@ class PushEngineController(context: Context) {
                 ),
                 blockedAppKeys = blockedKeys.ifEmpty { selectedAppKeys },
                 miuiLockScreenGranted = false
+            )
+        }
+    }
+
+    suspend fun reapplyCallWakeSilently() = withContext(Dispatchers.IO) {
+        val apps = preferences.getCallWakeApps()
+        if (preferences.isCallWakeFixEnabled() && apps.isNotEmpty() && ShizukuShellExecutor.isShizukuReady()) {
+            ShizukuShellExecutor.applyCallWakeFix(
+                enabled = true,
+                selectedAppKeys = apps,
+                preferences = preferences,
+                silentReapply = true
             )
         }
     }

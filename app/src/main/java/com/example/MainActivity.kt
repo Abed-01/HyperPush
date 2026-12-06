@@ -51,6 +51,7 @@ import com.example.core.HyperOsIntentHelper
 import com.example.core.PushMode
 import com.example.core.ShizukuHelper
 import com.example.core.ShizukuState
+import com.example.service.CallWakeReapplyWorker
 import com.example.service.HyperPushService
 import com.example.service.UpdateCheckWorker
 import com.example.ui.HyperPushViewModel
@@ -90,6 +91,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         UpdateCheckWorker.schedulePeriodicCheck(applicationContext)
+        CallWakeReapplyWorker.syncSchedule(applicationContext)
         ShizukuHelper.addPermissionListener(shizukuPermissionListener)
         ShizukuHelper.addBinderListeners(binderReceivedListener, binderDeadListener)
         handleUpdateNotificationIntent(intent)
@@ -353,6 +355,7 @@ private fun HyperPushAppShell(
                                     onCheckFcmPort = viewModel::checkFcmPortReachability,
                                     onProbeLatencyNow = { viewModel.probeFcmLatencyNow(logToConsole = true) },
                                     onSelectSmartProfile = viewModel::selectSmartProfile,
+                                    onSelectCustomProfile = viewModel::selectCustomProfile,
                                     onRunEngineNow = {
                                         if (uiState.pushMode == PushMode.NORMAL ||
                                             uiState.pushMode == PushMode.MAX_PK_OFF ||
