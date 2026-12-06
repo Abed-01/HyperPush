@@ -430,7 +430,10 @@
     <string name="settings_version_edition_fmt">HyperPush v%1$s</string>
     <string name="settings_group_hyperos_toolkit">HyperOS Toolkit</string>
     <string name="settings_low_battery_threshold_fmt">Auto-pause below %1$d%%</string>
-    <string name="settings_group_system_support">System, Updates &amp; Support</string>
+    <string name="settings_group_system_support">System &amp; Support</string>
+    <string name="settings_group_china_global_sub_fmt">%1$d of 7 active · Debloater, Calls</string>
+    <string name="settings_group_battery_engine_sub_fmt">%1$s · Standby &amp; Shizuku</string>
+    <string name="settings_group_system_support_sub_fmt">v%1$s · Backup &amp; Telegram</string>
 
     <string name="cd_share_setup_card">Share setup card</string>
     <string name="monitor_subtitle_global">Push telemetry &amp; health</string>

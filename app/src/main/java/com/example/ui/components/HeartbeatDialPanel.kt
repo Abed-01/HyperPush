@@ -1,8 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,7 +39,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -261,7 +268,9 @@ private fun PrecisionTickDial(
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val haptic = LocalHapticFeedback.current
     val latestCallback by rememberUpdatedState(onIntervalChange)
+    val latestMinutes by rememberUpdatedState(intervalMinutes)
     val fraction = ((intervalMinutes - DIAL_MIN_MINUTES).toFloat() /
         (DIAL_MAX_MINUTES - DIAL_MIN_MINUTES).toFloat()).coerceIn(0f, 1f)
     val activeTicks = (fraction * (DIAL_TICK_COUNT - 1)).roundToInt()
@@ -275,14 +284,20 @@ private fun PrecisionTickDial(
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val mapped = mapTouchToMinutes(offset, size.width.toFloat(), size.height.toFloat())
-                    if (mapped != null) latestCallback(mapped)
+                    if (mapped != null && mapped != latestMinutes) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestCallback(mapped)
+                    }
                 }
             }
             .pointerInput(Unit) {
                 detectDragGestures { change, _ ->
                     change.consume()
                     val mapped = mapTouchToMinutes(change.position, size.width.toFloat(), size.height.toFloat())
-                    if (mapped != null) latestCallback(mapped)
+                    if (mapped != null && mapped != latestMinutes) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestCallback(mapped)
+                    }
                 }
             },
         contentAlignment = Alignment.Center
@@ -365,26 +380,40 @@ private fun PrecisionTickDial(
             )
         }
 
-        // Center floating 116dp sculpted DIAL_CORE orb with tabular sans readout
+        // Center floating 116dp circular Liquid Glass dial-core orb with Watch-Crown odometer digit roll
         Box(
             modifier = Modifier
                 .size(116.dp)
-                .sculptedCard(
+                .liquidGlass(
                     cornerRadius = 999.dp,
                     isDark = colors.isDark,
-                    style = SculptedStyle.DIAL_CORE
+                    mode = LiquidGlassMode.ORB
                 ),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.heartbeat_minutes_value_fmt, intervalMinutes),
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.primaryText
-                )
+                AnimatedContent(
+                    targetState = intervalMinutes,
+                    transitionSpec = {
+                        val increasing = targetState > initialState
+                        (slideInVertically(animationSpec = tween(190)) { height ->
+                            if (increasing) height / 2 else -height / 2
+                        } + fadeIn(animationSpec = tween(190))) togetherWith
+                            (slideOutVertically(animationSpec = tween(150)) { height ->
+                                if (increasing) -height / 2 else height / 2
+                            } + fadeOut(animationSpec = tween(150)))
+                    },
+                    label = "heartbeat_odometer_digit"
+                ) { targetMinutes ->
+                    Text(
+                        text = "${targetMinutes}m",
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.primaryText
+                    )
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = when {
@@ -457,15 +486,16 @@ private fun DialStepperButton(
     testTag: String
 ) {
     val colors = HyperPushTheme.colors
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .testTag(testTag)
             .minimumInteractiveComponentSize()
             .size(44.dp)
-            .sculptedCard(
+            .liquidGlass(
                 cornerRadius = 999.dp,
                 isDark = colors.isDark,
-                style = SculptedStyle.ELEVATED_CIRCLE
+                mode = LiquidGlassMode.ORB
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -473,7 +503,10 @@ private fun DialStepperButton(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .clickable(enabled = enabled, onClick = onClick),
+                .clickable(enabled = enabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(

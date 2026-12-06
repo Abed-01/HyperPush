@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -83,6 +84,7 @@ import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SetupCardShareSheet
+import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.theme.HyperPushTheme
 import kotlin.math.roundToInt
 
@@ -130,106 +132,118 @@ fun MonitorScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "monitor_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.monitor_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.primaryText
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (uiState.romType == RomType.CHINA) {
-                            stringResource(R.string.monitor_subtitle)
-                        } else {
-                            stringResource(R.string.monitor_subtitle_global)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
+            StaggeredCascadeItem(index = 0) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HeaderCircleIconButton(
-                        icon = Icons.Rounded.Share,
-                        contentDescription = stringResource(R.string.cd_share_setup_card),
-                        onClick = { showShareSheet = true },
-                        testTag = "monitor_share_button"
-                    )
-                    HeaderCircleIconButton(
-                        icon = if (uiState.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = stringResource(R.string.cd_toggle_theme),
-                        onClick = onToggleTheme,
-                        testTag = "monitor_theme_toggle_button"
-                    )
-                    HeaderCircleIconButton(
-                        icon = Icons.Rounded.Settings,
-                        contentDescription = stringResource(R.string.cd_open_settings),
-                        onClick = onOpenSettings,
-                        testTag = "monitor_settings_button"
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.monitor_title),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = colors.primaryText
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (uiState.romType == RomType.CHINA) {
+                                stringResource(R.string.monitor_subtitle)
+                            } else {
+                                stringResource(R.string.monitor_subtitle_global)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HeaderCircleIconButton(
+                            icon = Icons.Rounded.Share,
+                            contentDescription = stringResource(R.string.cd_share_setup_card),
+                            onClick = { showShareSheet = true },
+                            testTag = "monitor_share_button"
+                        )
+                        HeaderCircleIconButton(
+                            icon = if (uiState.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = stringResource(R.string.cd_toggle_theme),
+                            onClick = onToggleTheme,
+                            testTag = "monitor_theme_toggle_button"
+                        )
+                        HeaderCircleIconButton(
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.cd_open_settings),
+                            onClick = onOpenSettings,
+                            testTag = "monitor_settings_button"
+                        )
+                    }
                 }
             }
         }
 
         item(key = "global_readiness_score") {
-            GlobalReadinessScoreCard(
-                scorePercent = uiState.readinessScorePercent,
-                checks = uiState.readinessChecks,
-                romType = uiState.romType,
-                isOptimizing = uiState.isExecutingEngine,
-                onOptimizeClick = onOptimizeGlobalReadiness
-            )
+            StaggeredCascadeItem(index = 1) {
+                GlobalReadinessScoreCard(
+                    scorePercent = uiState.readinessScorePercent,
+                    checks = uiState.readinessChecks,
+                    romType = uiState.romType,
+                    isOptimizing = uiState.isExecutingEngine,
+                    onOptimizeClick = onOptimizeGlobalReadiness
+                )
+            }
         }
 
         item(key = "push_stack_diagnostic") {
-            PushStackDiagnosticCard(
-                diagnostic = uiState.pushDiagnostic,
-                fcmPort = uiState.fcmPort,
-                isChecking = uiState.isRunningDiagnostic,
-                screenOffPushCountToday = uiState.screenOffPushCountToday,
-                isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
-                onCheckClick = onRunPushDiagnostic,
-                onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
-            )
+            StaggeredCascadeItem(index = 2) {
+                PushStackDiagnosticCard(
+                    diagnostic = uiState.pushDiagnostic,
+                    fcmPort = uiState.fcmPort,
+                    isChecking = uiState.isRunningDiagnostic,
+                    screenOffPushCountToday = uiState.screenOffPushCountToday,
+                    isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
+                    onCheckClick = onRunPushDiagnostic,
+                    onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
+                )
+            }
         }
 
         item(key = "weekly_delivery_chart") {
-            WeeklyDeliveryChartCard(
-                points = uiState.weeklyDelivery,
-                isEngineActive = uiState.isEngineActive
-            )
+            StaggeredCascadeItem(index = 3) {
+                WeeklyDeliveryChartCard(
+                    points = uiState.weeklyDelivery,
+                    isEngineActive = uiState.isEngineActive
+                )
+            }
         }
 
         item(key = "powerkeeper_status") {
-            PowerKeeperStatusCard(
-                isDisabled = uiState.isPowerKeeperDisabled,
-                isExecuting = uiState.isExecutingEngine,
-                onRestoreClick = onRestorePowerKeeper
-            )
+            StaggeredCascadeItem(index = 4) {
+                PowerKeeperStatusCard(
+                    isDisabled = uiState.isPowerKeeperDisabled,
+                    isExecuting = uiState.isExecutingEngine,
+                    onRestoreClick = onRestorePowerKeeper
+                )
+            }
         }
 
         item(key = "hyperos_checklist") {
-            HyperOsChecklistCard(
-                romType = uiState.romType,
-                onOpenAutostart = onOpenAutostart,
-                onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
-                onOpenSleepStandby = onOpenSleepStandby,
-                onOpenRecentsGuide = { showRecentsGuideSheet = true },
-                onOpenNotificationHistory = onOpenNotificationHistory,
-                onOpenDefaultApps = onOpenDefaultApps
-            )
+            StaggeredCascadeItem(index = 5) {
+                HyperOsChecklistCard(
+                    romType = uiState.romType,
+                    onOpenAutostart = onOpenAutostart,
+                    onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
+                    onOpenSleepStandby = onOpenSleepStandby,
+                    onOpenRecentsGuide = { showRecentsGuideSheet = true },
+                    onOpenNotificationHistory = onOpenNotificationHistory,
+                    onOpenDefaultApps = onOpenDefaultApps
+                )
+            }
         }
     }
 
@@ -316,8 +330,13 @@ private fun GlobalReadinessScoreCard(
                     }
                 }
 
+                val animatedScore by animateIntAsState(
+                    targetValue = scorePercent,
+                    animationSpec = tween(durationMillis = 550),
+                    label = "global_readiness_score_counter"
+                )
                 Text(
-                    text = "$scorePercent%",
+                    text = "$animatedScore%",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp

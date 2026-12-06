@@ -1,8 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,9 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,10 +51,14 @@ import com.example.ui.AppPresetCategory
 import com.example.ui.AppsFilter
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
+import com.example.ui.components.FluidSlidingPillSwitcher
 import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
 import com.example.ui.components.SculptedStyle
+import com.example.ui.components.SlidingPillOption
+import com.example.ui.components.SlidingPillStyle
+import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 
@@ -87,101 +87,113 @@ fun AppsGuardScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "apps_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.apps_header_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.primaryText
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.apps_active_count_fmt,
-                            uiState.activeProtectedCount
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.mutedText
+            StaggeredCascadeItem(index = 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.apps_header_title),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = colors.primaryText
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.apps_active_count_fmt,
+                                uiState.activeProtectedCount
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedText
+                        )
+                    }
+
+                    MonochromePillButton(
+                        text = stringResource(R.string.apps_apply_all),
+                        onClick = onApplyAllClick,
+                        modifier = Modifier.testTag("apps_apply_all_button"),
+                        leadingIcon = Icons.Rounded.Check,
+                        horizontalPadding = 16.dp
                     )
                 }
-
-                MonochromePillButton(
-                    text = stringResource(R.string.apps_apply_all),
-                    onClick = onApplyAllClick,
-                    modifier = Modifier.testTag("apps_apply_all_button"),
-                    leadingIcon = Icons.Rounded.Check,
-                    horizontalPadding = 16.dp
-                )
             }
         }
 
         item(key = "apps_search_and_filters") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MonochromeSearchBar(
-                    query = uiState.searchQuery,
-                    onQueryChange = onSearchQueryChange
-                )
-
-                Row(
+            StaggeredCascadeItem(index = 1) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(top = 4.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilterPill(
-                        label = "${stringResource(R.string.apps_filter_all)} (${uiState.installedApps.size})",
-                        selected = uiState.appsFilter == AppsFilter.ALL,
-                        onClick = { onFilterChange(AppsFilter.ALL) },
-                        testTag = "filter_pill_all"
+                    MonochromeSearchBar(
+                        query = uiState.searchQuery,
+                        onQueryChange = onSearchQueryChange
                     )
-                    FilterPill(
-                        label = "${stringResource(R.string.apps_filter_protected)} (${uiState.activeProtectedCount})",
-                        selected = uiState.appsFilter == AppsFilter.PROTECTED,
-                        onClick = { onFilterChange(AppsFilter.PROTECTED) },
-                        testTag = "filter_pill_protected"
-                    )
-                    if (uiState.hasDualApps) {
-                        FilterPill(
-                            label = "${stringResource(R.string.apps_filter_dual)} (${uiState.dualAppsCount})",
-                            selected = uiState.appsFilter == AppsFilter.DUAL,
-                            onClick = { onFilterChange(AppsFilter.DUAL) },
-                            testTag = "filter_pill_dual"
-                        )
+
+                    // Liquid Glass sliding filter switcher: All | Protected (| Dual)
+                    val allLabel = "${stringResource(R.string.apps_filter_all)} (${uiState.installedApps.size})"
+                    val protectedLabel = "${stringResource(R.string.apps_filter_protected)} (${uiState.activeProtectedCount})"
+                    val dualLabel = "${stringResource(R.string.apps_filter_dual)} (${uiState.dualAppsCount})"
+                    val filterOptions = remember(allLabel, protectedLabel, dualLabel, uiState.hasDualApps) {
+                        buildList {
+                            add(SlidingPillOption(allLabel, "filter_pill_all"))
+                            add(SlidingPillOption(protectedLabel, "filter_pill_protected"))
+                            if (uiState.hasDualApps) {
+                                add(SlidingPillOption(dualLabel, "filter_pill_dual"))
+                            }
+                        }
                     }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.apps_presets_label),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.6.sp
-                        ),
-                        color = colors.mutedText,
-                        modifier = Modifier.padding(start = 4.dp, end = 2.dp)
+                    val selectedFilterIdx = when (uiState.appsFilter) {
+                        AppsFilter.ALL -> 0
+                        AppsFilter.PROTECTED -> 1
+                        AppsFilter.DUAL -> if (uiState.hasDualApps) 2 else 0
+                    }
+                    FluidSlidingPillSwitcher(
+                        options = filterOptions,
+                        selectedIndex = selectedFilterIdx,
+                        onSelect = { idx ->
+                            val target = when (idx) {
+                                0 -> AppsFilter.ALL
+                                1 -> AppsFilter.PROTECTED
+                                else -> AppsFilter.DUAL
+                            }
+                            onFilterChange(target)
+                        },
+                        style = SlidingPillStyle.LIQUID_GLASS,
+                        height = 44.dp,
+                        cornerRadius = 999.dp,
+                        innerPadding = 4.dp,
+                        fontSize = 12.sp
                     )
-                    AppPresetCategory.entries.forEach { preset ->
-                        QuickPresetChip(
-                            label = "+ ${stringResource(preset.labelResId)}",
-                            onClick = { onApplyPreset(preset) },
-                            testTag = "preset_chip_${preset.name.lowercase()}"
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.apps_presets_label),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.6.sp
+                            ),
+                            color = colors.mutedText,
+                            modifier = Modifier.padding(start = 4.dp, end = 2.dp)
                         )
+                        AppPresetCategory.entries.forEach { preset ->
+                            QuickPresetChip(
+                                label = "+ ${stringResource(preset.labelResId)}",
+                                onClick = { onApplyPreset(preset) },
+                                testTag = "preset_chip_${preset.name.lowercase()}"
+                            )
+                        }
                     }
                 }
             }
@@ -343,45 +355,6 @@ private fun MonochromeSearchBar(
             }
         }
         }
-    }
-}
-
-@Composable
-private fun FilterPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val colors = HyperPushTheme.colors
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) colors.pillSelectedBg else colors.card,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "filter_pill_bg"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (selected) colors.pillSelectedText else colors.mutedText,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "filter_pill_text"
-    )
-
-    Box(
-        modifier = Modifier
-            .testTag(testTag)
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .background(bgColor)
-            .border(1.dp, if (selected) bgColor else colors.cardBorder, CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = textColor,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-        )
     }
 }
 

@@ -5,19 +5,23 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import android.graphics.BlurMaskFilter
-import android.graphics.Paint as AndroidPaint
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,23 +47,33 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,9 +81,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.HyperPushTheme
+import kotlin.math.roundToInt
 
 enum class HyperTab(
     val route: String,
@@ -171,31 +187,11 @@ fun ObsidianGroupIconWell(
     val isDark = HyperPushTheme.colors.isDark
     val fillColor = if (isDark) Color.White else Color(0xFF0B0B0D)
     val iconTint = if (isDark) Color(0xFF09090C) else Color.White
-    val shadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.45f)
-    } else {
-        Color(0xFF0F172A).copy(alpha = 0.24f)
-    }
 
+    // Razor-sharp solid circle — zero outer drop-shadow smudge
     Box(
         modifier = modifier
             .size(size)
-            .drawBehind {
-                drawIntoCanvas { canvas ->
-                    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                        color = shadowColor.toArgb()
-                        maskFilter = BlurMaskFilter(10.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                    }
-                    val r = this.size.minDimension / 2f
-                    canvas.nativeCanvas.drawCircle(
-                        this.size.width / 2f,
-                        this.size.height / 2f + 4.dp.toPx(),
-                        r,
-                        paint
-                    )
-                    paint.maskFilter = null
-                }
-            }
             .clip(CircleShape)
             .background(fillColor),
         contentAlignment = Alignment.Center
@@ -395,11 +391,11 @@ fun HeaderCircleIconButton(
         modifier = modifier
             .testTag(testTag)
             .minimumInteractiveComponentSize()
-            .size(42.dp)
-            .sculptedCard(
+            .size(40.dp)
+            .liquidGlass(
                 cornerRadius = 999.dp,
                 isDark = colors.isDark,
-                style = SculptedStyle.COMPACT
+                mode = LiquidGlassMode.ORB
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -424,9 +420,61 @@ fun HeaderCircleIconButton(
 fun HyperBottomNavBar(
     selectedTab: HyperTab,
     onTabSelected: (HyperTab) -> Unit,
+    overDarkSurface: Boolean = false,
+    onBoundsChanged: ((Float, Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val tabs = HyperTab.entries
+    val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
+    val latestOnTabSelected by rememberUpdatedState(onTabSelected)
+
+    var previousIndex by remember { mutableIntStateOf(selectedIndex) }
+    var stretchOriginX by remember { mutableIntStateOf(0) } // 0 = left, 1 = right
+    val stretchAnim = remember { Animatable(1f) }
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragIndexFloat by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var lastHapticSnapIndex by remember { mutableIntStateOf(selectedIndex) }
+
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = tween(
+            durationMillis = LIQUID_GLIDE_DURATION_MS,
+            easing = LiquidGlideEasing
+        ),
+        label = "dock_lens_glide"
+    )
+
+    LaunchedEffect(selectedIndex) {
+        if (!isDragging && selectedIndex != previousIndex) {
+            stretchOriginX = if (selectedIndex > previousIndex) 0 else 1
+            previousIndex = selectedIndex
+            stretchAnim.snapTo(1f)
+            stretchAnim.animateTo(
+                targetValue = 1.10f,
+                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+            )
+            stretchAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+            )
+        } else {
+            previousIndex = selectedIndex
+        }
+    }
+
+    val darkOptics = colors.isDark || overDarkSurface
+    val activeContentColor = if (darkOptics) Color.White else Color(0xFF0B0B0D)
+    val inactiveContentColor = if (darkOptics) {
+        Color.White.copy(alpha = 0.74f)
+    } else {
+        Color(0xFF0B0B0D).copy(alpha = 0.65f)
+    }
+
+    val displayedIndexFloat = if (isDragging) dragIndexFloat else animatedIndex
+    val activeVisualIndex = if (isDragging) dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex) else selectedIndex
 
     Box(
         modifier = modifier
@@ -435,65 +483,153 @@ fun HyperBottomNavBar(
             .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = 310.dp)
+                .widthIn(max = 312.dp)
                 .fillMaxWidth()
                 .height(58.dp)
                 .testTag("floating_pill_dock")
-                .sculptedCard(
+                .onGloballyPositioned { coords ->
+                    val rect = coords.boundsInWindow()
+                    onBoundsChanged?.invoke(rect.top, rect.bottom)
+                }
+                .liquidGlass(
                     cornerRadius = 999.dp,
                     isDark = colors.isDark,
-                    style = SculptedStyle.FLOATING_DOCK
+                    mode = LiquidGlassMode.TRACK,
+                    overDarkSurface = overDarkSurface
                 )
         ) {
-            Row(
+            val density = LocalDensity.current
+            val innerPad = 5.dp
+            val innerWidth = (maxWidth - innerPad * 2).coerceAtLeast(1.dp)
+            val slotWidth = innerWidth / tabs.size
+            val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
+
+            // GPU AGSL capsule-bevel refraction layer (API 33+, zero impact on foreground text sharpness)
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HyperTab.entries.forEach { tab ->
-                    val isSelected = tab == selectedTab
-                    val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) colors.pillSelectedBg else Color.Transparent,
-                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                        label = "nav_pill_bg"
+                    .liquidCapsuleRefractionBackdrop(
+                        isDark = colors.isDark,
+                        overDarkSurface = overDarkSurface
                     )
-                    val itemColor by animateColorAsState(
-                        targetValue = if (isSelected) colors.pillSelectedText else colors.mutedText,
-                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                        label = "nav_item_color"
-                    )
+            )
 
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .testTag(tab.testTag)
-                            .clip(CircleShape)
-                            .background(pillBg)
-                            .clickable { onTabSelected(tab) }
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = stringResource(tab.labelRes),
-                            tint = itemColor,
-                            modifier = Modifier.size(18.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .pointerInput(tabs.size, slotWidthPx, selectedIndex) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                                dragIndexFloat = selectedIndex.toFloat()
+                                lastHapticSnapIndex = selectedIndex
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                val deltaSlots = dragAmount / slotWidthPx
+                                if (deltaSlots > 0.002f) stretchOriginX = 0
+                                else if (deltaSlots < -0.002f) stretchOriginX = 1
+                                dragIndexFloat = (dragIndexFloat + deltaSlots)
+                                    .coerceIn(0f, tabs.lastIndex.toFloat())
+                                val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
+                                if (snapped != lastHapticSnapIndex) {
+                                    lastHapticSnapIndex = snapped
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDragEnd = {
+                                val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
+                                isDragging = false
+                                previousIndex = snapped
+                                if (snapped != selectedIndex) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnTabSelected(tabs[snapped])
+                                }
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                            }
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = itemColor,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1
+                    }
+                    .padding(innerPad)
+            ) {
+                val lensOffsetPx = (displayedIndexFloat * slotWidthPx).roundToInt()
+
+                // Active gliding Liquid Glass inner lens
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(lensOffsetPx, 0) }
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = if (isDragging) 1.07f else stretchAnim.value
+                            transformOrigin = TransformOrigin(
+                                pivotFractionX = if (stretchOriginX == 0) 0f else 1f,
+                                pivotFractionY = 0.5f
+                            )
+                        }
+                        .liquidGlass(
+                            cornerRadius = 999.dp,
+                            isDark = colors.isDark,
+                            mode = LiquidGlassMode.ACTIVE_LENS,
+                            overDarkSurface = overDarkSurface,
+                            drawFloatingShadow = false
                         )
+                )
+
+                // Foreground 3 tabs: Home | Apps | Monitor
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        val isSelected = index == activeVisualIndex
+                        val itemColor by animateColorAsState(
+                            targetValue = if (isSelected) activeContentColor else inactiveContentColor,
+                            animationSpec = tween(durationMillis = 220),
+                            label = "dock_item_color_${tab.route}"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
+
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag(tab.testTag)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) {
+                                    if (tab != selectedTab) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onTabSelected(tab)
+                                    }
+                                }
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = stringResource(tab.labelRes),
+                                tint = itemColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(tab.labelRes),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = itemColor,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

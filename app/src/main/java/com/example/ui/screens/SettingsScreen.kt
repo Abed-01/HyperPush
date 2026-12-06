@@ -4,10 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,6 +67,7 @@ import com.example.core.RomType
 import com.example.data.HyperPushPreferences
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.FeaturePickerType
+import com.example.ui.components.FluidSlidingPillSwitcher
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HeartbeatDialPanel
 import com.example.ui.components.HyperCard
@@ -78,6 +78,9 @@ import com.example.ui.components.ObsidianGroupIconWell
 import com.example.ui.components.SculptedChevronWell
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
+import com.example.ui.components.SlidingPillOption
+import com.example.ui.components.SlidingPillStyle
+import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.theme.HyperPushTheme
 
 private enum class SettingsModeTab {
@@ -163,76 +166,86 @@ fun SettingsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Header: Sculpted circular Back button on left; "Settings" + "HyperPush v4.0" on right
+        // Top Header: Circular Liquid Glass Back button on left; "Settings" + "HyperPush v4.0.0" on right
         item(key = "settings_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HeaderCircleIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    onClick = onNavigateBack,
-                    testTag = "settings_back_button"
-                )
+            StaggeredCascadeItem(index = 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    HeaderCircleIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        onClick = onNavigateBack,
+                        testTag = "settings_back_button"
+                    )
 
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.primaryText
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_version_edition_fmt, BuildConfig.VERSION_NAME),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.mutedText
-                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = colors.primaryText
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_version_edition_fmt, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedText
+                        )
+                    }
                 }
             }
         }
 
-        // Top Sculpted 2-Pill Switcher: Controls | Heartbeat
+        // Top Liquid Glass 2-Pill Switcher: Controls | Heartbeat
         item(key = "settings_mode_switcher") {
-            SettingsTwoPillSwitcher(
-                selected = activeTab,
-                onSelect = { activeTab = it }
-            )
+            StaggeredCascadeItem(index = 1) {
+                SettingsTwoPillSwitcher(
+                    selected = activeTab,
+                    onSelect = { activeTab = it }
+                )
+            }
         }
 
         if (activeTab == SettingsModeTab.HEARTBEAT) {
             item(key = "heartbeat_dial_panel") {
-                HeartbeatDialPanel(
-                    intervalMinutes = uiState.heartbeatIntervalMinutes,
-                    heartbeatEnabled = uiState.heartbeatPing4m,
-                    sleepScheduleEnabled = uiState.sleepScheduleEnabled,
-                    sleepStartHour = uiState.sleepStartHour,
-                    sleepEndHour = uiState.sleepEndHour,
-                    lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
-                    lowBatteryThresholdPercent = uiState.lowBatteryThreshold,
-                    onIntervalChange = onHeartbeatIntervalChange,
-                    onHeartbeatToggle = onHeartbeatPingChange,
-                    onNightDozeToggle = onSleepScheduleEnabledChange,
-                    onLowBatteryPauseToggle = onLowBatteryPauseChange
-                )
+                StaggeredCascadeItem(index = 2) {
+                    HeartbeatDialPanel(
+                        intervalMinutes = uiState.heartbeatIntervalMinutes,
+                        heartbeatEnabled = uiState.heartbeatPing4m,
+                        sleepScheduleEnabled = uiState.sleepScheduleEnabled,
+                        sleepStartHour = uiState.sleepStartHour,
+                        sleepEndHour = uiState.sleepEndHour,
+                        lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
+                        lowBatteryThresholdPercent = uiState.lowBatteryThreshold,
+                        onIntervalChange = onHeartbeatIntervalChange,
+                        onHeartbeatToggle = onHeartbeatPingChange,
+                        onNightDozeToggle = onSleepScheduleEnabledChange,
+                        onLowBatteryPauseToggle = onLowBatteryPauseChange
+                    )
+                }
             }
         } else {
             // Group 1 — China to Global (or HyperOS Toolkit on Global ROM) — COLLAPSED by default
             item(key = "group_china_to_global") {
-                CollapsibleSettingsGroupCard(
-                    icon = HyperIcons.GroupChinaGlobal,
-                    title = if (isChinaRom) {
-                        stringResource(R.string.settings_group_china_global)
-                    } else {
-                        stringResource(R.string.settings_group_hyperos_toolkit)
-                    },
-                    badgeText = "$activeGlobalCount/7",
-                    expanded = openGroup == "global",
-                    onToggleExpand = { openGroup = if (openGroup == "global") null else "global" },
-                    headerTestTag = "settings_group_china_global_header"
-                ) {
+                StaggeredCascadeItem(index = 2) {
+                    CollapsibleSettingsGroupCard(
+                        icon = HyperIcons.GroupChinaGlobal,
+                        title = if (isChinaRom) {
+                            stringResource(R.string.settings_group_china_global)
+                        } else {
+                            stringResource(R.string.settings_group_hyperos_toolkit)
+                        },
+                        subtitle = stringResource(
+                            R.string.settings_group_china_global_sub_fmt,
+                            activeGlobalCount
+                        ),
+                        expanded = openGroup == "global",
+                        onToggleExpand = { openGroup = if (openGroup == "global") null else "global" },
+                        headerTestTag = "settings_group_china_global_header"
+                    ) {
                     if (isChinaRom) {
                         // 1. CN Bloatware Cleaner + Open pill (China ROM only)
                         SettingsActionRow(
@@ -339,23 +352,29 @@ fun SettingsScreen(
                         onCheckedChange = onSmsOtpAutoFillChange,
                         switchTestTag = "switch_sms_otp"
                     )
+                    }
                 }
             }
 
             // Group 2 — Battery & Engine — COLLAPSED by default
             item(key = "group_battery_engine") {
-                CollapsibleSettingsGroupCard(
-                    icon = HyperIcons.GroupBatteryEngine,
-                    title = stringResource(R.string.settings_group_battery_engine),
-                    badgeText = if (uiState.dozeModeType == HyperPushPreferences.DOZE_MODE_ALL) {
-                        stringResource(R.string.settings_doze_all)
-                    } else {
-                        stringResource(R.string.settings_doze_deep_only)
-                    },
-                    expanded = openGroup == "battery",
-                    onToggleExpand = { openGroup = if (openGroup == "battery") null else "battery" },
-                    headerTestTag = "settings_group_battery_engine_header"
-                ) {
+                val dozeLabel = if (uiState.dozeModeType == HyperPushPreferences.DOZE_MODE_ALL) {
+                    stringResource(R.string.settings_doze_all)
+                } else {
+                    stringResource(R.string.settings_doze_deep_only)
+                }
+                StaggeredCascadeItem(index = 3) {
+                    CollapsibleSettingsGroupCard(
+                        icon = HyperIcons.GroupBatteryEngine,
+                        title = stringResource(R.string.settings_group_battery_engine),
+                        subtitle = stringResource(
+                            R.string.settings_group_battery_engine_sub_fmt,
+                            dozeLabel
+                        ),
+                        expanded = openGroup == "battery",
+                        onToggleExpand = { openGroup = if (openGroup == "battery") null else "battery" },
+                        headerTestTag = "settings_group_battery_engine_header"
+                    ) {
                     // 1. Night Doze Schedule + start/end hour picker pills
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsSimpleToggleRow(
@@ -511,19 +530,24 @@ fun SettingsScreen(
                         onCheckedChange = onBypassPhantomKillerChange,
                         switchTestTag = "switch_bypass_phantom_killer"
                     )
+                    }
                 }
             }
 
-            // Group 3 — System, Updates & Support — EXPANDED by default
+            // Group 3 — System & Support — EXPANDED by default
             item(key = "group_system_updates") {
-                CollapsibleSettingsGroupCard(
-                    icon = HyperIcons.GroupSystemSupport,
-                    title = stringResource(R.string.settings_group_system_support),
-                    badgeText = "v${BuildConfig.VERSION_NAME}",
-                    expanded = openGroup == "system",
-                    onToggleExpand = { openGroup = if (openGroup == "system") null else "system" },
-                    headerTestTag = "settings_group_system_header"
-                ) {
+                StaggeredCascadeItem(index = 4) {
+                    CollapsibleSettingsGroupCard(
+                        icon = HyperIcons.GroupSystemSupport,
+                        title = stringResource(R.string.settings_group_system_support),
+                        subtitle = stringResource(
+                            R.string.settings_group_system_support_sub_fmt,
+                            BuildConfig.VERSION_NAME
+                        ),
+                        expanded = openGroup == "system",
+                        onToggleExpand = { openGroup = if (openGroup == "system") null else "system" },
+                        headerTestTag = "settings_group_system_header"
+                    ) {
                     // 1. Dark Theme
                     SettingsSimpleToggleRow(
                         icon = HyperIcons.DarkTheme,
@@ -639,6 +663,7 @@ fun SettingsScreen(
                         onClick = { openExternalUrl(context, TELEGRAM_DISCUSSION_GROUP_URL) },
                         testTag = "settings_link_discussion_group"
                     )
+                    }
                 }
             }
         }
@@ -671,76 +696,33 @@ private fun SettingsTwoPillSwitcher(
     selected: SettingsModeTab,
     onSelect: (SettingsModeTab) -> Unit
 ) {
-    HyperCard(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 999.dp,
-        style = SculptedStyle.COMPACT,
-        contentPadding = PaddingValues(5.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            SwitcherPillOption(
-                label = stringResource(R.string.settings_tab_controls),
-                selected = selected == SettingsModeTab.CONTROLS,
-                onClick = { onSelect(SettingsModeTab.CONTROLS) },
-                testTag = "settings_tab_controls",
-                modifier = Modifier.weight(1f)
-            )
-            SwitcherPillOption(
-                label = stringResource(R.string.settings_tab_heartbeat),
-                selected = selected == SettingsModeTab.HEARTBEAT,
-                onClick = { onSelect(SettingsModeTab.HEARTBEAT) },
-                testTag = "settings_tab_heartbeat",
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SwitcherPillOption(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = HyperPushTheme.colors
-    val bg by animateColorAsState(
-        targetValue = if (selected) colors.pillSelectedBg else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "settings_switcher_bg"
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) colors.pillSelectedText else colors.mutedText,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "settings_switcher_fg"
-    )
-    Box(
-        modifier = modifier
-            .testTag(testTag)
-            .height(42.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = fg,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+    val controlsLabel = stringResource(R.string.settings_tab_controls)
+    val heartbeatLabel = stringResource(R.string.settings_tab_heartbeat)
+    val options = remember(controlsLabel, heartbeatLabel) {
+        listOf(
+            SlidingPillOption(controlsLabel, "settings_tab_controls"),
+            SlidingPillOption(heartbeatLabel, "settings_tab_heartbeat")
         )
     }
+    FluidSlidingPillSwitcher(
+        options = options,
+        selectedIndex = if (selected == SettingsModeTab.CONTROLS) 0 else 1,
+        onSelect = { idx ->
+            onSelect(if (idx == 0) SettingsModeTab.CONTROLS else SettingsModeTab.HEARTBEAT)
+        },
+        style = SlidingPillStyle.LIQUID_GLASS,
+        height = 48.dp,
+        cornerRadius = 999.dp,
+        innerPadding = 5.dp,
+        fontSize = 13.sp
+    )
 }
 
 @Composable
 private fun CollapsibleSettingsGroupCard(
     icon: ImageVector,
     title: String,
-    badgeText: String,
+    subtitle: String,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     headerTestTag: String,
@@ -749,7 +731,7 @@ private fun CollapsibleSettingsGroupCard(
     val colors = HyperPushTheme.colors
     val chevronAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
         label = "group_chevron_rotation"
     )
 
@@ -779,26 +761,21 @@ private fun CollapsibleSettingsGroupCard(
                     size = 40.dp,
                     iconSize = 19.dp
                 )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colors.subtleSurface)
-                        .border(1.dp, colors.cardBorder, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
                         color = colors.mutedText,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -809,8 +786,12 @@ private fun CollapsibleSettingsGroupCard(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            enter = expandVertically(
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
+            ) + fadeIn(animationSpec = tween(durationMillis = 240)),
+            exit = shrinkVertically(
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 400f)
+            ) + fadeOut(animationSpec = tween(durationMillis = 180))
         ) {
             Column(
                 modifier = Modifier

@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,6 +10,7 @@ import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -58,9 +59,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -74,6 +80,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -92,11 +102,15 @@ import com.example.core.SmartProfile
 import com.example.data.InstalledAppInfo
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
+import com.example.ui.components.FluidSlidingPillSwitcher
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
 import com.example.ui.components.LiveConsoleCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedStyle
+import com.example.ui.components.SlidingPillOption
+import com.example.ui.components.SlidingPillStyle
+import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
@@ -122,11 +136,27 @@ fun HomeScreen(
     onSelectSmartProfile: (SmartProfile) -> Unit,
     onSelectCustomProfile: () -> Unit,
     onRunEngineNow: () -> Unit,
+    dockBoundsY: Pair<Float, Float> = 0f to 0f,
+    onDarkCardDockOverlapChange: (Boolean) -> Unit = {},
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(Unit) {
         onCheckFcmPort()
+    }
+
+    var heroOverlapsDock by remember { mutableStateOf(false) }
+    var consoleOverlapsDock by remember { mutableStateOf(false) }
+    val latestOverlapCallback by rememberUpdatedState(onDarkCardDockOverlapChange)
+
+    LaunchedEffect(heroOverlapsDock, consoleOverlapsDock) {
+        latestOverlapCallback(heroOverlapsDock || consoleOverlapsDock)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOverlapCallback(false)
+        }
     }
 
     LazyColumn(
@@ -140,13 +170,15 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "home_header") {
-            HomeHeader(
-                romType = uiState.romType,
-                shizukuState = uiState.shizukuState,
-                isDarkTheme = uiState.isDarkTheme,
-                onToggleTheme = onToggleTheme,
-                onOpenSettings = onOpenSettings
-            )
+            StaggeredCascadeItem(index = 0) {
+                HomeHeader(
+                    romType = uiState.romType,
+                    shizukuState = uiState.shizukuState,
+                    isDarkTheme = uiState.isDarkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onOpenSettings = onOpenSettings
+                )
+            }
         }
 
         item(key = "shizuku_banner") {
@@ -163,56 +195,86 @@ fun HomeScreen(
         }
 
         item(key = "hero_card") {
-            ObsidianHeroCard(
-                isEngineActive = uiState.isEngineActive,
-                pushMode = uiState.pushMode,
-                fcmLatencyMs = uiState.fcmLatencyMs,
-                fcmPortReachable = uiState.fcmPortReachable,
-                fcmPort = uiState.fcmPort,
-                isProbingLatency = uiState.isProbingLatency,
-                onProbeLatencyNow = onProbeLatencyNow,
-                onToggleEngineActive = onToggleEngineActive,
-                onSelectPushMode = onSelectPushMode
-            )
+            DisposableEffect(Unit) {
+                onDispose { heroOverlapsDock = false }
+            }
+            StaggeredCascadeItem(index = 1) {
+                ObsidianHeroCard(
+                    isEngineActive = uiState.isEngineActive,
+                    pushMode = uiState.pushMode,
+                    fcmLatencyMs = uiState.fcmLatencyMs,
+                    fcmPortReachable = uiState.fcmPortReachable,
+                    fcmPort = uiState.fcmPort,
+                    isProbingLatency = uiState.isProbingLatency,
+                    onProbeLatencyNow = onProbeLatencyNow,
+                    onToggleEngineActive = onToggleEngineActive,
+                    onSelectPushMode = onSelectPushMode,
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val rect = coords.boundsInWindow()
+                        val hasDock = dockBoundsY.second > dockBoundsY.first
+                        heroOverlapsDock = hasDock &&
+                            rect.bottom > dockBoundsY.first &&
+                            rect.top < dockBoundsY.second
+                    }
+                )
+            }
         }
 
         item(key = "smart_profiles_strip") {
-            SmartProfileSelectorStrip(
-                activeProfile = uiState.activeSmartProfile,
-                onSelectProfile = onSelectSmartProfile,
-                onSelectCustomProfile = onSelectCustomProfile
-            )
+            StaggeredCascadeItem(index = 2) {
+                SmartProfileSelectorStrip(
+                    activeProfile = uiState.activeSmartProfile,
+                    onSelectProfile = onSelectSmartProfile,
+                    onSelectCustomProfile = onSelectCustomProfile
+                )
+            }
         }
 
         item(key = "bento_row") {
-            BentoMetricsRow(
-                fcmBars = uiState.fcmPulseBars,
-                heartbeatIntervalMinutes = uiState.heartbeatIntervalMinutes,
-                pushHealthPercent = uiState.pushHealthPercent,
-                protectedCount = uiState.activeProtectedCount,
-                isEngineActive = uiState.isEngineActive
-            )
+            StaggeredCascadeItem(index = 3) {
+                BentoMetricsRow(
+                    fcmBars = uiState.fcmPulseBars,
+                    heartbeatIntervalMinutes = uiState.heartbeatIntervalMinutes,
+                    pushHealthPercent = uiState.pushHealthPercent,
+                    protectedCount = uiState.activeProtectedCount,
+                    isEngineActive = uiState.isEngineActive
+                )
+            }
         }
 
         item(key = "protected_apps_preview") {
-            ProtectedAppsPreviewCard(
-                previewApps = uiState.protectedPreviewApps,
-                totalProtectedCount = uiState.activeProtectedCount,
-                onManageClick = onNavigateToApps
-            )
+            StaggeredCascadeItem(index = 4) {
+                ProtectedAppsPreviewCard(
+                    previewApps = uiState.protectedPreviewApps,
+                    totalProtectedCount = uiState.activeProtectedCount,
+                    onManageClick = onNavigateToApps
+                )
+            }
         }
 
         item(key = "live_console") {
-            LiveConsoleCard(
-                lastPingTimestamp = uiState.lastPingTimestamp,
-                totalPingsToday = uiState.totalPingsToday,
-                dozeStatusLabel = uiState.dozeStatusLabel,
-                fcmPortReachable = uiState.fcmPortReachable,
-                fcmPort = uiState.fcmPort,
-                logs = uiState.recentCommandLogs,
-                isExecuting = uiState.isExecutingEngine,
-                onRunNowClick = onRunEngineNow
-            )
+            DisposableEffect(Unit) {
+                onDispose { consoleOverlapsDock = false }
+            }
+            StaggeredCascadeItem(index = 5) {
+                LiveConsoleCard(
+                    lastPingTimestamp = uiState.lastPingTimestamp,
+                    totalPingsToday = uiState.totalPingsToday,
+                    dozeStatusLabel = uiState.dozeStatusLabel,
+                    fcmPortReachable = uiState.fcmPortReachable,
+                    fcmPort = uiState.fcmPort,
+                    logs = uiState.recentCommandLogs,
+                    isExecuting = uiState.isExecutingEngine,
+                    onRunNowClick = onRunEngineNow,
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val rect = coords.boundsInWindow()
+                        val hasDock = dockBoundsY.second > dockBoundsY.first
+                        consoleOverlapsDock = hasDock &&
+                            rect.bottom > dockBoundsY.first &&
+                            rect.top < dockBoundsY.second
+                    }
+                )
+            }
         }
     }
 
@@ -418,9 +480,15 @@ private fun ObsidianHeroCard(
     isProbingLatency: Boolean,
     onProbeLatencyNow: () -> Unit,
     onToggleEngineActive: () -> Unit,
-    onSelectPushMode: (PushMode) -> Unit
+    onSelectPushMode: (PushMode) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val animatedLatencyMs by animateIntAsState(
+        targetValue = (fcmLatencyMs ?: 0L).toInt().coerceAtLeast(0),
+        animationSpec = tween(durationMillis = 360),
+        label = "hero_latency_counter"
+    )
 
     val statusPillLabel = when {
         !isEngineActive -> stringResource(R.string.hero_pill_standby)
@@ -432,7 +500,7 @@ private fun ObsidianHeroCard(
     val latencyPillText = when {
         isProbingLatency -> stringResource(R.string.hero_latency_probing)
         fcmLatencyMs != null && fcmPortReachable != false ->
-            stringResource(R.string.hero_latency_ms_port_fmt, fcmLatencyMs, fcmPort)
+            stringResource(R.string.hero_latency_ms_port_fmt, animatedLatencyMs.toLong(), fcmPort)
         fcmPortReachable == false -> stringResource(R.string.hero_latency_offline_port_fmt, fcmPort)
         else -> stringResource(R.string.hero_latency_probing)
     }
@@ -456,7 +524,7 @@ private fun ObsidianHeroCard(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("hero_status_card")
             .sculptedCard(
@@ -546,37 +614,40 @@ private fun ObsidianHeroCard(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Bottom 3-Mode Segmented Pill: Shizuku | Normal | Max (PK)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(HeroPillSurface)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                HeroModeSegment(
-                    label = stringResource(R.string.hero_mode_shizuku_short),
-                    selected = pushMode == PushMode.SHIZUKU,
-                    onClick = { onSelectPushMode(PushMode.SHIZUKU) },
-                    testTag = "mode_segment_shizuku",
-                    modifier = Modifier.weight(1f)
-                )
-                HeroModeSegment(
-                    label = stringResource(R.string.hero_mode_normal_short),
-                    selected = pushMode == PushMode.NORMAL,
-                    onClick = { onSelectPushMode(PushMode.NORMAL) },
-                    testTag = "mode_segment_normal",
-                    modifier = Modifier.weight(1f)
-                )
-                HeroModeSegment(
-                    label = stringResource(R.string.hero_mode_max_compact),
-                    selected = pushMode == PushMode.MAX_PK_OFF,
-                    onClick = { onSelectPushMode(PushMode.MAX_PK_OFF) },
-                    testTag = "mode_segment_max_pk",
-                    modifier = Modifier.weight(1f)
+            // Bottom 3-Mode High-Contrast Solid Fluid Sliding Pill: Shizuku | Normal | Max (PK)
+            val shizukuLabel = stringResource(R.string.hero_mode_shizuku_short)
+            val normalLabel = stringResource(R.string.hero_mode_normal_short)
+            val maxLabel = stringResource(R.string.hero_mode_max_compact)
+            val modeOptions = remember(shizukuLabel, normalLabel, maxLabel) {
+                listOf(
+                    SlidingPillOption(shizukuLabel, "mode_segment_shizuku"),
+                    SlidingPillOption(normalLabel, "mode_segment_normal"),
+                    SlidingPillOption(maxLabel, "mode_segment_max_pk")
                 )
             }
+            val selectedModeIndex = when (pushMode) {
+                PushMode.SHIZUKU -> 0
+                PushMode.NORMAL -> 1
+                PushMode.MAX_PK_OFF -> 2
+            }
+            FluidSlidingPillSwitcher(
+                options = modeOptions,
+                selectedIndex = selectedModeIndex,
+                onSelect = { idx ->
+                    val chosen = when (idx) {
+                        0 -> PushMode.SHIZUKU
+                        1 -> PushMode.NORMAL
+                        else -> PushMode.MAX_PK_OFF
+                    }
+                    onSelectPushMode(chosen)
+                },
+                style = SlidingPillStyle.SOLID_OBSIDIAN_HERO,
+                height = 46.dp,
+                cornerRadius = 999.dp,
+                innerPadding = 4.dp,
+                fontSize = 12.sp,
+                containerBgOverride = HeroPillSurface
+            )
         }
     }
 }
@@ -591,8 +662,22 @@ private fun DualArcTelemetryPowerCore(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+
+    // One-shot expanding crisp white sonar ring on tap (0.85 -> 1.85 scale, 0.75 -> 0 alpha, 650ms)
+    var sonarTriggerCount by remember { mutableIntStateOf(0) }
+    val sonarProgress = remember { Animatable(0f) }
+    LaunchedEffect(sonarTriggerCount) {
+        if (sonarTriggerCount > 0) {
+            sonarProgress.snapTo(0f)
+            sonarProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+            )
+        }
+    }
 
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 0.93f else 1f,
@@ -718,6 +803,19 @@ private fun DualArcTelemetryPowerCore(
                         )
                     )
                 }
+                // One-shot crisp white sonar ripple expanding on tap (zero idle GPU work)
+                val sp = sonarProgress.value
+                if (sonarTriggerCount > 0 && sp in 0.001f..0.999f) {
+                    val sonarScale = 0.85f + 1.00f * sp
+                    val sonarAlpha = 0.75f * (1f - sp)
+                    val sonarRadius = 37.dp.toPx() * sonarScale
+                    drawCircle(
+                        color = Color.White.copy(alpha = sonarAlpha),
+                        radius = sonarRadius,
+                        center = center,
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
             }
 
             // Tactile Center Core Button (74dp, CircleShape)
@@ -734,7 +832,11 @@ private fun DualArcTelemetryPowerCore(
                         interactionSource = interactionSource,
                         indication = null,
                         role = Role.Switch,
-                        onClick = onClick
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            sonarTriggerCount += 1
+                            onClick()
+                        }
                     ),
                 shape = CircleShape,
                 color = if (isActive) Color.White else Color.White.copy(alpha = 0.06f),
@@ -834,128 +936,50 @@ private fun TelemetrySignalWing(
 }
 
 @Composable
-private fun HeroModeSegment(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) Color.White else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "mode_seg_bg"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF0B0B0D) else HeroTextMuted,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "mode_seg_text"
-    )
-
-    Box(
-        modifier = modifier
-            .testTag(testTag)
-            .height(38.dp)
-            .clip(CircleShape)
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-            color = textColor,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
 private fun SmartProfileSelectorStrip(
     activeProfile: SmartProfile?,
     onSelectProfile: (SmartProfile) -> Unit,
     onSelectCustomProfile: () -> Unit
 ) {
-    val colors = HyperPushTheme.colors
-    HyperCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("smart_profiles_card"),
-        cornerRadius = 22.dp,
-        style = SculptedStyle.COMPACT,
-        contentPadding = PaddingValues(5.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SmartProfile.entries.forEach { profile ->
-                val labelRes = when (profile) {
-                    SmartProfile.DAILY -> R.string.profile_daily
-                    SmartProfile.ULTRA_PUSH -> R.string.profile_ultra
-                    SmartProfile.ECO -> R.string.profile_eco
-                }
-                SmartProfilePillItem(
-                    label = stringResource(labelRes),
-                    selected = activeProfile == profile,
-                    onClick = { onSelectProfile(profile) },
-                    testTag = "profile_pill_${profile.id}",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            SmartProfilePillItem(
-                label = stringResource(R.string.profile_custom),
-                selected = activeProfile == null,
-                onClick = onSelectCustomProfile,
-                testTag = "profile_pill_custom",
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
+    val dailyLabel = stringResource(R.string.profile_daily)
+    val ultraLabel = stringResource(R.string.profile_ultra)
+    val ecoLabel = stringResource(R.string.profile_eco)
+    val customLabel = stringResource(R.string.profile_custom)
 
-@Composable
-private fun SmartProfilePillItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = HyperPushTheme.colors
-    val bg by animateColorAsState(
-        targetValue = if (selected) colors.pillSelectedBg else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "profile_pill_bg_$testTag"
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) colors.pillSelectedText else colors.mutedText,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "profile_pill_fg_$testTag"
-    )
-    Box(
-        modifier = modifier
-            .testTag(testTag)
-            .height(38.dp)
-            .clip(RoundedCornerShape(17.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-            color = fg,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false
+    val options = remember(dailyLabel, ultraLabel, ecoLabel, customLabel) {
+        listOf(
+            SlidingPillOption(dailyLabel, "profile_pill_${SmartProfile.DAILY.id}"),
+            SlidingPillOption(ultraLabel, "profile_pill_${SmartProfile.ULTRA_PUSH.id}"),
+            SlidingPillOption(ecoLabel, "profile_pill_${SmartProfile.ECO.id}"),
+            SlidingPillOption(customLabel, "profile_pill_custom")
         )
     }
+
+    val selectedIndex = when (activeProfile) {
+        SmartProfile.DAILY -> 0
+        SmartProfile.ULTRA_PUSH -> 1
+        SmartProfile.ECO -> 2
+        null -> 3
+    }
+
+    FluidSlidingPillSwitcher(
+        options = options,
+        selectedIndex = selectedIndex,
+        onSelect = { idx ->
+            when (idx) {
+                0 -> onSelectProfile(SmartProfile.DAILY)
+                1 -> onSelectProfile(SmartProfile.ULTRA_PUSH)
+                2 -> onSelectProfile(SmartProfile.ECO)
+                else -> onSelectCustomProfile()
+            }
+        },
+        style = SlidingPillStyle.SOLID_SCULPTED,
+        modifier = Modifier.testTag("smart_profiles_card"),
+        height = 48.dp,
+        cornerRadius = 22.dp,
+        innerPadding = 5.dp,
+        fontSize = 12.sp
+    )
 }
 
 @Composable
@@ -1175,8 +1199,13 @@ private fun BentoMetricsRow(
                         style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
                 }
+                val animatedHealthPercent by animateIntAsState(
+                    targetValue = pushHealthPercent,
+                    animationSpec = tween(durationMillis = 450),
+                    label = "bento_guard_percent_counter"
+                )
                 Text(
-                    text = "$pushHealthPercent%",
+                    text = "$animatedHealthPercent%",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.SemiBold
                     ),

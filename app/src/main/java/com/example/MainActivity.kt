@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -163,6 +164,14 @@ private fun HyperPushAppShell(
     var showDebloaterSheet by remember { mutableStateOf(false) }
     var activeFeaturePicker by remember { mutableStateOf<FeaturePickerType?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var isDockOverDarkCard by remember { mutableStateOf(false) }
+    var dockBoundsY by remember { mutableStateOf(0f to 0f) }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != HyperTab.HOME) {
+            isDockOverDarkCard = false
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -368,6 +377,10 @@ private fun HyperPushAppShell(
                                             viewModel.runDiagnosticsNow()
                                         }
                                     },
+                                    dockBoundsY = dockBoundsY,
+                                    onDarkCardDockOverlapChange = { overlapping ->
+                                        isDockOverDarkCard = overlapping
+                                    },
                                     contentPadding = screenContentPadding
                                 )
                             }
@@ -420,7 +433,13 @@ private fun HyperPushAppShell(
             }
         }
 
-        // Subtle non-clickable bottom fade scrim + Floating Rounded 3-Tab Pill Dock
+        // Subtle non-clickable bottom fade scrim + Adaptive Liquid Glass 3-Tab Pill Dock
+        val dockOverDarkInLight = !colors.isDark && isDockOverDarkCard
+        val scrimAlpha by animateFloatAsState(
+            targetValue = if (dockOverDarkInLight) 0f else 0.88f,
+            animationSpec = tween(durationMillis = 240),
+            label = "bottom_scrim_alpha"
+        )
         AnimatedVisibility(
             visible = !showSettings,
             enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
@@ -434,12 +453,12 @@ private fun HyperPushAppShell(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(96.dp + navBottomInset)
+                        .height(92.dp + navBottomInset)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                                    MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha)
                                 )
                             )
                         )
@@ -447,7 +466,13 @@ private fun HyperPushAppShell(
 
                 HyperBottomNavBar(
                     selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it }
+                    onTabSelected = { selectedTab = it },
+                    overDarkSurface = dockOverDarkInLight,
+                    onBoundsChanged = { top, bottom ->
+                        if (dockBoundsY.first != top || dockBoundsY.second != bottom) {
+                            dockBoundsY = top to bottom
+                        }
+                    }
                 )
             }
         }
