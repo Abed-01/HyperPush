@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -61,14 +62,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -507,6 +512,7 @@ fun HyperBottomNavBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer { clip = false }
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
@@ -517,12 +523,62 @@ fun HyperBottomNavBar(
                 .fillMaxWidth()
                 .height(60.dp)
                 .testTag("floating_pill_dock")
+                .drawWithCache {
+                    val ambientPaint = Paint().apply {
+                        val fw = asFrameworkPaint()
+                        fw.isAntiAlias = true
+                        fw.color = if (isDark) {
+                            Color.Black.copy(alpha = 0.88f).toArgb()
+                        } else {
+                            Color(0xFF0F172A).copy(alpha = 0.24f).toArgb()
+                        }
+                        val blurPx = (if (isDark) 20.dp else 18.dp).toPx().coerceAtLeast(1f)
+                        fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val contactPaint = Paint().apply {
+                        val fw = asFrameworkPaint()
+                        fw.isAntiAlias = true
+                        fw.color = if (isDark) {
+                            Color.Black.copy(alpha = 0.72f).toArgb()
+                        } else {
+                            Color(0xFF0F172A).copy(alpha = 0.14f).toArgb()
+                        }
+                        val blurPx = 8.dp.toPx().coerceAtLeast(1f)
+                        fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val ambientOffsetY = 14.dp.toPx()
+                    val contactOffsetY = 4.dp.toPx()
+                    val radiusPx = size.height / 2f
+
+                    onDrawBehind {
+                        drawIntoCanvas { canvas ->
+                            canvas.drawRoundRect(
+                                left = 0f,
+                                top = ambientOffsetY,
+                                right = size.width,
+                                bottom = size.height + ambientOffsetY,
+                                radiusX = radiusPx,
+                                radiusY = radiusPx,
+                                paint = ambientPaint
+                            )
+                            canvas.drawRoundRect(
+                                left = 0f,
+                                top = contactOffsetY,
+                                right = size.width,
+                                bottom = size.height + contactOffsetY,
+                                radiusX = radiusPx,
+                                radiusY = radiusPx,
+                                paint = contactPaint
+                            )
+                        }
+                    }
+                }
                 .shadow(
                     elevation = if (isDark) 20.dp else 16.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.16f),
-                    spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.24f)
+                    ambientColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.18f),
+                    spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.26f)
                 )
                 .clip(CircleShape)
                 .background(
@@ -535,7 +591,7 @@ fun HyperBottomNavBar(
                 )
                 .border(
                     width = 1.dp,
-                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.92f),
+                    color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.94f),
                     shape = CircleShape
                 )
                 .padding(6.dp)
