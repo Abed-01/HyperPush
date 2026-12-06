@@ -301,6 +301,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private var hasScannedDualAppsWithShizuku = false
     private var hasAutoReappliedThisBinderSession = false
     private var pendingManualUpdatePopup = false
+    private var hasProbedFcmOnColdStart = false
 
     private val _uiState = MutableStateFlow(
         HyperPushUiState(
@@ -473,13 +474,27 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun checkFcmPortReachability() {
-        probeFcmLatencyNow(logToConsole = false)
+        val current = _uiState.value
+        if (hasProbedFcmOnColdStart && current.fcmLatencyMs != null) {
+            return
+        }
+        hasProbedFcmOnColdStart = true
+        probeFcmLatencyNow(
+            logToConsole = false,
+            showProbingState = current.fcmLatencyMs == null
+        )
     }
 
-    fun probeFcmLatencyNow(logToConsole: Boolean = true) {
+    fun probeFcmLatencyNow(
+        logToConsole: Boolean = true,
+        showProbingState: Boolean = true
+    ) {
         if (_uiState.value.isProbingLatency) return
+        hasProbedFcmOnColdStart = true
         viewModelScope.launch {
-            _uiState.update { it.copy(isProbingLatency = true) }
+            if (showProbingState) {
+                _uiState.update { it.copy(isProbingLatency = true) }
+            }
             try {
                 val res = PushLatencyProber.probeMtalk5228()
                 preferences.setLastFcmLatencyMs(res.latencyMs)
@@ -507,7 +522,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
             } finally {
-                _uiState.update { it.copy(isProbingLatency = false) }
+                if (showProbingState) {
+                    _uiState.update { it.copy(isProbingLatency = false) }
+                }
             }
         }
     }

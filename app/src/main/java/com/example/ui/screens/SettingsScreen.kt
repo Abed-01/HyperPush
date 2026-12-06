@@ -80,7 +80,6 @@ import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingPillOption
 import com.example.ui.components.SlidingPillStyle
-import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.theme.HyperPushTheme
 
 private enum class SettingsModeTab {
@@ -166,86 +165,79 @@ fun SettingsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Header: Circular Liquid Glass Back button on left; "Settings" + "HyperPush v4.0.0" on right
+        // Top Header: Circular Back button on left; "Settings" + "HyperPush v4.0.0" on right
         item(key = "settings_header") {
-            StaggeredCascadeItem(index = 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HeaderCircleIconButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        onClick = onNavigateBack,
-                        testTag = "settings_back_button"
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HeaderCircleIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back),
+                    onClick = onNavigateBack,
+                    testTag = "settings_back_button"
+                )
 
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = stringResource(R.string.settings_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = colors.primaryText
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_version_edition_fmt, BuildConfig.VERSION_NAME),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.mutedText
-                        )
-                    }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.primaryText
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_version_edition_fmt, BuildConfig.VERSION_NAME),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText
+                    )
                 }
             }
         }
 
-        // Top Liquid Glass 2-Pill Switcher: Controls | Heartbeat
+        // Top High-Contrast Sculpted 2-Pill Switcher: Controls | Heartbeat
         item(key = "settings_mode_switcher") {
-            StaggeredCascadeItem(index = 1) {
-                SettingsTwoPillSwitcher(
-                    selected = activeTab,
-                    onSelect = { activeTab = it }
-                )
-            }
+            SettingsTwoPillSwitcher(
+                selected = activeTab,
+                onSelect = { activeTab = it }
+            )
         }
 
         if (activeTab == SettingsModeTab.HEARTBEAT) {
             item(key = "heartbeat_dial_panel") {
-                StaggeredCascadeItem(index = 2) {
-                    HeartbeatDialPanel(
-                        intervalMinutes = uiState.heartbeatIntervalMinutes,
-                        heartbeatEnabled = uiState.heartbeatPing4m,
-                        sleepScheduleEnabled = uiState.sleepScheduleEnabled,
-                        sleepStartHour = uiState.sleepStartHour,
-                        sleepEndHour = uiState.sleepEndHour,
-                        lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
-                        lowBatteryThresholdPercent = uiState.lowBatteryThreshold,
-                        onIntervalChange = onHeartbeatIntervalChange,
-                        onHeartbeatToggle = onHeartbeatPingChange,
-                        onNightDozeToggle = onSleepScheduleEnabledChange,
-                        onLowBatteryPauseToggle = onLowBatteryPauseChange
-                    )
-                }
+                HeartbeatDialPanel(
+                    intervalMinutes = uiState.heartbeatIntervalMinutes,
+                    heartbeatEnabled = uiState.heartbeatPing4m,
+                    sleepScheduleEnabled = uiState.sleepScheduleEnabled,
+                    sleepStartHour = uiState.sleepStartHour,
+                    sleepEndHour = uiState.sleepEndHour,
+                    lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
+                    lowBatteryThresholdPercent = uiState.lowBatteryThreshold,
+                    onIntervalChange = onHeartbeatIntervalChange,
+                    onHeartbeatToggle = onHeartbeatPingChange,
+                    onNightDozeToggle = onSleepScheduleEnabledChange,
+                    onLowBatteryPauseToggle = onLowBatteryPauseChange
+                )
             }
         } else {
             // Group 1 — China to Global (or HyperOS Toolkit on Global ROM) — COLLAPSED by default
             item(key = "group_china_to_global") {
-                StaggeredCascadeItem(index = 2) {
-                    CollapsibleSettingsGroupCard(
-                        icon = HyperIcons.GroupChinaGlobal,
-                        title = if (isChinaRom) {
-                            stringResource(R.string.settings_group_china_global)
-                        } else {
-                            stringResource(R.string.settings_group_hyperos_toolkit)
-                        },
-                        subtitle = stringResource(
-                            R.string.settings_group_china_global_sub_fmt,
-                            activeGlobalCount
-                        ),
-                        expanded = openGroup == "global",
-                        onToggleExpand = { openGroup = if (openGroup == "global") null else "global" },
-                        headerTestTag = "settings_group_china_global_header"
-                    ) {
+                CollapsibleSettingsGroupCard(
+                    icon = HyperIcons.GroupChinaGlobal,
+                    title = if (isChinaRom) {
+                        stringResource(R.string.settings_group_china_global)
+                    } else {
+                        stringResource(R.string.settings_group_hyperos_toolkit)
+                    },
+                    subtitle = stringResource(
+                        R.string.settings_group_china_global_sub_fmt,
+                        activeGlobalCount
+                    ),
+                    expanded = openGroup == "global",
+                    onToggleExpand = { openGroup = if (openGroup == "global") null else "global" },
+                    headerTestTag = "settings_group_china_global_header"
+                ) {
                     if (isChinaRom) {
                         // 1. CN Bloatware Cleaner + Open pill (China ROM only)
                         SettingsActionRow(
@@ -352,7 +344,6 @@ fun SettingsScreen(
                         onCheckedChange = onSmsOtpAutoFillChange,
                         switchTestTag = "switch_sms_otp"
                     )
-                    }
                 }
             }
 
@@ -363,18 +354,17 @@ fun SettingsScreen(
                 } else {
                     stringResource(R.string.settings_doze_deep_only)
                 }
-                StaggeredCascadeItem(index = 3) {
-                    CollapsibleSettingsGroupCard(
-                        icon = HyperIcons.GroupBatteryEngine,
-                        title = stringResource(R.string.settings_group_battery_engine),
-                        subtitle = stringResource(
-                            R.string.settings_group_battery_engine_sub_fmt,
-                            dozeLabel
-                        ),
-                        expanded = openGroup == "battery",
-                        onToggleExpand = { openGroup = if (openGroup == "battery") null else "battery" },
-                        headerTestTag = "settings_group_battery_engine_header"
-                    ) {
+                CollapsibleSettingsGroupCard(
+                    icon = HyperIcons.GroupBatteryEngine,
+                    title = stringResource(R.string.settings_group_battery_engine),
+                    subtitle = stringResource(
+                        R.string.settings_group_battery_engine_sub_fmt,
+                        dozeLabel
+                    ),
+                    expanded = openGroup == "battery",
+                    onToggleExpand = { openGroup = if (openGroup == "battery") null else "battery" },
+                    headerTestTag = "settings_group_battery_engine_header"
+                ) {
                     // 1. Night Doze Schedule + start/end hour picker pills
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsSimpleToggleRow(
@@ -530,24 +520,22 @@ fun SettingsScreen(
                         onCheckedChange = onBypassPhantomKillerChange,
                         switchTestTag = "switch_bypass_phantom_killer"
                     )
-                    }
                 }
             }
 
             // Group 3 — System & Support — EXPANDED by default
             item(key = "group_system_updates") {
-                StaggeredCascadeItem(index = 4) {
-                    CollapsibleSettingsGroupCard(
-                        icon = HyperIcons.GroupSystemSupport,
-                        title = stringResource(R.string.settings_group_system_support),
-                        subtitle = stringResource(
-                            R.string.settings_group_system_support_sub_fmt,
-                            BuildConfig.VERSION_NAME
-                        ),
-                        expanded = openGroup == "system",
-                        onToggleExpand = { openGroup = if (openGroup == "system") null else "system" },
-                        headerTestTag = "settings_group_system_header"
-                    ) {
+                CollapsibleSettingsGroupCard(
+                    icon = HyperIcons.GroupSystemSupport,
+                    title = stringResource(R.string.settings_group_system_support),
+                    subtitle = stringResource(
+                        R.string.settings_group_system_support_sub_fmt,
+                        BuildConfig.VERSION_NAME
+                    ),
+                    expanded = openGroup == "system",
+                    onToggleExpand = { openGroup = if (openGroup == "system") null else "system" },
+                    headerTestTag = "settings_group_system_header"
+                ) {
                     // 1. Dark Theme
                     SettingsSimpleToggleRow(
                         icon = HyperIcons.DarkTheme,
@@ -663,7 +651,6 @@ fun SettingsScreen(
                         onClick = { openExternalUrl(context, TELEGRAM_DISCUSSION_GROUP_URL) },
                         testTag = "settings_link_discussion_group"
                     )
-                    }
                 }
             }
         }
@@ -710,7 +697,7 @@ private fun SettingsTwoPillSwitcher(
         onSelect = { idx ->
             onSelect(if (idx == 0) SettingsModeTab.CONTROLS else SettingsModeTab.HEARTBEAT)
         },
-        style = SlidingPillStyle.LIQUID_GLASS,
+        style = SlidingPillStyle.SOLID_SCULPTED,
         height = 48.dp,
         cornerRadius = 999.dp,
         innerPadding = 5.dp,

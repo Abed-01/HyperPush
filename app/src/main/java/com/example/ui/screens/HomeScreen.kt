@@ -63,9 +63,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +100,7 @@ import com.example.core.SmartProfile
 import com.example.data.InstalledAppInfo
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
+import com.example.ui.components.DockOverlapTracker
 import com.example.ui.components.FluidSlidingPillSwitcher
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
@@ -110,7 +109,6 @@ import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingPillOption
 import com.example.ui.components.SlidingPillStyle
-import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
@@ -136,8 +134,7 @@ fun HomeScreen(
     onSelectSmartProfile: (SmartProfile) -> Unit,
     onSelectCustomProfile: () -> Unit,
     onRunEngineNow: () -> Unit,
-    dockBoundsY: Pair<Float, Float> = 0f to 0f,
-    onDarkCardDockOverlapChange: (Boolean) -> Unit = {},
+    dockOverlapTracker: DockOverlapTracker? = null,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -145,17 +142,10 @@ fun HomeScreen(
         onCheckFcmPort()
     }
 
-    var heroOverlapsDock by remember { mutableStateOf(false) }
-    var consoleOverlapsDock by remember { mutableStateOf(false) }
-    val latestOverlapCallback by rememberUpdatedState(onDarkCardDockOverlapChange)
-
-    LaunchedEffect(heroOverlapsDock, consoleOverlapsDock) {
-        latestOverlapCallback(heroOverlapsDock || consoleOverlapsDock)
-    }
-
-    DisposableEffect(Unit) {
+    DisposableEffect(dockOverlapTracker) {
         onDispose {
-            latestOverlapCallback(false)
+            dockOverlapTracker?.clearHero()
+            dockOverlapTracker?.clearConsole()
         }
     }
 
@@ -170,15 +160,13 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "home_header") {
-            StaggeredCascadeItem(index = 0) {
-                HomeHeader(
-                    romType = uiState.romType,
-                    shizukuState = uiState.shizukuState,
-                    isDarkTheme = uiState.isDarkTheme,
-                    onToggleTheme = onToggleTheme,
-                    onOpenSettings = onOpenSettings
-                )
-            }
+            HomeHeader(
+                romType = uiState.romType,
+                shizukuState = uiState.shizukuState,
+                isDarkTheme = uiState.isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                onOpenSettings = onOpenSettings
+            )
         }
 
         item(key = "shizuku_banner") {
@@ -195,86 +183,70 @@ fun HomeScreen(
         }
 
         item(key = "hero_card") {
-            DisposableEffect(Unit) {
-                onDispose { heroOverlapsDock = false }
+            DisposableEffect(dockOverlapTracker) {
+                onDispose { dockOverlapTracker?.clearHero() }
             }
-            StaggeredCascadeItem(index = 1) {
-                ObsidianHeroCard(
-                    isEngineActive = uiState.isEngineActive,
-                    pushMode = uiState.pushMode,
-                    fcmLatencyMs = uiState.fcmLatencyMs,
-                    fcmPortReachable = uiState.fcmPortReachable,
-                    fcmPort = uiState.fcmPort,
-                    isProbingLatency = uiState.isProbingLatency,
-                    onProbeLatencyNow = onProbeLatencyNow,
-                    onToggleEngineActive = onToggleEngineActive,
-                    onSelectPushMode = onSelectPushMode,
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        val rect = coords.boundsInWindow()
-                        val hasDock = dockBoundsY.second > dockBoundsY.first
-                        heroOverlapsDock = hasDock &&
-                            rect.bottom > dockBoundsY.first &&
-                            rect.top < dockBoundsY.second
-                    }
-                )
-            }
+            ObsidianHeroCard(
+                isEngineActive = uiState.isEngineActive,
+                pushMode = uiState.pushMode,
+                fcmLatencyMs = uiState.fcmLatencyMs,
+                fcmPortReachable = uiState.fcmPortReachable,
+                fcmPort = uiState.fcmPort,
+                isProbingLatency = uiState.isProbingLatency,
+                onProbeLatencyNow = onProbeLatencyNow,
+                onToggleEngineActive = onToggleEngineActive,
+                onSelectPushMode = onSelectPushMode,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    val rect = coords.boundsInWindow()
+                    dockOverlapTracker?.updateHeroBounds(rect.top, rect.bottom)
+                }
+            )
         }
 
         item(key = "smart_profiles_strip") {
-            StaggeredCascadeItem(index = 2) {
-                SmartProfileSelectorStrip(
-                    activeProfile = uiState.activeSmartProfile,
-                    onSelectProfile = onSelectSmartProfile,
-                    onSelectCustomProfile = onSelectCustomProfile
-                )
-            }
+            SmartProfileSelectorStrip(
+                activeProfile = uiState.activeSmartProfile,
+                onSelectProfile = onSelectSmartProfile,
+                onSelectCustomProfile = onSelectCustomProfile
+            )
         }
 
         item(key = "bento_row") {
-            StaggeredCascadeItem(index = 3) {
-                BentoMetricsRow(
-                    fcmBars = uiState.fcmPulseBars,
-                    heartbeatIntervalMinutes = uiState.heartbeatIntervalMinutes,
-                    pushHealthPercent = uiState.pushHealthPercent,
-                    protectedCount = uiState.activeProtectedCount,
-                    isEngineActive = uiState.isEngineActive
-                )
-            }
+            BentoMetricsRow(
+                fcmBars = uiState.fcmPulseBars,
+                heartbeatIntervalMinutes = uiState.heartbeatIntervalMinutes,
+                pushHealthPercent = uiState.pushHealthPercent,
+                protectedCount = uiState.activeProtectedCount,
+                isEngineActive = uiState.isEngineActive
+            )
         }
 
         item(key = "protected_apps_preview") {
-            StaggeredCascadeItem(index = 4) {
-                ProtectedAppsPreviewCard(
-                    previewApps = uiState.protectedPreviewApps,
-                    totalProtectedCount = uiState.activeProtectedCount,
-                    onManageClick = onNavigateToApps
-                )
-            }
+            ProtectedAppsPreviewCard(
+                previewApps = uiState.protectedPreviewApps,
+                totalProtectedCount = uiState.activeProtectedCount,
+                onManageClick = onNavigateToApps
+            )
         }
 
         item(key = "live_console") {
-            DisposableEffect(Unit) {
-                onDispose { consoleOverlapsDock = false }
+            DisposableEffect(dockOverlapTracker) {
+                onDispose { dockOverlapTracker?.clearConsole() }
             }
-            StaggeredCascadeItem(index = 5) {
-                LiveConsoleCard(
-                    lastPingTimestamp = uiState.lastPingTimestamp,
-                    totalPingsToday = uiState.totalPingsToday,
-                    dozeStatusLabel = uiState.dozeStatusLabel,
-                    fcmPortReachable = uiState.fcmPortReachable,
-                    fcmPort = uiState.fcmPort,
-                    logs = uiState.recentCommandLogs,
-                    isExecuting = uiState.isExecutingEngine,
-                    onRunNowClick = onRunEngineNow,
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        val rect = coords.boundsInWindow()
-                        val hasDock = dockBoundsY.second > dockBoundsY.first
-                        consoleOverlapsDock = hasDock &&
-                            rect.bottom > dockBoundsY.first &&
-                            rect.top < dockBoundsY.second
-                    }
-                )
-            }
+            LiveConsoleCard(
+                lastPingTimestamp = uiState.lastPingTimestamp,
+                totalPingsToday = uiState.totalPingsToday,
+                dozeStatusLabel = uiState.dozeStatusLabel,
+                fcmPortReachable = uiState.fcmPortReachable,
+                fcmPort = uiState.fcmPort,
+                logs = uiState.recentCommandLogs,
+                isExecuting = uiState.isExecutingEngine,
+                onRunNowClick = onRunEngineNow,
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    val rect = coords.boundsInWindow()
+                    dockOverlapTracker?.updateConsoleBounds(rect.top, rect.bottom)
+                }
+            )
         }
     }
 

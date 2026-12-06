@@ -1,12 +1,5 @@
 package com.example.ui.components
 
-import android.graphics.BlurMaskFilter
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.RenderEffect as AndroidRenderEffect
-import android.graphics.RuntimeShader
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -14,6 +7,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -26,32 +20,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -63,8 +53,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.HyperPushTheme
-import kotlinx.coroutines.delay
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -74,256 +62,171 @@ val LiquidGlideEasing = CubicBezierEasing(1f, 0f, 0.4f, 1f)
 const val LIQUID_GLIDE_DURATION_MS = 400
 
 enum class LiquidGlassMode {
-    /** Outer capsule/switcher track (neutral 14% translucent glass + soft bevel + floating shadow). */
     TRACK,
-    /** Inner active sliding glass lens (neutral 34% translucent glass + crisp inner bevel). */
     ACTIVE_LENS,
-    /** Standalone floating circular orb (top header buttons, Heartbeat dial core & steppers). */
     ORB
 }
 
 /**
- * Soft multi-bevel Apple Liquid Glass modifier (NO harsh solid white border, NO 2007 glossy blob).
- * Always apply BEFORE inner clip/padding so the 4-side floating shadow extends cleanly.
+ * Zero-flicker native GPU Liquid Glass orb/surface modifier (zero Skia BlurMaskFilter).
+ * Uses hardware-accelerated `Modifier.shadow(..., clip = false)` + translucent glass fill +
+ * crisp diagonal specular glass rim.
  */
 fun Modifier.liquidGlass(
     cornerRadius: Dp,
     isDark: Boolean,
-    mode: LiquidGlassMode = LiquidGlassMode.TRACK,
+    mode: LiquidGlassMode = LiquidGlassMode.ORB,
     overDarkSurface: Boolean = false,
     drawFloatingShadow: Boolean = mode != LiquidGlassMode.ACTIVE_LENS
-): Modifier = this.drawBehind {
-    val maxRadius = min(size.width, size.height) / 2f
-    val radiusPx = cornerRadius.toPx().coerceAtMost(maxRadius)
-    val cr = CornerRadius(radiusPx, radiusPx)
+): Modifier {
+    val shape = if (cornerRadius >= 500.dp) CircleShape else RoundedCornerShape(cornerRadius)
     val darkOptics = isDark || overDarkSurface
-    val reflexLight = if (darkOptics) 0.25f else 0.40f
-    val reflexDark = if (darkOptics) 0.30f else 0.08f
 
-    // 1. Clean 4-side floating shadow
-    if (drawFloatingShadow) {
-        drawIntoCanvas { canvas ->
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                val shadowAlpha = if (darkOptics) 0.34f else 0.10f
-                color = Color.Black.copy(alpha = shadowAlpha).toArgb()
-                maskFilter = BlurMaskFilter(16.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-            }
-            val dy = 6.dp.toPx()
-            val rect = RectF(0f, dy, size.width, size.height + dy)
-            canvas.nativeCanvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
-            paint.maskFilter = null
-        }
+    val shadowMod = if (drawFloatingShadow) {
+        this.shadow(
+            elevation = if (mode == LiquidGlassMode.ORB) 10.dp else 12.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = if (darkOptics) Color.Black.copy(alpha = 0.48f) else Color(0xFF0F172A).copy(alpha = 0.14f),
+            spotColor = if (darkOptics) Color.Black.copy(alpha = 0.62f) else Color(0xFF0F172A).copy(alpha = 0.20f)
+        )
+    } else {
+        this
     }
 
-    // 2. Neutral translucent glass fill
-    val baseGlass = Color(0xFFBBBBBC)
-    when (mode) {
-        LiquidGlassMode.TRACK -> {
-            val tintOverlay = if (darkOptics) {
-                Color(0xFF14151A).copy(alpha = 0.52f)
-            } else {
-                Color.White.copy(alpha = 0.62f)
-            }
-            drawRoundRect(color = tintOverlay, cornerRadius = cr)
-            drawRoundRect(
-                color = baseGlass.copy(alpha = 0.14f),
-                cornerRadius = cr
+    val fillBrush = when (mode) {
+        LiquidGlassMode.TRACK -> if (darkOptics) {
+            Brush.linearGradient(
+                colors = listOf(Color(0x991C1D24), Color(0x88121318))
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(Color(0xD9FFFFFF), Color(0xCCF3F5FA))
             )
         }
 
-        LiquidGlassMode.ACTIVE_LENS -> {
-            val liftTint = if (darkOptics) {
-                Color.White.copy(alpha = 0.14f)
-            } else {
-                Color.White.copy(alpha = 0.56f)
-            }
-            drawRoundRect(color = liftTint, cornerRadius = cr)
-            drawRoundRect(
-                color = baseGlass.copy(alpha = 0.34f),
-                cornerRadius = cr
+        LiquidGlassMode.ACTIVE_LENS -> if (darkOptics) {
+            Brush.linearGradient(
+                colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.18f))
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(Color.White.copy(alpha = 0.90f), Color(0xFFF6F7FB).copy(alpha = 0.86f))
             )
         }
 
-        LiquidGlassMode.ORB -> {
-            val orbBase = if (darkOptics) {
-                Color(0xFF1A1B22).copy(alpha = 0.72f)
-            } else {
-                Color.White.copy(alpha = 0.76f)
-            }
-            drawRoundRect(color = orbBase, cornerRadius = cr)
-            drawRoundRect(
-                color = baseGlass.copy(alpha = if (darkOptics) 0.16f else 0.18f),
-                cornerRadius = cr
+        LiquidGlassMode.ORB -> if (darkOptics) {
+            Brush.linearGradient(
+                colors = listOf(Color(0xD920212A), Color(0xCC16171E))
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(Color(0xEBFFFFFF), Color(0xE0F3F5FA))
             )
         }
     }
 
-    // 3. Soft directional subsurface sheen (subtle top-left light bend, zero glossy blob)
-    drawRoundRect(
-        brush = Brush.linearGradient(
+    val rimBrush = if (darkOptics) {
+        Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = reflexLight * 0.42f),
-                Color.Transparent,
-                Color.Black.copy(alpha = reflexDark * 0.25f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(size.width * 0.85f, size.height)
-        ),
-        cornerRadius = cr
-    )
-
-    // 4. Multi-layer soft inner specular bevel (tuned to 0.40f Light / 0.25f Dark)
-    val outerStrokePx = 1.dp.toPx()
-    val halfOuter = outerStrokePx / 2f
-    drawRoundRect(
-        brush = Brush.linearGradient(
+                Color.White.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.20f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = reflexLight),
-                Color.White.copy(alpha = reflexLight * 0.22f),
-                Color.Black.copy(alpha = reflexDark)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(size.width, size.height)
-        ),
-        topLeft = Offset(halfOuter, halfOuter),
-        size = Size(
-            (size.width - outerStrokePx).coerceAtLeast(0f),
-            (size.height - outerStrokePx).coerceAtLeast(0f)
-        ),
-        cornerRadius = CornerRadius(
-            (radiusPx - halfOuter).coerceAtLeast(0f),
-            (radiusPx - halfOuter).coerceAtLeast(0f)
-        ),
-        style = Stroke(width = outerStrokePx)
-    )
-
-    // Secondary soft inner depth rim (inset 1.5dp) for genuine multi-bevel glass refraction
-    val innerInset = 1.6.dp.toPx()
-    if (size.width > innerInset * 4f && size.height > innerInset * 4f) {
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = reflexLight * 0.34f),
-                    Color.Transparent,
-                    Color.White.copy(alpha = reflexLight * 0.16f)
-                )
-            ),
-            topLeft = Offset(innerInset, innerInset),
-            size = Size(
-                (size.width - innerInset * 2f).coerceAtLeast(0f),
-                (size.height - innerInset * 2f).coerceAtLeast(0f)
-            ),
-            cornerRadius = CornerRadius(
-                (radiusPx - innerInset).coerceAtLeast(0f),
-                (radiusPx - innerInset).coerceAtLeast(0f)
-            ),
-            style = Stroke(width = 0.85.dp.toPx())
+                Color.White.copy(alpha = 0.90f),
+                Color.White.copy(alpha = 0.20f),
+                Color(0xFF0F172A).copy(alpha = 0.08f)
+            )
         )
     }
-}
 
-private const val LIQUID_CAPSULE_BEVEL_AGSL = """
-    uniform shader composable;
-    uniform float2 resolution;
-    uniform float bevelPx;
-    uniform float reflexStrength;
-
-    half4 main(float2 fragCoord) {
-        float2 size = max(resolution, float2(1.0, 1.0));
-        float2 halfSize = size * 0.5;
-        float radius = min(halfSize.x, halfSize.y);
-        float2 p = fragCoord - halfSize;
-        float2 q = abs(p) - (halfSize - float2(radius));
-        float sdf = length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-
-        // Edge band inside the capsule (0 at center, 1 at rim within bevelPx)
-        float distFromEdge = max(-sdf, 0.0);
-        float edgeMask = 1.0 - smoothstep(0.0, max(bevelPx, 1.0), distFromEdge);
-
-        // Subtle curved refraction only on outer 12dp rim; neutral 1:1 center
-        float2 dir = normalize(p + float2(0.0001, 0.0001));
-        float2 sampleCoord = clamp(fragCoord - dir * (edgeMask * edgeMask * 2.2), float2(0.0), size);
-        half4 base = composable.eval(sampleCoord);
-
-        // Gentle specular rim lift (top-left bright, bottom-right recessed)
-        float lightAngle = clamp((-p.y / max(halfSize.y, 1.0)) * 0.65 + (-p.x / max(halfSize.x, 1.0)) * 0.35, -1.0, 1.0);
-        float rimGlow = edgeMask * edgeMask * (0.5 + 0.5 * lightAngle) * reflexStrength * 0.16;
-        return half4(clamp(base.rgb + half3(rimGlow), half3(0.0), half3(1.0)), base.a);
-    }
-"""
-
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun buildCapsuleBevelRenderEffect(
-    widthPx: Float,
-    heightPx: Float,
-    bevelPx: Float,
-    reflexStrength: Float
-): androidx.compose.ui.graphics.RenderEffect? = runCatching {
-    if (widthPx <= 1f || heightPx <= 1f) return null
-    val shader = RuntimeShader(LIQUID_CAPSULE_BEVEL_AGSL).apply {
-        setFloatUniform("resolution", widthPx, heightPx)
-        setFloatUniform("bevelPx", bevelPx)
-        setFloatUniform("reflexStrength", reflexStrength)
-    }
-    AndroidRenderEffect
-        .createRuntimeShaderEffect(shader, "composable")
-        .asComposeRenderEffect()
-}.getOrNull()
-
-/**
- * Applies a lightweight GPU AGSL capsule-bevel refraction RenderEffect on Android 13+ (API 33+)
- * for the Floating Dock glass backdrop, falling back cleanly on older APIs.
- */
-fun Modifier.liquidCapsuleRefractionBackdrop(
-    isDark: Boolean,
-    overDarkSurface: Boolean = false
-): Modifier = composed {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        return@composed this
-    }
-    val density = LocalDensity.current
-    val bevelPx = remember(density) { with(density) { 12.dp.toPx() } }
-    val reflexStrength = if (isDark || overDarkSurface) 0.25f else 0.40f
-    this.graphicsLayer {
-        renderEffect = buildCapsuleBevelRenderEffect(
-            widthPx = size.width,
-            heightPx = size.height,
-            bevelPx = bevelPx,
-            reflexStrength = reflexStrength
-        )
-    }
+    return shadowMod
+        .background(brush = fillBrush, shape = shape)
+        .border(width = 1.dp, brush = rimBrush, shape = shape)
 }
 
 /**
- * Staggered entrance cascade for top-level cards on tab/screen switch.
- * 12dp upward glide + fade over 300ms with 35ms stagger per index (zero idle work after settling).
+ * Zero-recomposition scroll overlap tracker for the Floating Liquid Glass Dock.
+ * Raw window coordinates are updated inside `onGloballyPositioned` without being read during
+ * screen composition. `isOverDark` is computed strictly via `derivedStateOf` with a 24dp exit
+ * hysteresis margin so the dock toggles contrast only once when dark cards enter or fully clear it.
  */
-@Composable
-fun StaggeredCascadeItem(
-    index: Int,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+@Stable
+class DockOverlapTracker(
+    private val exitMarginPx: Float
 ) {
-    val progress = remember { Animatable(0f) }
-    val slideOffsetPx = with(LocalDensity.current) { 12.dp.toPx() }
+    private var dockTop by mutableFloatStateOf(0f)
+    private var dockBottom by mutableFloatStateOf(0f)
+    private var heroTop by mutableFloatStateOf(0f)
+    private var heroBottom by mutableFloatStateOf(0f)
+    private var heroVisible by mutableStateOf(false)
+    private var consoleTop by mutableFloatStateOf(0f)
+    private var consoleBottom by mutableFloatStateOf(0f)
+    private var consoleVisible by mutableStateOf(false)
+    private var isHomeScreenActive by mutableStateOf(true)
 
-    LaunchedEffect(Unit) {
-        val staggerMs = (index.coerceIn(0, 7) * 35L)
-        if (staggerMs > 0L) delay(staggerMs)
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-        )
+    private var lastOverDark = false
+
+    val isOverDark: Boolean by derivedStateOf {
+        if (!isHomeScreenActive) {
+            lastOverDark = false
+            return@derivedStateOf false
+        }
+        val dTop = dockTop
+        val dBot = dockBottom
+        if (dBot <= dTop) {
+            lastOverDark = false
+            return@derivedStateOf false
+        }
+        val exitPad = if (lastOverDark) exitMarginPx else 0f
+        val heroHit = heroVisible &&
+            heroBottom > (dTop - exitPad) &&
+            heroTop < (dBot + exitPad)
+        val consoleHit = consoleVisible &&
+            consoleBottom > (dTop - exitPad) &&
+            consoleTop < (dBot + exitPad)
+        val next = heroHit || consoleHit
+        lastOverDark = next
+        next
     }
 
-    Box(
-        modifier = modifier.graphicsLayer {
-            val v = progress.value
-            alpha = v
-            translationY = (1f - v) * slideOffsetPx
+    fun setHomeActive(active: Boolean) {
+        if (isHomeScreenActive != active) {
+            isHomeScreenActive = active
+            if (!active) {
+                heroVisible = false
+                consoleVisible = false
+            }
         }
-    ) {
-        content()
+    }
+
+    fun updateDockBounds(top: Float, bottom: Float) {
+        if (dockTop != top) dockTop = top
+        if (dockBottom != bottom) dockBottom = bottom
+    }
+
+    fun updateHeroBounds(top: Float, bottom: Float) {
+        heroVisible = true
+        if (heroTop != top) heroTop = top
+        if (heroBottom != bottom) heroBottom = bottom
+    }
+
+    fun clearHero() {
+        heroVisible = false
+    }
+
+    fun updateConsoleBounds(top: Float, bottom: Float) {
+        consoleVisible = true
+        if (consoleTop != top) consoleTop = top
+        if (consoleBottom != bottom) consoleBottom = bottom
+    }
+
+    fun clearConsole() {
+        consoleVisible = false
     }
 }
 
@@ -337,13 +240,13 @@ enum class SlidingPillStyle {
     LIQUID_GLASS,
     /** High-contrast solid sliding pill inside dark Obsidian Hero card. */
     SOLID_OBSIDIAN_HERO,
-    /** High-contrast solid sliding pill inside Light porcelain / Dark sculpted card. */
+    /** High-contrast solid #0B0B0D (Light) / #FFFFFF (Dark) sliding pill inside Sculpted porcelain track. */
     SOLID_SCULPTED
 }
 
 /**
- * Fluid 400ms zero-bounce sliding segmented switcher with directional scaleX stretch (1f -> 1.10f -> 1f)
- * and subtle haptic tick on selection change.
+ * Fluid 400ms zero-bounce sliding segmented switcher with subtle directional scaleX stretch
+ * (1f -> 1.08f -> 1f) and light haptic tick on selection change.
  */
 @Composable
 fun FluidSlidingPillSwitcher(
@@ -382,7 +285,7 @@ fun FluidSlidingPillSwitcher(
             previousIndex = safeIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.10f,
+                targetValue = 1.08f,
                 animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
@@ -485,7 +388,7 @@ fun FluidSlidingPillSwitcher(
                 }
                 val animatedColor by animateColorAsState(
                     targetValue = targetTextColor,
-                    animationSpec = tween(durationMillis = 220),
+                    animationSpec = tween(durationMillis = 200),
                     label = "pill_label_color_${option.testTag}"
                 )
 

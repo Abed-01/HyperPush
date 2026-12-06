@@ -68,8 +68,10 @@
     <string name="apps_filter_protected">Protected</string>
     <string name="apps_filter_dual">Dual</string>
     <string name="badge_dual">DUAL</string>
-    <string name="apps_status_protected">Active Bucket • Whitelisted</string>
-    <string name="apps_status_protected_dual">User 999 • Active Bucket • Whitelisted</string>
+    <string name="apps_status_protected">Active Bucket · Whitelisted</string>
+    <string name="apps_status_protected_dual">User 999 · Active Bucket · Whitelisted</string>
+    <string name="apps_status_protected_exempt">Exempt Bucket · Whitelisted</string>
+    <string name="apps_status_protected_exempt_dual">User 999 · Exempt Bucket · Whitelisted</string>
     <string name="apps_empty_search">No matching apps found</string>
     <string name="apps_empty_protected">No protected apps yet</string>
     <string name="apps_empty_dual">No Xiaomi Dual Apps detected</string>

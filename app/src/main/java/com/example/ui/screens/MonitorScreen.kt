@@ -84,7 +84,6 @@ import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SetupCardShareSheet
-import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.theme.HyperPushTheme
 import kotlin.math.roundToInt
 
@@ -132,118 +131,106 @@ fun MonitorScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "monitor_header") {
-            StaggeredCascadeItem(index = 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.monitor_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (uiState.romType == RomType.CHINA) {
+                            stringResource(R.string.monitor_subtitle)
+                        } else {
+                            stringResource(R.string.monitor_subtitle_global)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.monitor_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = colors.primaryText
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (uiState.romType == RomType.CHINA) {
-                                stringResource(R.string.monitor_subtitle)
-                            } else {
-                                stringResource(R.string.monitor_subtitle_global)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HeaderCircleIconButton(
-                            icon = Icons.Rounded.Share,
-                            contentDescription = stringResource(R.string.cd_share_setup_card),
-                            onClick = { showShareSheet = true },
-                            testTag = "monitor_share_button"
-                        )
-                        HeaderCircleIconButton(
-                            icon = if (uiState.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = stringResource(R.string.cd_toggle_theme),
-                            onClick = onToggleTheme,
-                            testTag = "monitor_theme_toggle_button"
-                        )
-                        HeaderCircleIconButton(
-                            icon = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.cd_open_settings),
-                            onClick = onOpenSettings,
-                            testTag = "monitor_settings_button"
-                        )
-                    }
+                    HeaderCircleIconButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = stringResource(R.string.cd_share_setup_card),
+                        onClick = { showShareSheet = true },
+                        testTag = "monitor_share_button"
+                    )
+                    HeaderCircleIconButton(
+                        icon = if (uiState.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = stringResource(R.string.cd_toggle_theme),
+                        onClick = onToggleTheme,
+                        testTag = "monitor_theme_toggle_button"
+                    )
+                    HeaderCircleIconButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = stringResource(R.string.cd_open_settings),
+                        onClick = onOpenSettings,
+                        testTag = "monitor_settings_button"
+                    )
                 }
             }
         }
 
         item(key = "global_readiness_score") {
-            StaggeredCascadeItem(index = 1) {
-                GlobalReadinessScoreCard(
-                    scorePercent = uiState.readinessScorePercent,
-                    checks = uiState.readinessChecks,
-                    romType = uiState.romType,
-                    isOptimizing = uiState.isExecutingEngine,
-                    onOptimizeClick = onOptimizeGlobalReadiness
-                )
-            }
+            GlobalReadinessScoreCard(
+                scorePercent = uiState.readinessScorePercent,
+                checks = uiState.readinessChecks,
+                romType = uiState.romType,
+                isOptimizing = uiState.isExecutingEngine,
+                onOptimizeClick = onOptimizeGlobalReadiness
+            )
         }
 
         item(key = "push_stack_diagnostic") {
-            StaggeredCascadeItem(index = 2) {
-                PushStackDiagnosticCard(
-                    diagnostic = uiState.pushDiagnostic,
-                    fcmPort = uiState.fcmPort,
-                    isChecking = uiState.isRunningDiagnostic,
-                    screenOffPushCountToday = uiState.screenOffPushCountToday,
-                    isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
-                    onCheckClick = onRunPushDiagnostic,
-                    onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
-                )
-            }
+            PushStackDiagnosticCard(
+                diagnostic = uiState.pushDiagnostic,
+                fcmPort = uiState.fcmPort,
+                isChecking = uiState.isRunningDiagnostic,
+                screenOffPushCountToday = uiState.screenOffPushCountToday,
+                isNotificationListenerEnabled = uiState.isNotificationListenerEnabled,
+                onCheckClick = onRunPushDiagnostic,
+                onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
+            )
         }
 
         item(key = "weekly_delivery_chart") {
-            StaggeredCascadeItem(index = 3) {
-                WeeklyDeliveryChartCard(
-                    points = uiState.weeklyDelivery,
-                    isEngineActive = uiState.isEngineActive
-                )
-            }
+            WeeklyDeliveryChartCard(
+                points = uiState.weeklyDelivery,
+                isEngineActive = uiState.isEngineActive
+            )
         }
 
         item(key = "powerkeeper_status") {
-            StaggeredCascadeItem(index = 4) {
-                PowerKeeperStatusCard(
-                    isDisabled = uiState.isPowerKeeperDisabled,
-                    isExecuting = uiState.isExecutingEngine,
-                    onRestoreClick = onRestorePowerKeeper
-                )
-            }
+            PowerKeeperStatusCard(
+                isDisabled = uiState.isPowerKeeperDisabled,
+                isExecuting = uiState.isExecutingEngine,
+                onRestoreClick = onRestorePowerKeeper
+            )
         }
 
         item(key = "hyperos_checklist") {
-            StaggeredCascadeItem(index = 5) {
-                HyperOsChecklistCard(
-                    romType = uiState.romType,
-                    onOpenAutostart = onOpenAutostart,
-                    onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
-                    onOpenSleepStandby = onOpenSleepStandby,
-                    onOpenRecentsGuide = { showRecentsGuideSheet = true },
-                    onOpenNotificationHistory = onOpenNotificationHistory,
-                    onOpenDefaultApps = onOpenDefaultApps
-                )
-            }
+            HyperOsChecklistCard(
+                romType = uiState.romType,
+                onOpenAutostart = onOpenAutostart,
+                onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
+                onOpenSleepStandby = onOpenSleepStandby,
+                onOpenRecentsGuide = { showRecentsGuideSheet = true },
+                onOpenNotificationHistory = onOpenNotificationHistory,
+                onOpenDefaultApps = onOpenDefaultApps
+            )
         }
     }
 

@@ -137,16 +137,46 @@ fun HeartbeatDialPanel(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MonochromePillButton(
-                        text = stringResource(R.string.heartbeat_automatic),
-                        onClick = { onIntervalChange(HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES) },
-                        filled = clamped == HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES,
-                        leadingIcon = Icons.Rounded.AutoAwesome,
+                    val isAutoActive = clamped == HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES
+                    val autoContainerColor = if (isAutoActive) {
+                        colors.pillSelectedBg
+                    } else {
+                        if (colors.isDark) androidx.compose.ui.graphics.Color(0xFF18181E) else androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+                    }
+                    val autoContentColor = if (isAutoActive) {
+                        colors.pillSelectedText
+                    } else {
+                        colors.primaryText
+                    }
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("heartbeat_automatic_button"),
-                        height = 44.dp
-                    )
+                            .then(
+                                if (isAutoActive) {
+                                    Modifier
+                                } else {
+                                    Modifier.sculptedCard(
+                                        cornerRadius = 999.dp,
+                                        isDark = colors.isDark,
+                                        style = SculptedStyle.COMPACT
+                                    )
+                                }
+                            )
+                    ) {
+                        MonochromePillButton(
+                            text = stringResource(R.string.heartbeat_automatic),
+                            onClick = { onIntervalChange(HyperPushPreferences.DEFAULT_HEARTBEAT_INTERVAL_MINUTES) },
+                            filled = isAutoActive,
+                            containerColor = autoContainerColor,
+                            contentColor = autoContentColor,
+                            borderColor = if (isAutoActive) null else androidx.compose.ui.graphics.Color.Transparent,
+                            leadingIcon = Icons.Rounded.AutoAwesome,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("heartbeat_automatic_button"),
+                            height = 44.dp
+                        )
+                    }
 
                     DialStepperButton(
                         icon = HyperIcons.MinusBold,
@@ -380,14 +410,14 @@ private fun PrecisionTickDial(
             )
         }
 
-        // Center floating 116dp circular Liquid Glass dial-core orb with Watch-Crown odometer digit roll
+        // Center floating 116dp circular dial-core orb with native GPU shadow + Watch-Crown odometer digit roll
         Box(
             modifier = Modifier
                 .size(116.dp)
-                .liquidGlass(
+                .sculptedCard(
                     cornerRadius = 999.dp,
                     isDark = colors.isDark,
-                    mode = LiquidGlassMode.ORB
+                    style = SculptedStyle.DIAL_CORE
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -492,10 +522,10 @@ private fun DialStepperButton(
             .testTag(testTag)
             .minimumInteractiveComponentSize()
             .size(44.dp)
-            .liquidGlass(
+            .sculptedCard(
                 cornerRadius = 999.dp,
                 isDark = colors.isDark,
-                mode = LiquidGlassMode.ORB
+                style = SculptedStyle.ELEVATED_CIRCLE
             ),
         contentAlignment = Alignment.Center
     ) {

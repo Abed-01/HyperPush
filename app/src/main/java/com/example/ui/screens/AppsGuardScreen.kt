@@ -58,7 +58,6 @@ import com.example.ui.components.MonochromeSwitch
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingPillOption
 import com.example.ui.components.SlidingPillStyle
-import com.example.ui.components.StaggeredCascadeItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 
@@ -87,113 +86,109 @@ fun AppsGuardScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "apps_header") {
-            StaggeredCascadeItem(index = 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.apps_header_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = colors.primaryText
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.apps_active_count_fmt,
-                                uiState.activeProtectedCount
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText
-                        )
-                    }
-
-                    MonochromePillButton(
-                        text = stringResource(R.string.apps_apply_all),
-                        onClick = onApplyAllClick,
-                        modifier = Modifier.testTag("apps_apply_all_button"),
-                        leadingIcon = Icons.Rounded.Check,
-                        horizontalPadding = 16.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.apps_header_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.apps_active_count_fmt,
+                            uiState.activeProtectedCount
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.mutedText
                     )
                 }
+
+                MonochromePillButton(
+                    text = stringResource(R.string.apps_apply_all),
+                    onClick = onApplyAllClick,
+                    modifier = Modifier.testTag("apps_apply_all_button"),
+                    leadingIcon = Icons.Rounded.Check,
+                    horizontalPadding = 16.dp
+                )
             }
         }
 
         item(key = "apps_search_and_filters") {
-            StaggeredCascadeItem(index = 1) {
-                Column(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MonochromeSearchBar(
+                    query = uiState.searchQuery,
+                    onQueryChange = onSearchQueryChange
+                )
+
+                // High-contrast solid sculpted sliding filter switcher: All | Protected (| Dual)
+                val allLabel = "${stringResource(R.string.apps_filter_all)} (${uiState.installedApps.size})"
+                val protectedLabel = "${stringResource(R.string.apps_filter_protected)} (${uiState.activeProtectedCount})"
+                val dualLabel = "${stringResource(R.string.apps_filter_dual)} (${uiState.dualAppsCount})"
+                val filterOptions = remember(allLabel, protectedLabel, dualLabel, uiState.hasDualApps) {
+                    buildList {
+                        add(SlidingPillOption(allLabel, "filter_pill_all"))
+                        add(SlidingPillOption(protectedLabel, "filter_pill_protected"))
+                        if (uiState.hasDualApps) {
+                            add(SlidingPillOption(dualLabel, "filter_pill_dual"))
+                        }
+                    }
+                }
+                val selectedFilterIdx = when (uiState.appsFilter) {
+                    AppsFilter.ALL -> 0
+                    AppsFilter.PROTECTED -> 1
+                    AppsFilter.DUAL -> if (uiState.hasDualApps) 2 else 0
+                }
+                FluidSlidingPillSwitcher(
+                    options = filterOptions,
+                    selectedIndex = selectedFilterIdx,
+                    onSelect = { idx ->
+                        val target = when (idx) {
+                            0 -> AppsFilter.ALL
+                            1 -> AppsFilter.PROTECTED
+                            else -> AppsFilter.DUAL
+                        }
+                        onFilterChange(target)
+                    },
+                    style = SlidingPillStyle.SOLID_SCULPTED,
+                    height = 44.dp,
+                    cornerRadius = 999.dp,
+                    innerPadding = 4.dp,
+                    fontSize = 12.sp
+                )
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MonochromeSearchBar(
-                        query = uiState.searchQuery,
-                        onQueryChange = onSearchQueryChange
+                    Text(
+                        text = stringResource(R.string.apps_presets_label),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = colors.mutedText,
+                        modifier = Modifier.padding(start = 4.dp, end = 2.dp)
                     )
-
-                    // Liquid Glass sliding filter switcher: All | Protected (| Dual)
-                    val allLabel = "${stringResource(R.string.apps_filter_all)} (${uiState.installedApps.size})"
-                    val protectedLabel = "${stringResource(R.string.apps_filter_protected)} (${uiState.activeProtectedCount})"
-                    val dualLabel = "${stringResource(R.string.apps_filter_dual)} (${uiState.dualAppsCount})"
-                    val filterOptions = remember(allLabel, protectedLabel, dualLabel, uiState.hasDualApps) {
-                        buildList {
-                            add(SlidingPillOption(allLabel, "filter_pill_all"))
-                            add(SlidingPillOption(protectedLabel, "filter_pill_protected"))
-                            if (uiState.hasDualApps) {
-                                add(SlidingPillOption(dualLabel, "filter_pill_dual"))
-                            }
-                        }
-                    }
-                    val selectedFilterIdx = when (uiState.appsFilter) {
-                        AppsFilter.ALL -> 0
-                        AppsFilter.PROTECTED -> 1
-                        AppsFilter.DUAL -> if (uiState.hasDualApps) 2 else 0
-                    }
-                    FluidSlidingPillSwitcher(
-                        options = filterOptions,
-                        selectedIndex = selectedFilterIdx,
-                        onSelect = { idx ->
-                            val target = when (idx) {
-                                0 -> AppsFilter.ALL
-                                1 -> AppsFilter.PROTECTED
-                                else -> AppsFilter.DUAL
-                            }
-                            onFilterChange(target)
-                        },
-                        style = SlidingPillStyle.LIQUID_GLASS,
-                        height = 44.dp,
-                        cornerRadius = 999.dp,
-                        innerPadding = 4.dp,
-                        fontSize = 12.sp
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.apps_presets_label),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.6.sp
-                            ),
-                            color = colors.mutedText,
-                            modifier = Modifier.padding(start = 4.dp, end = 2.dp)
+                    AppPresetCategory.entries.forEach { preset ->
+                        QuickPresetChip(
+                            label = "+ ${stringResource(preset.labelResId)}",
+                            onClick = { onApplyPreset(preset) },
+                            testTag = "preset_chip_${preset.name.lowercase()}"
                         )
-                        AppPresetCategory.entries.forEach { preset ->
-                            QuickPresetChip(
-                                label = "+ ${stringResource(preset.labelResId)}",
-                                onClick = { onApplyPreset(preset) },
-                                testTag = "preset_chip_${preset.name.lowercase()}"
-                            )
-                        }
                     }
                 }
             }
@@ -437,14 +432,19 @@ private fun AppGuardRowCard(
                     }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
+                val isExemptBucket = bucketLabel.equals("EXEMPT", ignoreCase = true)
                 Text(
                     text = when {
+                        isProtected && app.isDualApp && isExemptBucket ->
+                            stringResource(R.string.apps_status_protected_exempt_dual)
                         isProtected && app.isDualApp ->
                             stringResource(R.string.apps_status_protected_dual)
+                        isProtected && isExemptBucket ->
+                            stringResource(R.string.apps_status_protected_exempt)
                         isProtected ->
                             stringResource(R.string.apps_status_protected)
                         app.isDualApp ->
-                            "user ${app.userId} • ${app.packageName}"
+                            "user ${app.userId} · ${app.packageName}"
                         else ->
                             app.packageName
                     },
