@@ -46,8 +46,8 @@ import com.example.ui.theme.HyperPushTheme
 
 /**
  * Reusable high-contrast sliding segmented pill switcher powered by `BoxWithConstraints` +
- * `animateDpAsState` (`spring(dampingRatio = 0.82f, stiffness = 380f)`) + directional `scaleX`
- * stretch (`1f -> 1.07f -> 1f`, `120ms` out / `180ms` settle) + `HapticFeedbackType.TextHandleMove`.
+ * `animateDpAsState` (`spring(dampingRatio = 0.78f, stiffness = 240f)`) + directional `scaleX`
+ * stretch (`1f -> 1.09f -> 1f`, `130ms` out / spring settle) + `HapticFeedbackType.TextHandleMove`.
  *
  * - `isDarkTrack = true`: Dark obsidian pill track + high-contrast solid White sliding pill
  *   (used inside the Obsidian Hero Card for `Shizuku | Normal | Max (PK)`).
@@ -84,12 +84,12 @@ fun SlidingSegmentedControl(
             previousIndex = safeIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.07f,
-                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                targetValue = 1.09f,
+                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f)
             )
         }
     }
@@ -123,8 +123,8 @@ fun SlidingSegmentedControl(
             val indicatorOffset by animateDpAsState(
                 targetValue = segmentWidth * safeIndex,
                 animationSpec = spring(
-                    dampingRatio = 0.82f,
-                    stiffness = 380f
+                    dampingRatio = 0.78f,
+                    stiffness = 240f
                 ),
                 label = "sliding_segment_offset"
             )

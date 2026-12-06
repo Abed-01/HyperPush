@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 class HeartbeatReceiver : BroadcastReceiver() {
 
@@ -31,10 +32,21 @@ class HeartbeatReceiver : BroadcastReceiver() {
             return
         }
 
-        // Sleep Schedule guard: stay silent during overnight sleep window
+        // Sleep Schedule guard: stay silent during overnight sleep window, with stale-flag recovery
         if (prefs.isSleepScheduleEnabled() && prefs.isSleepingNow()) {
-            return
+            val inSleepWindow = isWithinSleepWindow(
+                startHour = prefs.getSleepStartHour(),
+                endHour = prefs.getSleepEndHour()
+            )
+            if (inSleepWindow) {
+                SleepScheduleReceiver.scheduleNextAlarms(appContext)
+                return
+            } else {
+                prefs.setSleepingNow(false)
+            }
         }
+
+        var needsDozeDisableOnResume = false
 
         // 1. Low-Battery Auto-Pause (<threshold not charging -> pause & re-enable Doze once; >=threshold+5 or charging -> resume)
         if (prefs.isLowBatteryPauseEnabled()) {
@@ -80,14 +92,7 @@ class HeartbeatReceiver : BroadcastReceiver() {
                         mode.isShizukuBacked &&
                         ShizukuShellExecutor.isShizukuReady()
                     ) {
-                        val pendingResult = goAsync()
-                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                            try {
-                                ShizukuShellExecutor.disableDoze(prefs)
-                            } finally {
-                                pendingResult.finish()
-                            }
-                        }
+                        needsDozeDisableOnResume = true
                     }
                 } else {
                     HyperPushService.scheduleNextHeartbeatAlarm(appContext)
@@ -98,27 +103,28 @@ class HeartbeatReceiver : BroadcastReceiver() {
             prefs.setLowBatteryPaused(false)
         }
 
-        // 2. Network-Aware Heartbeat: skip wake lock & broadcast completely when offline / Airplane mode
-        if (!hasValidatedInternet(appContext)) {
-            HyperPushService.scheduleNextHeartbeatAlarm(appContext)
-            return
-        }
-
-        // 3. Screen-Aware Smart 5228 Watchdog: skip wake lock & probe while screen is ON
+        // 2. Network & Screen-Aware Smart 5228 Watchdog (single goAsync() at most per onReceive())
         val powerManager = appContext.getSystemService(PowerManager::class.java)
         val isScreenOn = runCatching { powerManager?.isInteractive == true }.getOrDefault(false)
-        if (!isScreenOn) {
+        val needsWatchdog = !isScreenOn && hasValidatedInternet(appContext)
+
+        if (needsDozeDisableOnResume || needsWatchdog) {
             val pendingResult = goAsync()
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 try {
-                    runSmart5228Watchdog(appContext, handoverDetail = null)
+                    if (needsDozeDisableOnResume) {
+                        ShizukuShellExecutor.disableDoze(prefs)
+                    }
+                    if (needsWatchdog) {
+                        runSmart5228Watchdog(appContext, handoverDetail = null)
+                    }
                 } finally {
                     pendingResult.finish()
                 }
             }
         }
 
-        // 4. Adaptive Heartbeat Interval (4 / 8 / 12 / 16 min)
+        // 3. Adaptive Heartbeat Interval (4 / 8 / 12 / 16 min)
         HyperPushService.scheduleNextHeartbeatAlarm(appContext)
     }
 
@@ -165,7 +171,19 @@ class HeartbeatReceiver : BroadcastReceiver() {
         private const val ACTION_GTALK_HEARTBEAT = "com.google.android.intent.action.GTALK_HEARTBEAT"
         private const val ACTION_MCS_HEARTBEAT = "com.google.android.intent.action.MCS_HEARTBEAT"
         private const val WAKE_LOCK_TAG = "HyperPush::HeartbeatWakeLock"
-        private const val WAKE_LOCK_TIMEOUT_MS = 4_000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 7_000L
+
+        internal fun isWithinSleepWindow(
+            startHour: Int,
+            endHour: Int,
+            currentHour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        ): Boolean {
+            return when {
+                startHour == endHour -> false
+                startHour < endHour -> currentHour in startHour until endHour
+                else -> currentHour >= startHour || currentHour < endHour
+            }
+        }
 
         suspend fun probeFcmPort5228(): Boolean =
             PushLatencyProber.probeMtalk5228(timeoutMs = PushLatencyProber.DEFAULT_TIMEOUT_MS).reachable

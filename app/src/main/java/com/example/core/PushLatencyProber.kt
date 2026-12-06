@@ -3,6 +3,7 @@ package com.example.core
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -28,50 +29,67 @@ object PushLatencyProber {
     const val HOST = "mtalk.google.com"
     const val DEFAULT_PORT = 5228
     const val PORT = DEFAULT_PORT
-    const val DEFAULT_TIMEOUT_MS = 2_200
+    const val DEFAULT_TIMEOUT_MS = 1_200
+    private const val TOTAL_PROBE_BUDGET_MS = 5_500L
 
     val FCM_PORTS: List<Int> = listOf(5228, 5229, 5230, 443)
 
     suspend fun probeMtalk5228(timeoutMs: Int = DEFAULT_TIMEOUT_MS): LatencyProbeResult =
         withContext(Dispatchers.IO) {
-            val candidates = resolveCandidateAddresses()
-            if (candidates.isEmpty()) {
-                // Direct hostname fallback if DNS lookup threw before connect
-                for (port in FCM_PORTS) {
-                    val elapsed = tryTcpConnect(InetSocketAddress(HOST, port), timeoutMs)
-                    if (elapsed != null) {
-                        return@withContext LatencyProbeResult(
-                            reachable = true,
-                            latencyMs = elapsed,
-                            port = port,
-                            timestampMs = System.currentTimeMillis()
-                        )
+            val deadlineElapsedMs = SystemClock.elapsedRealtime() + TOTAL_PROBE_BUDGET_MS
+
+            withTimeoutOrNull(TOTAL_PROBE_BUDGET_MS) {
+                val candidates = resolveCandidateAddresses()
+                if (candidates.isEmpty()) {
+                    // Direct hostname fallback if DNS lookup threw before connect
+                    for (port in FCM_PORTS) {
+                        val remainingMs = (deadlineElapsedMs - SystemClock.elapsedRealtime()).toInt()
+                        if (remainingMs <= 50) break
+                        val effectiveTimeout = minOf(timeoutMs, remainingMs)
+                        val elapsed = tryTcpConnect(InetSocketAddress(HOST, port), effectiveTimeout)
+                        if (elapsed != null) {
+                            return@withTimeoutOrNull LatencyProbeResult(
+                                reachable = true,
+                                latencyMs = elapsed,
+                                port = port,
+                                timestampMs = System.currentTimeMillis()
+                            )
+                        }
                     }
+                    return@withTimeoutOrNull LatencyProbeResult(
+                        reachable = false,
+                        latencyMs = null,
+                        port = DEFAULT_PORT,
+                        timestampMs = System.currentTimeMillis()
+                    )
                 }
-                return@withContext LatencyProbeResult(
+
+                // Try each official FCM port in priority order using IPv4-first candidate addresses
+                for (port in FCM_PORTS) {
+                    for (address in candidates) {
+                        val remainingMs = (deadlineElapsedMs - SystemClock.elapsedRealtime()).toInt()
+                        if (remainingMs <= 50) break
+                        val effectiveTimeout = minOf(timeoutMs, remainingMs)
+                        val elapsed = tryTcpConnect(InetSocketAddress(address, port), effectiveTimeout)
+                        if (elapsed != null) {
+                            return@withTimeoutOrNull LatencyProbeResult(
+                                reachable = true,
+                                latencyMs = elapsed,
+                                port = port,
+                                timestampMs = System.currentTimeMillis()
+                            )
+                        }
+                    }
+                    if (SystemClock.elapsedRealtime() >= deadlineElapsedMs - 50) break
+                }
+
+                LatencyProbeResult(
                     reachable = false,
                     latencyMs = null,
                     port = DEFAULT_PORT,
                     timestampMs = System.currentTimeMillis()
                 )
-            }
-
-            // Try each official FCM port in priority order using IPv4-first candidate addresses
-            for (port in FCM_PORTS) {
-                for (address in candidates) {
-                    val elapsed = tryTcpConnect(InetSocketAddress(address, port), timeoutMs)
-                    if (elapsed != null) {
-                        return@withContext LatencyProbeResult(
-                            reachable = true,
-                            latencyMs = elapsed,
-                            port = port,
-                            timestampMs = System.currentTimeMillis()
-                        )
-                    }
-                }
-            }
-
-            LatencyProbeResult(
+            } ?: LatencyProbeResult(
                 reachable = false,
                 latencyMs = null,
                 port = DEFAULT_PORT,

@@ -29,8 +29,19 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
+        CallWakeReapplyWorker.syncSchedule(appContext)
+
         if (prefs.isSleepScheduleEnabled()) {
+            val inSleepWindow = HeartbeatReceiver.isWithinSleepWindow(
+                startHour = prefs.getSleepStartHour(),
+                endHour = prefs.getSleepEndHour()
+            )
+            if (!inSleepWindow && prefs.isSleepingNow()) {
+                prefs.setSleepingNow(false)
+            }
             SleepScheduleReceiver.scheduleNextAlarms(appContext)
+        } else if (prefs.isSleepingNow()) {
+            prefs.setSleepingNow(false)
         }
 
         if (!prefs.isEngineActive()) return

@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -59,18 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -87,7 +83,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.HyperPushTheme
@@ -95,6 +90,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 enum class HyperTab(
@@ -455,12 +452,12 @@ fun HyperBottomNavBar(
             previousIndex = selectedIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.07f,
-                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                targetValue = 1.12f,
+                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f)
             )
         } else {
             previousIndex = selectedIndex
@@ -470,26 +467,21 @@ fun HyperBottomNavBar(
     val darkOptics = colors.isDark || overDarkSurface
     val activeContentColor = if (darkOptics) Color.White else Color(0xFF0B0B0D)
     val inactiveContentColor = if (darkOptics) {
-        Color.White.copy(alpha = 0.74f)
+        Color.White.copy(alpha = 0.72f)
     } else {
         Color(0xFF0B0B0D).copy(alpha = 0.62f)
     }
 
-    // Crystal-clear 8dp Haze glass refraction (NOT milky fog)
+    // Crystal-clear 6dp Liquid Glass Haze (NO double dark tint — crisp refraction, zero muddiness)
     val dockHazeStyle = remember(darkOptics) {
-        val neutralGlass = Color(0xFFBBBBBC)
         HazeStyle(
-            backgroundColor = if (darkOptics) {
-                Color(0xFF14151B).copy(alpha = 0.22f)
-            } else {
-                neutralGlass.copy(alpha = 0.12f)
-            },
-            blurRadius = 8.dp,
+            backgroundColor = Color.Transparent,
+            blurRadius = 6.dp,
             tint = HazeTint(
                 color = if (darkOptics) {
-                    Color(0xFF14151B).copy(alpha = 0.20f)
+                    Color(0xFF101116).copy(alpha = 0.24f)
                 } else {
-                    neutralGlass.copy(alpha = 0.12f)
+                    Color.White.copy(alpha = 0.28f)
                 }
             )
         )
@@ -522,93 +514,35 @@ fun HyperBottomNavBar(
                     elevation = if (darkOptics) 18.dp else 14.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = if (darkOptics) Color.Black.copy(alpha = 0.48f) else Color(0xFF0F172A).copy(alpha = 0.16f),
-                    spotColor = if (darkOptics) Color.Black.copy(alpha = 0.62f) else Color(0xFF0F172A).copy(alpha = 0.24f)
+                    ambientColor = if (darkOptics) Color.Black.copy(alpha = 0.50f) else Color(0xFF0F172A).copy(alpha = 0.14f),
+                    spotColor = if (darkOptics) Color.Black.copy(alpha = 0.65f) else Color(0xFF0F172A).copy(alpha = 0.22f)
                 )
                 .clip(CircleShape)
                 .hazeEffect(
                     state = hazeState,
                     style = dockHazeStyle
                 )
-                // Soft multi-bevel Liquid Glass rim drawn over the 8.dp crystal Haze capsule
-                .drawWithContent {
-                    drawContent()
-
-                    val outerRadius = size.height / 2f
-
-                    // 1. Soft outer hairline (0.8.dp)
-                    val hairlinePx = 0.8.dp.toPx()
-                    val halfHairline = hairlinePx / 2f
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = if (darkOptics) 0.24f else 0.45f),
-                        topLeft = Offset(halfHairline, halfHairline),
-                        size = Size(
-                            (size.width - hairlinePx).coerceAtLeast(0f),
-                            (size.height - hairlinePx).coerceAtLeast(0f)
-                        ),
-                        cornerRadius = CornerRadius(
-                            (outerRadius - halfHairline).coerceAtLeast(0f),
-                            (outerRadius - halfHairline).coerceAtLeast(0f)
-                        ),
-                        style = Stroke(width = hairlinePx)
-                    )
-
-                    // 2. Thick soft inner top-left glass reflection bevel (2.5.dp inset stroke)
-                    val tlStrokePx = 2.5.dp.toPx()
-                    val tlInset = hairlinePx + tlStrokePx / 2f
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = if (darkOptics) {
-                                listOf(
-                                    Color.White.copy(alpha = 0.34f),
-                                    Color.Transparent
-                                )
-                            } else {
-                                listOf(
-                                    Color.White.copy(alpha = 0.82f),
-                                    Color.White.copy(alpha = 0.10f),
-                                    Color.Transparent
-                                )
-                            },
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width * 0.55f, size.height)
-                        ),
-                        topLeft = Offset(tlInset, tlInset),
-                        size = Size(
-                            (size.width - tlInset * 2f).coerceAtLeast(0f),
-                            (size.height - tlInset * 2f).coerceAtLeast(0f)
-                        ),
-                        cornerRadius = CornerRadius(
-                            (outerRadius - tlInset).coerceAtLeast(0f),
-                            (outerRadius - tlInset).coerceAtLeast(0f)
-                        ),
-                        style = Stroke(width = tlStrokePx)
-                    )
-
-                    // 3. Soft inner bottom-right glass depth bevel (3.dp inset stroke)
-                    val brStrokePx = 3.dp.toPx()
-                    val brInset = hairlinePx + brStrokePx / 2f
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = if (darkOptics) 0.32f else 0.10f)
-                            ),
-                            start = Offset(size.width * 0.45f, 0f),
-                            end = Offset(size.width, size.height)
-                        ),
-                        topLeft = Offset(brInset, brInset),
-                        size = Size(
-                            (size.width - brInset * 2f).coerceAtLeast(0f),
-                            (size.height - brInset * 2f).coerceAtLeast(0f)
-                        ),
-                        cornerRadius = CornerRadius(
-                            (outerRadius - brInset).coerceAtLeast(0f),
-                            (outerRadius - brInset).coerceAtLeast(0f)
-                        ),
-                        style = Stroke(width = brStrokePx)
-                    )
-                }
+                // Clean Apple iOS 26 diagonal 135° specular glass rim (razor-sharp, zero muddy double outline)
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.linearGradient(
+                        colors = if (darkOptics) {
+                            listOf(
+                                Color.White.copy(alpha = 0.48f),
+                                Color.White.copy(alpha = 0.08f),
+                                Color.White.copy(alpha = 0.28f)
+                            )
+                        } else {
+                            listOf(
+                                Color.White.copy(alpha = 0.96f),
+                                Color.White.copy(alpha = 0.28f),
+                                Color(0xFF0F172A).copy(alpha = 0.10f),
+                                Color.White.copy(alpha = 0.72f)
+                            )
+                        }
+                    ),
+                    shape = CircleShape
+                )
                 .padding(5.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -616,11 +550,12 @@ fun HyperBottomNavBar(
                 val tabWidth = maxWidth / tabs.size
                 val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
 
+                // Expressive, visibly smooth 120fps fluid spring glide
                 val indicatorOffset by animateDpAsState(
                     targetValue = tabWidth * selectedIndex,
                     animationSpec = spring(
-                        dampingRatio = LIQUID_SPRING_DAMPING_RATIO,
-                        stiffness = LIQUID_SPRING_STIFFNESS
+                        dampingRatio = 0.78f,
+                        stiffness = 240f
                     ),
                     label = "dock_indicator_offset"
                 )
@@ -662,80 +597,43 @@ fun HyperBottomNavBar(
                                         latestOnTabSelected(tabs[snapped])
                                     }
                                 },
-                                onDragCancel = {
-                                    isDragging = false
-                                }
+                                onDragCancel = { isDragging = false }
                             )
                         }
                 ) {
-                    // Sculpted Liquid Glass active sliding lens with curved inner bevels
-                    val lensModifier = Modifier
-                        .clip(CircleShape)
-                        .let { base ->
-                            if (darkOptics) {
-                                base.background(Color.White.copy(alpha = 0.18f), CircleShape)
-                            } else {
-                                base
-                                    .background(Color(0xFFBBBBBC).copy(alpha = 0.34f), CircleShape)
-                                    .background(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.46f),
-                                                Color.White.copy(alpha = 0.16f)
-                                            )
-                                        ),
-                                        shape = CircleShape
-                                    )
-                            }
-                        }
-                        .drawWithContent {
-                            drawContent()
-
-                            val radius = size.height / 2f
-                            val bevelStrokePx = 2.dp.toPx()
-                            val inset = bevelStrokePx / 2f
-                            val bevelSize = Size(
-                                (size.width - bevelStrokePx).coerceAtLeast(0f),
-                                (size.height - bevelStrokePx).coerceAtLeast(0f)
+                    // Crystal Liquid Glass Active Lens Pill
+                    val lensFill = if (darkOptics) {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.24f),
+                                Color.White.copy(alpha = 0.12f)
                             )
-                            val bevelCr = CornerRadius(
-                                (radius - inset).coerceAtLeast(0f),
-                                (radius - inset).coerceAtLeast(0f)
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.72f),
+                                Color.White.copy(alpha = 0.42f)
                             )
-
-                            // Crisp 2.dp inner top-left white highlight bevel
-                            drawRoundRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (darkOptics) 0.42f else 0.90f),
-                                        Color.White.copy(alpha = if (darkOptics) 0.08f else 0.18f),
-                                        Color.Transparent
-                                    ),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width * 0.60f, size.height)
-                                ),
-                                topLeft = Offset(inset, inset),
-                                size = bevelSize,
-                                cornerRadius = bevelCr,
-                                style = Stroke(width = bevelStrokePx)
+                        )
+                    }
+                    val lensRim = if (darkOptics) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.56f),
+                                Color.White.copy(alpha = 0.10f),
+                                Color.White.copy(alpha = 0.30f)
                             )
-
-                            // Soft 2.dp inner bottom-right shadow bevel
-                            drawRoundRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = if (darkOptics) 0.28f else 0.10f)
-                                    ),
-                                    start = Offset(size.width * 0.40f, 0f),
-                                    end = Offset(size.width, size.height)
-                                ),
-                                topLeft = Offset(inset, inset),
-                                size = bevelSize,
-                                cornerRadius = bevelCr,
-                                style = Stroke(width = bevelStrokePx)
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White,
+                                Color.White.copy(alpha = 0.35f),
+                                Color(0xFF0F172A).copy(alpha = 0.08f)
                             )
-                        }
+                        )
+                    }
 
                     Box(
                         modifier = Modifier
@@ -743,17 +641,18 @@ fun HyperBottomNavBar(
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                scaleX = if (isDragging) 1.07f else stretchAnim.value
+                                scaleX = if (isDragging) 1.08f else stretchAnim.value
                                 transformOrigin = if (movingRight) {
                                     TransformOrigin(0f, 0.5f)
                                 } else {
                                     TransformOrigin(1f, 0.5f)
                                 }
                             }
-                            .then(lensModifier)
+                            .clip(CircleShape)
+                            .background(brush = lensFill, shape = CircleShape)
+                            .border(width = 1.1.dp, brush = lensRim, shape = CircleShape)
                     )
 
-                    // Foreground 3 tabs: Home | Apps | Monitor
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
@@ -819,13 +718,20 @@ fun AppDrawableIcon(
     size: Dp = 44.dp,
     cornerRadius: Dp = 12.dp
 ) {
-    val imageBitmap: ImageBitmap? = bitmap ?: remember(drawable) {
-        drawable?.toSafeImageBitmap()
+    val imageBitmap by produceState<ImageBitmap?>(initialValue = bitmap, key1 = drawable, key2 = bitmap) {
+        if (bitmap != null) {
+            value = bitmap
+        } else if (drawable != null) {
+            value = withContext(Dispatchers.Default) {
+                drawable.toSafeImageBitmap()
+            }
+        }
     }
+    val resolvedBitmap = imageBitmap
     val shape = RoundedCornerShape(cornerRadius)
-    if (imageBitmap != null) {
+    if (resolvedBitmap != null) {
         Image(
-            bitmap = imageBitmap,
+            bitmap = resolvedBitmap,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier
