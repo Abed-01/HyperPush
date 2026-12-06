@@ -25,19 +25,45 @@ class CallWakeReapplyWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             val prefs = HyperPushPreferences(applicationContext)
-            val apps = prefs.getCallWakeApps()
-            if (!prefs.isCallWakeFixEnabled() || apps.isEmpty()) {
-                return@withContext Result.success()
-            }
             if (!ShizukuShellExecutor.isShizukuReady()) {
                 return@withContext Result.success()
             }
-            ShizukuShellExecutor.applyCallWakeFix(
-                enabled = true,
-                selectedAppKeys = apps,
-                preferences = prefs,
-                silentReapply = true
-            )
+            val callWakeApps = prefs.getCallWakeApps()
+            if (prefs.isCallWakeFixEnabled() && callWakeApps.isNotEmpty()) {
+                ShizukuShellExecutor.applyCallWakeFix(
+                    enabled = true,
+                    selectedAppKeys = callWakeApps,
+                    preferences = prefs,
+                    silentReapply = true,
+                    context = applicationContext
+                )
+            }
+            if (prefs.isEngineActive()) {
+                val protectedApps = prefs.getProtectedPackages()
+                if (protectedApps.isNotEmpty()) {
+                    ShizukuShellExecutor.healDriftedProtectedApps(
+                        context = applicationContext,
+                        protectedKeys = protectedApps,
+                        preferences = prefs
+                    )
+                }
+                if (prefs.isDownloadGuardEnabled()) {
+                    ShizukuShellExecutor.applyDownloadGuard(
+                        context = applicationContext,
+                        enabled = true,
+                        selectedAppKeys = prefs.getDownloadGuardApps(),
+                        preferences = null
+                    )
+                }
+                if (prefs.isPreventAppFreezeEnabled()) {
+                    ShizukuShellExecutor.applyAntiFreeze(
+                        context = applicationContext,
+                        enabled = true,
+                        selectedAppKeys = prefs.getAntiFreezeApps(),
+                        preferences = null
+                    )
+                }
+            }
         } catch (_: Throwable) {
             // Silent fail to keep background execution zero-battery and crash-free
         }
@@ -70,7 +96,7 @@ class CallWakeReapplyWorker(
 
         fun syncSchedule(context: Context) {
             val prefs = HyperPushPreferences(context.applicationContext)
-            if (prefs.isCallWakeFixEnabled() && prefs.getCallWakeApps().isNotEmpty()) {
+            if (prefs.isEngineActive() || prefs.isCallWakeFixEnabled()) {
                 schedulePeriodicReapply(context)
             } else {
                 cancelPeriodicReapply(context)

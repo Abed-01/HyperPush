@@ -72,8 +72,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -86,10 +84,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.HyperPushTheme
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -427,12 +421,10 @@ fun HeaderCircleIconButton(
 fun HyperBottomNavBar(
     selectedTab: HyperTab,
     onTabSelected: (HyperTab) -> Unit,
-    hazeState: HazeState,
-    overDarkSurface: Boolean = false,
-    onBoundsChanged: ((Float, Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val isDark = colors.isDark
     val haptic = LocalHapticFeedback.current
     val tabs = HyperTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -452,41 +444,21 @@ fun HyperBottomNavBar(
             previousIndex = selectedIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.12f,
-                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
+                targetValue = 1.09f,
+                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f)
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = 320f)
             )
         } else {
             previousIndex = selectedIndex
         }
     }
 
-    val darkOptics = colors.isDark || overDarkSurface
-    val activeContentColor = if (darkOptics) Color.White else Color(0xFF0B0B0D)
-    val inactiveContentColor = if (darkOptics) {
-        Color.White.copy(alpha = 0.72f)
-    } else {
-        Color(0xFF0B0B0D).copy(alpha = 0.62f)
-    }
-
-    // Crystal-clear 6dp Liquid Glass Haze (NO double dark tint — crisp refraction, zero muddiness)
-    val dockHazeStyle = remember(darkOptics) {
-        HazeStyle(
-            backgroundColor = Color.Transparent,
-            blurRadius = 6.dp,
-            tint = HazeTint(
-                color = if (darkOptics) {
-                    Color(0xFF101116).copy(alpha = 0.24f)
-                } else {
-                    Color.White.copy(alpha = 0.28f)
-                }
-            )
-        )
-    }
-
+    val activeContentColor = if (isDark) Color(0xFF09090C) else Color.White
+    val inactiveContentColor = if (isDark) Color(0xFF8C8E9C) else Color(0xFF6E707D)
+    val activePillBg = if (isDark) Color.White else Color(0xFF0B0B0D)
     val activeVisualIndex = if (isDragging) {
         dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
     } else {
@@ -502,68 +474,44 @@ fun HyperBottomNavBar(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 316.dp)
+                .widthIn(max = 312.dp)
                 .fillMaxWidth()
                 .height(60.dp)
                 .testTag("floating_pill_dock")
-                .onGloballyPositioned { coords ->
-                    val rect = coords.boundsInWindow()
-                    onBoundsChanged?.invoke(rect.top, rect.bottom)
-                }
                 .shadow(
-                    elevation = if (darkOptics) 18.dp else 14.dp,
+                    elevation = if (isDark) 20.dp else 16.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = if (darkOptics) Color.Black.copy(alpha = 0.50f) else Color(0xFF0F172A).copy(alpha = 0.14f),
-                    spotColor = if (darkOptics) Color.Black.copy(alpha = 0.65f) else Color(0xFF0F172A).copy(alpha = 0.22f)
+                    ambientColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.16f),
+                    spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.24f)
                 )
                 .clip(CircleShape)
-                .hazeEffect(
-                    state = hazeState,
-                    style = dockHazeStyle
-                )
-                // Clean Apple iOS 26 diagonal 135° specular glass rim (razor-sharp, zero muddy double outline)
-                .border(
-                    width = 1.2.dp,
-                    brush = Brush.linearGradient(
-                        colors = if (darkOptics) {
-                            listOf(
-                                Color.White.copy(alpha = 0.48f),
-                                Color.White.copy(alpha = 0.08f),
-                                Color.White.copy(alpha = 0.28f)
-                            )
-                        } else {
-                            listOf(
-                                Color.White.copy(alpha = 0.96f),
-                                Color.White.copy(alpha = 0.28f),
-                                Color(0xFF0F172A).copy(alpha = 0.10f),
-                                Color.White.copy(alpha = 0.72f)
-                            )
-                        }
-                    ),
+                .background(
+                    brush = if (isDark) {
+                        Brush.linearGradient(listOf(Color(0xFF1B1B22), Color(0xFF121217)))
+                    } else {
+                        Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FB)))
+                    },
                     shape = CircleShape
                 )
-                .padding(5.dp)
+                .border(
+                    width = 1.dp,
+                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.92f),
+                    shape = CircleShape
+                )
+                .padding(6.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 val tabWidth = maxWidth / tabs.size
                 val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
 
-                // Expressive, visibly smooth 120fps fluid spring glide
                 val indicatorOffset by animateDpAsState(
                     targetValue = tabWidth * selectedIndex,
-                    animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = 240f
-                    ),
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
                     label = "dock_indicator_offset"
                 )
-                val resolvedOffsetX = if (isDragging) {
-                    tabWidth * dragIndexFloat
-                } else {
-                    indicatorOffset
-                }
+                val resolvedOffsetX = if (isDragging) tabWidth * dragIndexFloat else indicatorOffset
 
                 Box(
                     modifier = Modifier
@@ -601,47 +549,14 @@ fun HyperBottomNavBar(
                             )
                         }
                 ) {
-                    // Crystal Liquid Glass Active Lens Pill
-                    val lensFill = if (darkOptics) {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.24f),
-                                Color.White.copy(alpha = 0.12f)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.72f),
-                                Color.White.copy(alpha = 0.42f)
-                            )
-                        )
-                    }
-                    val lensRim = if (darkOptics) {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.56f),
-                                Color.White.copy(alpha = 0.10f),
-                                Color.White.copy(alpha = 0.30f)
-                            )
-                        )
-                    } else {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color.White,
-                                Color.White.copy(alpha = 0.35f),
-                                Color(0xFF0F172A).copy(alpha = 0.08f)
-                            )
-                        )
-                    }
-
+                    // Solid high-contrast sliding pill
                     Box(
                         modifier = Modifier
                             .offset(x = resolvedOffsetX)
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                scaleX = if (isDragging) 1.08f else stretchAnim.value
+                                scaleX = if (isDragging) 1.07f else stretchAnim.value
                                 transformOrigin = if (movingRight) {
                                     TransformOrigin(0f, 0.5f)
                                 } else {
@@ -649,8 +564,7 @@ fun HyperBottomNavBar(
                                 }
                             }
                             .clip(CircleShape)
-                            .background(brush = lensFill, shape = CircleShape)
-                            .border(width = 1.1.dp, brush = lensRim, shape = CircleShape)
+                            .background(activePillBg, CircleShape)
                     )
 
                     Row(
@@ -661,7 +575,7 @@ fun HyperBottomNavBar(
                             val isSelected = index == activeVisualIndex
                             val itemColor by animateColorAsState(
                                 targetValue = if (isSelected) activeContentColor else inactiveContentColor,
-                                animationSpec = tween(durationMillis = 200),
+                                animationSpec = tween(durationMillis = 180),
                                 label = "dock_item_color_${tab.route}"
                             )
                             val interactionSource = remember { MutableInteractionSource() }

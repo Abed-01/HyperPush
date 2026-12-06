@@ -66,6 +66,7 @@ object HyperIcons {
     val WifiAlwaysOn: ImageVector = Icons.Rounded.Wifi
     val AutoReapplyShizuku: ImageVector = Icons.Rounded.Autorenew
     val FcmStackLock: ImageVector = Icons.Rounded.NotificationsActive
+    val LockedPush: ImageVector = Icons.Rounded.NotificationsActive
     val DozeLevel: ImageVector = Icons.Rounded.DoNotDisturbOn
     val RamTuning: ImageVector = Icons.Rounded.Memory
     val DisableAppStandby: ImageVector = Icons.Rounded.Bolt

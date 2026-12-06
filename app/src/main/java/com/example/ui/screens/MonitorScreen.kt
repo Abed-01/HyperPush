@@ -50,9 +50,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,17 +81,21 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.PushDiagnosticResult
 import com.example.core.RomType
+import com.example.service.HyperPushService
+import com.example.service.WakeTestReceiver
 import com.example.ui.HyperPushUiState
 import com.example.ui.ReadinessCheckItem
 import com.example.ui.WeeklyDeliveryPoint
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
+import com.example.ui.components.HyperIcons
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SetupCardShareSheet
 import com.example.ui.theme.HyperPushTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val BadgeOkGreen = Color(0xFF16A34A)
 private val BadgeOkGreenDark = Color(0xFF22C55E)
@@ -204,6 +214,10 @@ fun MonitorScreen(
                 onCheckClick = onRunPushDiagnostic,
                 onOpenNotificationListenerSettings = onOpenNotificationListenerSettings
             )
+        }
+
+        item(key = "lock_screen_wake_test") {
+            LockScreenWakeTestCard()
         }
 
         item(key = "weekly_delivery_chart") {
@@ -459,6 +473,110 @@ private fun GlobalReadinessScoreCard(
                 .fillMaxWidth()
                 .testTag("monitor_optimize_now_button")
         )
+    }
+}
+
+@Composable
+private fun LockScreenWakeTestCard() {
+    val colors = HyperPushTheme.colors
+    val context = LocalContext.current
+    var remainingSec by remember { mutableIntStateOf(0) }
+    var testRunId by remember { mutableIntStateOf(0) }
+    val isRunning = remainingSec > 0
+
+    fun startWakeTest() {
+        WakeTestReceiver.schedule10sTest(context)
+        remainingSec = 10
+        testRunId++
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        startWakeTest()
+    }
+
+    LaunchedEffect(testRunId) {
+        if (testRunId == 0) return@LaunchedEffect
+        for (sec in 10 downTo 1) {
+            remainingSec = sec
+            delay(1000L)
+        }
+        remainingSec = 0
+    }
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("lock_screen_wake_test_card"),
+        cornerRadius = 28.dp,
+        style = SculptedStyle.MAJOR,
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                SculptedIconWell(
+                    icon = HyperIcons.LockedPush,
+                    active = true,
+                    size = 38.dp,
+                    iconSize = 19.dp
+                )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.monitor_wake_test_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isRunning) {
+                            stringResource(R.string.monitor_wake_test_sub_running_fmt, remainingSec)
+                        } else {
+                            stringResource(R.string.monitor_wake_test_sub_idle)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isRunning) colors.primaryText else colors.mutedText,
+                        fontWeight = if (isRunning) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            MonochromePillButton(
+                text = if (isRunning) {
+                    stringResource(R.string.monitor_wake_test_btn_running_fmt, remainingSec)
+                } else {
+                    stringResource(R.string.monitor_wake_test_btn_idle)
+                },
+                onClick = {
+                    if (!isRunning) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !HyperPushService.hasNotificationPermission(context)
+                        ) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            startWakeTest()
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("monitor_wake_test_button"),
+                horizontalPadding = 16.dp
+            )
+        }
     }
 }
 

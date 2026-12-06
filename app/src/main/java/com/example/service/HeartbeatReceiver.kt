@@ -212,6 +212,16 @@ class HeartbeatReceiver : BroadcastReceiver() {
                         preferences = null,
                         recordLog = false
                     )
+                    ShizukuShellExecutor.exec(
+                        command = "am broadcast -a com.google.android.intent.action.MCS_HEARTBEAT",
+                        preferences = null,
+                        recordLog = false
+                    )
+                    ShizukuShellExecutor.exec(
+                        command = "am broadcast -a com.google.android.intent.action.GTALK_HEARTBEAT",
+                        preferences = null,
+                        recordLog = false
+                    )
                     // Re-probe latency right after heal attempt
                     probe = PushLatencyProber.probeMtalk5228(timeoutMs = PushLatencyProber.DEFAULT_TIMEOUT_MS)
                 }

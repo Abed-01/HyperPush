@@ -59,7 +59,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,8 +78,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -100,7 +97,6 @@ import com.example.core.SmartProfile
 import com.example.data.InstalledAppInfo
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
-import com.example.ui.components.DockOverlapTracker
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
 import com.example.ui.components.LiveConsoleCard
@@ -132,19 +128,11 @@ fun HomeScreen(
     onSelectSmartProfile: (SmartProfile) -> Unit,
     onSelectCustomProfile: () -> Unit,
     onRunEngineNow: () -> Unit,
-    dockOverlapTracker: DockOverlapTracker? = null,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(Unit) {
         onCheckFcmPort()
-    }
-
-    DisposableEffect(dockOverlapTracker) {
-        onDispose {
-            dockOverlapTracker?.clearHero()
-            dockOverlapTracker?.clearConsole()
-        }
     }
 
     LazyColumn(
@@ -181,9 +169,6 @@ fun HomeScreen(
         }
 
         item(key = "hero_card") {
-            DisposableEffect(dockOverlapTracker) {
-                onDispose { dockOverlapTracker?.clearHero() }
-            }
             ObsidianHeroCard(
                 isEngineActive = uiState.isEngineActive,
                 pushMode = uiState.pushMode,
@@ -193,11 +178,7 @@ fun HomeScreen(
                 isProbingLatency = uiState.isProbingLatency,
                 onProbeLatencyNow = onProbeLatencyNow,
                 onToggleEngineActive = onToggleEngineActive,
-                onSelectPushMode = onSelectPushMode,
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    val rect = coords.boundsInWindow()
-                    dockOverlapTracker?.updateHeroBounds(rect.top, rect.bottom)
-                }
+                onSelectPushMode = onSelectPushMode
             )
         }
 
@@ -228,9 +209,6 @@ fun HomeScreen(
         }
 
         item(key = "live_console") {
-            DisposableEffect(dockOverlapTracker) {
-                onDispose { dockOverlapTracker?.clearConsole() }
-            }
             LiveConsoleCard(
                 lastPingTimestamp = uiState.lastPingTimestamp,
                 totalPingsToday = uiState.totalPingsToday,
@@ -239,11 +217,7 @@ fun HomeScreen(
                 fcmPort = uiState.fcmPort,
                 logs = uiState.recentCommandLogs,
                 isExecuting = uiState.isExecutingEngine,
-                onRunNowClick = onRunEngineNow,
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    val rect = coords.boundsInWindow()
-                    dockOverlapTracker?.updateConsoleBounds(rect.top, rect.bottom)
-                }
+                onRunNowClick = onRunEngineNow
             )
         }
     }

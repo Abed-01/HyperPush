@@ -28,6 +28,7 @@ import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import com.example.data.InstalledAppInfo
 import com.example.data.InstalledAppRepository
+import com.example.service.CallWakeReapplyWorker
 import com.example.service.PushNotificationListener
 import com.example.service.SleepScheduleReceiver
 import com.example.ui.components.FeaturePickerType
@@ -48,6 +49,19 @@ enum class AppsFilter {
     PROTECTED,
     DUAL
 }
+
+private val SUGGESTED_CRITICAL_PACKAGES = listOf(
+    "org.telegram.messenger",
+    "com.whatsapp",
+    "com.facebook.orca",
+    "org.thoughtcrime.securesms",
+    "com.discord",
+    "com.viber.voip",
+    "com.Slack",
+    "com.bKash.customerapp",
+    "com.konasl.nagad",
+    "com.dbbl.nexus.pay"
+)
 
 enum class AppPresetCategory(
     val labelResId: Int,
@@ -201,8 +215,24 @@ data class HyperPushUiState(
     val fcmPort: Int = PushLatencyProber.DEFAULT_PORT,
     val isProbingLatency: Boolean = false,
     val activeProfileId: String = HyperPushPreferences.DEFAULT_ACTIVE_PROFILE,
-    val lowBatteryThreshold: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD
+    val lowBatteryThreshold: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD,
+    val dismissedSuggestedPackages: Set<String> = emptySet()
 ) {
+    val suggestedNewApp: InstalledAppInfo?
+        get() {
+            if (installedApps.isEmpty()) return null
+            val installedByPkg = installedApps
+                .sortedBy { it.isDualApp }
+                .groupBy { it.packageName }
+            for (pkg in SUGGESTED_CRITICAL_PACKAGES) {
+                if (pkg in dismissedSuggestedPackages) continue
+                val candidates = installedByPkg[pkg] ?: continue
+                val unprotected = candidates.firstOrNull { it.uniqueKey !in protectedPackages }
+                if (unprotected != null) return unprotected
+            }
+            return null
+        }
+
     val activeSmartProfile: SmartProfile?
         get() = SmartProfile.fromId(activeProfileId)
 
@@ -350,7 +380,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             fcmLatencyMs = preferences.getLastFcmLatencyMs(),
             fcmPort = preferences.getLastFcmPort(),
             activeProfileId = preferences.getActiveProfileId(),
-            lowBatteryThreshold = preferences.getLowBatteryThreshold()
+            lowBatteryThreshold = preferences.getLowBatteryThreshold(),
+            dismissedSuggestedPackages = preferences.getDismissedSuggestedPackages()
         )
     )
     val uiState: StateFlow<HyperPushUiState> = _uiState.asStateFlow()
@@ -414,13 +445,35 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 hasAutoReappliedThisBinderSession = true
                 if (preferences.isAutoReapplyOnShizuku() && preferences.isEngineEnabled()) {
                     runEngineTask {
+                        val protectedApps = preferences.getProtectedPackages()
+                        if (protectedApps.isNotEmpty()) {
+                            ShizukuShellExecutor.healDriftedProtectedApps(
+                                context = appContext,
+                                protectedKeys = protectedApps,
+                                preferences = preferences
+                            )
+                        }
                         val res = engineController.autoReapplyOnShizukuStart()
                         refreshStandbyBuckets()
                         res
                     }
-                } else if (preferences.isCallWakeFixEnabled() && preferences.getCallWakeApps().isNotEmpty()) {
+                } else {
                     viewModelScope.launch {
-                        engineController.reapplyCallWakeSilently()
+                        if (preferences.isCallWakeFixEnabled() && preferences.getCallWakeApps().isNotEmpty()) {
+                            engineController.reapplyCallWakeSilently()
+                        }
+                        val protectedApps = preferences.getProtectedPackages()
+                        if (preferences.isEngineActive() && protectedApps.isNotEmpty()) {
+                            val healed = ShizukuShellExecutor.healDriftedProtectedApps(
+                                context = appContext,
+                                protectedKeys = protectedApps,
+                                preferences = preferences
+                            )
+                            if (healed > 0) {
+                                refreshStandbyBuckets()
+                                refreshTelemetryFromPrefs()
+                            }
+                        }
                     }
                 }
             }
@@ -959,6 +1012,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         val wasPkMode = currentState.pushMode == PushMode.MAX_PK_OFF || currentState.isPowerKeeperDisabled
 
         preferences.setEngineActive(nextActive)
+        CallWakeReapplyWorker.syncSchedule(appContext)
         _uiState.update { it.copy(isEngineActive = nextActive) }
 
         runEngineTask {
@@ -1020,6 +1074,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private fun applyMaxPowerKeeperMode() {
         preferences.setPushMode(PushMode.MAX_PK_OFF)
         preferences.setEngineActive(true)
+        CallWakeReapplyWorker.syncSchedule(appContext)
         _uiState.update {
             it.copy(
                 pushMode = PushMode.MAX_PK_OFF,
@@ -1155,6 +1210,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         val willProtect = normalizedKey !in current
         val updated = if (willProtect) current + normalizedKey else current - normalizedKey
         preferences.setProtectedPackages(updated)
+        CallWakeReapplyWorker.syncSchedule(appContext)
         _uiState.update { it.copy(protectedPackages = updated) }
         val state = _uiState.value
         runEngineTask {
@@ -1167,6 +1223,20 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             )
             refreshStandbyBuckets(updated)
             res
+        }
+    }
+
+    fun acceptSuggestedApp(appKey: String) {
+        val normalizedKey = AppTargetKey.normalize(appKey)
+        if (normalizedKey !in _uiState.value.protectedPackages) {
+            toggleAppProtected(normalizedKey)
+        }
+    }
+
+    fun dismissSuggestedApp(pkg: String) {
+        preferences.addDismissedSuggestedPackage(pkg)
+        _uiState.update {
+            it.copy(dismissedSuggestedPackages = preferences.getDismissedSuggestedPackages())
         }
     }
 
@@ -1186,6 +1256,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
 
         val updated = state.protectedPackages + matchedKeys
         preferences.setProtectedPackages(updated)
+        CallWakeReapplyWorker.syncSchedule(appContext)
         _uiState.update { it.copy(protectedPackages = updated) }
 
         val count = matchedKeys.size

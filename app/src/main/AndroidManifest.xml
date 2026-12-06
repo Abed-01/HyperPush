@@ -85,6 +85,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".service.WakeTestReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
             android:exported="true">

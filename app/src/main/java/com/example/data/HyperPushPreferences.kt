@@ -93,6 +93,21 @@ class HyperPushPreferences(context: Context) {
         writeNormalizedKeySet(KEY_PROTECTED_PACKAGES, packages)
     }
 
+    fun getDismissedSuggestedPackages(): Set<String> {
+        return prefs.getStringSet(KEY_DISMISSED_SUGGESTED_PACKAGES, emptySet())
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    fun addDismissedSuggestedPackage(pkg: String) {
+        val clean = pkg.trim()
+        if (clean.isEmpty()) return
+        val updated = HashSet(getDismissedSuggestedPackages()).apply { add(clean) }
+        prefs.edit().putStringSet(KEY_DISMISSED_SUGGESTED_PACKAGES, updated).apply()
+    }
+
     fun getSkippedUpdateVersion(): String? = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, null)
 
     fun setSkippedUpdateVersion(version: String?) {
@@ -807,5 +822,6 @@ class HyperPushPreferences(context: Context) {
         private const val KEY_CLOUD_BACKUP_SEEDED = "cloud_backup_seeded"
         private const val KEY_CONTACTS_GUARD_APPS = "contacts_guard_apps"
         private const val KEY_CONTACTS_GUARD_SEEDED = "contacts_guard_seeded"
+        private const val KEY_DISMISSED_SUGGESTED_PACKAGES = "dismissed_suggested_packages"
     }
 }

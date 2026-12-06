@@ -42,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.HyperOsIntentHelper
@@ -54,7 +53,6 @@ import com.example.service.HyperPushService
 import com.example.service.UpdateCheckWorker
 import com.example.ui.HyperPushViewModel
 import com.example.ui.components.CnDebloaterSheet
-import com.example.ui.components.DockOverlapTracker
 import com.example.ui.components.FeatureAppPickerSheet
 import com.example.ui.components.FeaturePickerType
 import com.example.ui.components.HyperBottomNavBar
@@ -65,8 +63,6 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MonitorScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.HyperPushTheme
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
@@ -165,15 +161,6 @@ private fun HyperPushAppShell(
     var activeFeaturePicker by remember { mutableStateOf<FeaturePickerType?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    val hazeState = remember { HazeState() }
-    val density = LocalDensity.current
-    val exitMarginPx = remember(density) { with(density) { 24.dp.toPx() } }
-    val dockOverlapTracker = remember(exitMarginPx) { DockOverlapTracker(exitMarginPx) }
-
-    LaunchedEffect(selectedTab, showSettings) {
-        dockOverlapTracker.setHomeActive(!showSettings && selectedTab == HyperTab.HOME)
-    }
-
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
@@ -246,11 +233,9 @@ private fun HyperPushAppShell(
             .fillMaxSize()
             .background(colors.canvas)
     ) {
-        // Real Haze backdrop source wrapping the canvas + scrollable screen content
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = hazeState)
                 .background(colors.canvas)
                 .statusBarsPadding(),
             contentAlignment = Alignment.TopCenter
@@ -376,7 +361,6 @@ private fun HyperPushAppShell(
                                         viewModel.runDiagnosticsNow()
                                     }
                                 },
-                                dockOverlapTracker = dockOverlapTracker,
                                 contentPadding = screenContentPadding
                             )
                         }
@@ -389,6 +373,8 @@ private fun HyperPushAppShell(
                                 onToggleAppProtected = viewModel::toggleAppProtected,
                                 onApplyPreset = viewModel::applyPresetCategory,
                                 onApplyAllClick = viewModel::applyAllProtectedApps,
+                                onAcceptSuggestedApp = viewModel::acceptSuggestedApp,
+                                onDismissSuggestedApp = viewModel::dismissSuggestedApp,
                                 contentPadding = screenContentPadding
                             )
                         }
@@ -428,18 +414,15 @@ private fun HyperPushAppShell(
             }
         }
 
-        // Isolated Floating Liquid Glass Dock overlay (reads derivedStateOf overlap without recomposing screens)
         AnimatedVisibility(
             visible = !showSettings,
             enter = fadeIn(tween(150)) + slideInVertically { it / 2 },
             exit = fadeOut(tween(120)) + slideOutVertically { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            FloatingLiquidDockOverlay(
+            HyperBottomNavBar(
                 selectedTab = selectedTab,
-                onTabSelected = { selectedTab = it },
-                hazeState = hazeState,
-                dockOverlapTracker = dockOverlapTracker
+                onTabSelected = { selectedTab = it }
             )
         }
     }
@@ -506,24 +489,4 @@ private fun HyperPushAppShell(
             onUpdate = viewModel::startUpdateInstall
         )
     }
-}
-
-@Composable
-private fun FloatingLiquidDockOverlay(
-    selectedTab: HyperTab,
-    onTabSelected: (HyperTab) -> Unit,
-    hazeState: HazeState,
-    dockOverlapTracker: DockOverlapTracker
-) {
-    val isDark = HyperPushTheme.colors.isDark
-    val dockOverDarkInLight = !isDark && dockOverlapTracker.isOverDark
-    HyperBottomNavBar(
-        selectedTab = selectedTab,
-        onTabSelected = onTabSelected,
-        hazeState = hazeState,
-        overDarkSurface = dockOverDarkInLight,
-        onBoundsChanged = { top, bottom ->
-            dockOverlapTracker.updateDockBounds(top, bottom)
-        }
-    )
 }

@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +73,8 @@ fun AppsGuardScreen(
     onToggleAppProtected: (String) -> Unit,
     onApplyPreset: (AppPresetCategory) -> Unit,
     onApplyAllClick: () -> Unit,
+    onAcceptSuggestedApp: (String) -> Unit,
+    onDismissSuggestedApp: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
@@ -175,6 +183,21 @@ fun AppsGuardScreen(
                     innerPadding = 4.dp,
                     fontSize = 12.sp
                 )
+
+                val suggestedApp = uiState.suggestedNewApp
+                AnimatedVisibility(
+                    visible = suggestedApp != null,
+                    enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(160)) + shrinkVertically(tween(180))
+                ) {
+                    if (suggestedApp != null) {
+                        SuggestedAppBannerCard(
+                            app = suggestedApp,
+                            onProtectClick = { onAcceptSuggestedApp(suggestedApp.uniqueKey) },
+                            onDismissClick = { onDismissSuggestedApp(suggestedApp.packageName) }
+                        )
+                    }
+                }
 
                 Row(
                     modifier = Modifier
@@ -384,6 +407,88 @@ private fun QuickPresetChip(
             color = colors.primaryText,
             fontWeight = FontWeight.Medium
         )
+    }
+}
+
+@Composable
+private fun SuggestedAppBannerCard(
+    app: InstalledAppInfo,
+    onProtectClick: () -> Unit,
+    onDismissClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("suggested_app_banner_card"),
+        cornerRadius = 22.dp,
+        style = SculptedStyle.COMPACT,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppDrawableIcon(
+                drawable = app.icon,
+                bitmap = app.iconBitmap,
+                contentDescription = app.label,
+                size = 40.dp,
+                cornerRadius = 11.dp
+            )
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.apps_suggest_detected_fmt, app.label),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.apps_suggest_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            MonochromePillButton(
+                text = stringResource(R.string.apps_suggest_protect_btn),
+                onClick = onProtectClick,
+                modifier = Modifier.testTag("suggested_app_protect_button"),
+                horizontalPadding = 14.dp
+            )
+
+            IconButton(
+                onClick = onDismissClick,
+                modifier = Modifier
+                    .testTag("suggested_app_dismiss_button")
+                    .size(48.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_dismiss_suggested_app),
+                        tint = colors.mutedText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

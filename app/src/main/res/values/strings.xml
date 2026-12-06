@@ -453,4 +453,20 @@
     <string name="setup_card_sharing">Rendering...</string>
     <string name="setup_card_share_error">Could not share setup card image</string>
     <string name="setup_card_footer">github.com/Abed-01/HyperPush · @hyperpush_support</string>
+
+    <!-- Pro Upgrades: Lock-Screen Wake Self-Test & Auto-Suggest Banner -->
+    <string name="notif_channel_wake_test_name">Lock-Screen Wake Self-Test</string>
+    <string name="notif_channel_wake_test_desc">High-priority verification alert for lock-screen push wake timing</string>
+    <string name="notif_wake_test_title">HyperPush Wake Verified</string>
+    <string name="notif_wake_test_text_fmt">Delivered on time (%1$d ms drift)</string>
+    <string name="monitor_wake_test_title">Lock-Screen Wake Test</string>
+    <string name="monitor_wake_test_sub_idle">Verify instant push in 10 seconds</string>
+    <string name="monitor_wake_test_sub_running_fmt">Lock screen now · firing in %1$ds</string>
+    <string name="monitor_wake_test_btn_idle">Test 10s</string>
+    <string name="monitor_wake_test_btn_running_fmt">%1$ds</string>
+
+    <string name="apps_suggest_detected_fmt">%1$s detected</string>
+    <string name="apps_suggest_subtitle">Not protected yet · Exempt now?</string>
+    <string name="apps_suggest_protect_btn">Protect</string>
+    <string name="cd_dismiss_suggested_app">Dismiss app suggestion</string>
 </resources>

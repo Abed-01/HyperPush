@@ -907,15 +907,23 @@ object ShizukuShellExecutor {
             val targetUid = baseUid?.let { if (userId == USER_DUAL_APPS) computeDualUid(it) else it }
 
             if (enabled) {
+                val bucketRes = setStandbyBucketExemptOrActive(
+                    pkg = pkg,
+                    userId = userId,
+                    preferences = preferences,
+                    recordLog = false
+                )
+                if (bucketRes.success) results.add(bucketRes)
+
                 val userPrefix = if (userId == USER_DUAL_APPS) "--user $USER_DUAL_APPS " else ""
                 val commands = mutableListOf(
                     "dumpsys deviceidle whitelist +$pkg",
-                    "am set-standby-bucket ${userPrefix}$pkg active",
                     "am set-inactive ${userPrefix}$pkg false",
                     "cmd appops set ${userPrefix}$pkg RUN_IN_BACKGROUND allow",
                     "cmd appops set ${userPrefix}$pkg RUN_ANY_IN_BACKGROUND allow",
                     "cmd appops set ${userPrefix}$pkg START_FOREGROUND allow",
-                    "cmd appops set ${userPrefix}$pkg WAKE_LOCK allow"
+                    "cmd appops set ${userPrefix}$pkg WAKE_LOCK allow",
+                    "cmd appops set --user $userId $pkg AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore"
                 )
                 if (targetUid != null) {
                     commands.add("cmd netpolicy add restrict-background-whitelist $targetUid")
@@ -951,17 +959,36 @@ object ShizukuShellExecutor {
             !combined.contains("SecurityException", ignoreCase = true)
     }
 
+    private suspend fun resolvePackageUidViaShell(pkg: String, userId: Int): Int? {
+        val res = exec(
+            command = "pm list packages -U --user $userId $pkg",
+            preferences = null,
+            recordLog = false
+        )
+        if (!res.success || res.output.isBlank()) return null
+        val targetPrefix = "package:$pkg "
+        val matchingLine = res.output.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith(targetPrefix) && it.contains("uid:") }
+            ?: return null
+        return matchingLine.substringAfter("uid:")
+            .takeWhile { it.isDigit() }
+            .toIntOrNull()
+    }
+
     /**
      * Permanent overnight Incoming Call Wake protection:
      * 1. Auto anti-freeze + standby exemption (exempted -> active fallback, deviceidle whitelist,
      *    RUN_IN_BACKGROUND, RUN_ANY_IN_BACKGROUND) so HyperOS millet freezer never kills the app overnight.
-     * 2. Enforces all Android & MIUI lock-screen full-screen wake flags (USE_FULL_SCREEN_INTENT,
+     * 2. Enforces all Android 14/15 UID-level & MIUI lock-screen full-screen wake flags
+     *    (USE_FULL_SCREEN_INTENT per-user & per-UID, netpolicy whitelist, POST_NOTIFICATION,
      *    WAKE_LOCK, START_FOREGROUND, SYSTEM_ALERT_WINDOW, 10020, 10021, TURN_SCREEN_ON).
      */
     suspend fun applyIncomingCallWake(
         pkg: String,
         userId: Int = AppTargetKey.USER_PRIMARY,
-        preferences: HyperPushPreferences? = null
+        preferences: HyperPushPreferences? = null,
+        context: Context? = null
     ): CallWakeResult = withContext(Dispatchers.IO) {
         if (!VALID_PACKAGE_REGEX.matches(pkg) || !isShizukuReady()) {
             return@withContext CallWakeResult(
@@ -969,6 +996,11 @@ object ShizukuShellExecutor {
                 miuiLockScreenGranted = false
             )
         }
+
+        val resolvedFromContext = context?.let { resolvePackageUid(it, pkg) }?.let { baseUid ->
+            if (userId == USER_DUAL_APPS) computeDualUid(baseUid) else baseUid
+        }
+        val targetUid = resolvedFromContext ?: resolvePackageUidViaShell(pkg, userId)
 
         // 1. Anti-Freeze + Standby Exemption so HyperOS overnight freezer never suspends the app
         setStandbyBucketExemptOrActive(
@@ -981,9 +1013,26 @@ object ShizukuShellExecutor {
         exec("cmd appops set --user $userId $pkg RUN_IN_BACKGROUND allow", preferences, recordLog = false)
         exec("cmd appops set --user $userId $pkg RUN_ANY_IN_BACKGROUND allow", preferences, recordLog = false)
 
-        // 2. Enforce ALL lock-screen full-screen wake flags
+        // 2. Enforce ALL Android 14/15 UID-level & per-user lock-screen full-screen wake flags
         val fullScreenRes = exec(
             "cmd appops set --user $userId $pkg USE_FULL_SCREEN_INTENT allow",
+            preferences,
+            recordLog = false
+        )
+        if (targetUid != null) {
+            exec(
+                "cmd appops set --uid $targetUid USE_FULL_SCREEN_INTENT allow",
+                preferences,
+                recordLog = false
+            )
+            exec(
+                "cmd netpolicy add restrict-background-whitelist $targetUid",
+                preferences,
+                recordLog = false
+            )
+        }
+        exec(
+            "cmd appops set --user $userId $pkg POST_NOTIFICATION allow",
             preferences,
             recordLog = false
         )
@@ -1029,8 +1078,14 @@ object ShizukuShellExecutor {
     suspend fun applyCallWakeForApp(
         pkg: String,
         userId: Int = AppTargetKey.USER_PRIMARY,
-        preferences: HyperPushPreferences? = null
-    ): CallWakeResult = applyIncomingCallWake(pkg = pkg, userId = userId, preferences = preferences)
+        preferences: HyperPushPreferences? = null,
+        context: Context? = null
+    ): CallWakeResult = applyIncomingCallWake(
+        pkg = pkg,
+        userId = userId,
+        preferences = preferences,
+        context = context
+    )
 
     /**
      * Incoming Call Wake: applies anti-freeze exemption + full-screen & lock-screen ring/pop-up ops
@@ -1040,7 +1095,8 @@ object ShizukuShellExecutor {
         enabled: Boolean,
         selectedAppKeys: Set<String>,
         preferences: HyperPushPreferences? = null,
-        silentReapply: Boolean = false
+        silentReapply: Boolean = false,
+        context: Context? = null
     ): CallWakeBatchResult = withContext(Dispatchers.IO) {
         if (!isShizukuReady() || selectedAppKeys.isEmpty()) {
             return@withContext CallWakeBatchResult(
@@ -1057,7 +1113,8 @@ object ShizukuShellExecutor {
                 perAppResults[rawKey] = applyIncomingCallWake(
                     pkg = pkg,
                     userId = userId,
-                    preferences = preferences
+                    preferences = preferences,
+                    context = context
                 )
             }
             val allMiuiGranted = perAppResults.isNotEmpty() &&
@@ -1140,13 +1197,21 @@ object ShizukuShellExecutor {
             val userFlag = if (userId == USER_DUAL_APPS) "--user $USER_DUAL_APPS " else ""
 
             if (enabled) {
+                val bucketRes = setStandbyBucketExemptOrActive(
+                    pkg = pkg,
+                    userId = userId,
+                    preferences = preferences,
+                    recordLog = false
+                )
+                if (bucketRes.success) results.add(bucketRes)
+
                 val cmds = mutableListOf(
                     "dumpsys deviceidle whitelist +$pkg",
-                    "am set-standby-bucket ${userFlag}$pkg active",
                     "am set-inactive ${userFlag}$pkg false",
                     "cmd appops set ${userFlag}$pkg RUN_IN_BACKGROUND allow",
                     "cmd appops set ${userFlag}$pkg RUN_ANY_IN_BACKGROUND allow",
-                    "cmd appops set ${userFlag}$pkg START_FOREGROUND allow"
+                    "cmd appops set ${userFlag}$pkg START_FOREGROUND allow",
+                    "cmd appops set --user $userId $pkg AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore"
                 )
                 if (targetUid != null) {
                     cmds.add("cmd netpolicy add restrict-background-whitelist $targetUid")
@@ -1259,6 +1324,13 @@ object ShizukuShellExecutor {
             exec("cmd appops set $pkg RECEIVE_SMS $modeWord", preferences = null, recordLog = false)
             if (enabled) {
                 exec("cmd appops set $pkg RUN_IN_BACKGROUND allow", preferences = null, recordLog = false)
+                setStandbyBucketExemptOrActive(
+                    pkg = pkg,
+                    userId = AppTargetKey.USER_PRIMARY,
+                    preferences = null,
+                    recordLog = false
+                )
+                exec("cmd appops set $pkg AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore", preferences = null, recordLog = false)
             }
         }
         exec(
@@ -1362,6 +1434,45 @@ object ShizukuShellExecutor {
             raw.contains("restricted") || raw.contains("never") -> "RESTRICTED"
             else -> "UNK"
         }
+    }
+
+    /**
+     * Checks each protected app's live standby bucket and immediately restores any app that
+     * drifted out of EXEMPT/ACTIVE (numeric bucket > 10: WORKING, FREQUENT, RARE, RESTRICTED).
+     */
+    suspend fun healDriftedProtectedApps(
+        context: Context,
+        protectedKeys: Set<String>,
+        preferences: HyperPushPreferences
+    ): Int = withContext(Dispatchers.IO) {
+        if (!isShizukuReady() || protectedKeys.isEmpty()) {
+            return@withContext 0
+        }
+        val driftedBuckets = setOf("WORKING", "FREQUENT", "RARE", "RESTRICTED")
+        var healedCount = 0
+        for (rawKey in protectedKeys) {
+            val (userId, pkg) = AppTargetKey.parse(rawKey)
+            if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
+            val currentBucket = getStandbyBucket(pkg, userId)
+            if (currentBucket in driftedBuckets) {
+                protectApp(
+                    context = context,
+                    pkg = pkg,
+                    userId = userId,
+                    preferences = null
+                )
+                preferences.appendCommandLog(
+                    EngineCommandLog(
+                        timestampMs = System.currentTimeMillis(),
+                        command = "auto-heal $pkg (DRIFT -> EXEMPT)",
+                        success = true,
+                        detail = "Restored standby bucket to EXEMPT (5)"
+                    )
+                )
+                healedCount++
+            }
+        }
+        healedCount
     }
 
     /**
@@ -1590,7 +1701,7 @@ object ShizukuShellExecutor {
             applyDownloadGuard(context, enabled = true, selectedAppKeys = prefs.getDownloadGuardApps(), preferences = prefs)
         }
         if (prefs.isCallWakeFixEnabled() && prefs.getCallWakeApps().isNotEmpty()) {
-            applyCallWakeFix(enabled = true, selectedAppKeys = prefs.getCallWakeApps(), preferences = prefs)
+            applyCallWakeFix(enabled = true, selectedAppKeys = prefs.getCallWakeApps(), preferences = prefs, context = context)
         }
         if (prefs.isPreventAppFreezeEnabled() && prefs.getAntiFreezeApps().isNotEmpty()) {
             applyAntiFreeze(context, enabled = true, selectedAppKeys = prefs.getAntiFreezeApps(), preferences = prefs)

@@ -72,7 +72,7 @@ fun Modifier.sculptedCard(
         style != SculptedStyle.FLOATING_DOCK
 
     if (useLightPillowSculpt) {
-        val bottomShadowAlpha = if (style == SculptedStyle.DIAL_CORE) 0.15f else 0.13f
+        val bottomShadowAlpha = if (style == SculptedStyle.DIAL_CORE) 0.12f else 0.10f
         return this.drawWithCache {
             val w = size.width
             val h = size.height
@@ -80,17 +80,29 @@ fun Modifier.sculptedCard(
             val rPx = if (isCircle) maxR else cornerRadius.toPx().coerceAtMost(maxR)
             val cr = CornerRadius(rPx, rPx)
 
-            val tlOffsetX = -5.dp.toPx()
-            val tlOffsetY = -5.dp.toPx()
-            val brOffsetX = 8.dp.toPx()
-            val brOffsetY = 11.dp.toPx()
+            val tlOffsetX = -4.dp.toPx()
+            val tlOffsetY = -4.dp.toPx()
+            val brOffsetX = if (style == SculptedStyle.COMPACT || style == SculptedStyle.ELEVATED_CIRCLE) {
+                4.dp.toPx()
+            } else {
+                6.dp.toPx()
+            }
+            val brOffsetY = if (style == SculptedStyle.COMPACT || style == SculptedStyle.ELEVATED_CIRCLE) {
+                6.dp.toPx()
+            } else {
+                8.dp.toPx()
+            }
 
-            val lightBlurPx = 14.dp.toPx().coerceAtLeast(1f)
-            val darkBlurPx = 22.dp.toPx().coerceAtLeast(1f)
+            val lightBlurPx = 8.dp.toPx().coerceAtLeast(1f)
+            val darkBlurPx = when (style) {
+                SculptedStyle.COMPACT, SculptedStyle.ELEVATED_CIRCLE -> 9.dp.toPx()
+                SculptedStyle.DIAL_CORE -> 12.dp.toPx()
+                else -> 11.dp.toPx()
+            }.coerceAtLeast(1f)
 
             // Cached ONCE per size change — never allocated inside onDrawBehind
             val topLeftGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.White.copy(alpha = 0.96f).toArgb()
+                color = Color.White.copy(alpha = 0.92f).toArgb()
                 maskFilter = BlurMaskFilter(lightBlurPx, BlurMaskFilter.Blur.NORMAL)
             }
             val bottomRightShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
