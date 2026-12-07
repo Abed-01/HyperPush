@@ -26,12 +26,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -264,15 +261,19 @@ private fun HyperPushAppShell(
                         onCloudBackupSyncChange = viewModel::setCloudBackupSyncEnabled,
                         onGboardInPasswordsChange = viewModel::setGboardInPasswordsEnabled,
                         onSmsOtpAutoFillChange = viewModel::setSmsOtpAutoFillEnabled,
+                        // [DEMO 2]
+                        onRefreshUnlockChange = viewModel::setRefreshUnlockEnabled,
+                        // [DEMO 4]
+                        onSilenceCnSpamChange = viewModel::setSilenceCnSpamEnabled,
+                        // [DEMO 7]
+                        onFixLinkHijackChange = viewModel::setFixLinkHijackEnabled,
                         onSleepScheduleEnabledChange = viewModel::setSleepScheduleEnabled,
                         onSleepStartHourChange = viewModel::setSleepStartHour,
                         onSleepEndHourChange = viewModel::setSleepEndHour,
                         onLowBatteryPauseChange = viewModel::setLowBatteryPauseEnabled,
-                        onWifiAlwaysOnChange = viewModel::setWifiAlwaysOnEnabled,
                         onAutoReapplyChange = viewModel::setAutoReapplyOnShizuku,
                         onGoogleFcmLockChange = viewModel::setGoogleFcmLock,
                         onDozeModeTypeChange = viewModel::setDozeModeType,
-                        onRamTuningChange = viewModel::setRamTuningEnabled,
                         onDisableAppStandbyChange = viewModel::setDisableAppStandbyEnabled,
                         onBypassPhantomKillerChange = viewModel::setBypassPhantomKillerEnabled,
                         onHeartbeatPingChange = { enabled ->
@@ -316,9 +317,7 @@ private fun HyperPushAppShell(
                                 onToggleEngineActive = {
                                     val willActivate = !uiState.isEngineActive
                                     val needsNotif = willActivate &&
-                                        (uiState.pushMode == PushMode.NORMAL ||
-                                            uiState.pushMode == PushMode.MAX_PK_OFF ||
-                                            uiState.heartbeatPing4m)
+                                        (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m)
                                     if (needsNotif) {
                                         runWithNotificationPermissionCheck {
                                             viewModel.toggleEngineActive()
@@ -328,8 +327,7 @@ private fun HyperPushAppShell(
                                     }
                                 },
                                 onSelectPushMode = { mode ->
-                                    val needsNotif = (mode == PushMode.NORMAL && uiState.isEngineActive) ||
-                                        (mode == PushMode.MAX_PK_OFF && uiState.isPowerKeeperDisabled)
+                                    val needsNotif = mode == PushMode.NORMAL && uiState.isEngineActive
                                     if (needsNotif) {
                                         runWithNotificationPermissionCheck {
                                             viewModel.selectPushMode(mode)
@@ -338,22 +336,13 @@ private fun HyperPushAppShell(
                                         viewModel.selectPushMode(mode)
                                     }
                                 },
-                                onConfirmDisablePowerKeeper = {
-                                    runWithNotificationPermissionCheck {
-                                        viewModel.confirmDisablePowerKeeper()
-                                    }
-                                },
-                                onDismissPowerKeeperDialog = viewModel::dismissPowerKeeperDialog,
                                 onNavigateToApps = { selectedTab = HyperTab.APPS },
                                 onCheckFcmPort = viewModel::checkFcmPortReachability,
                                 onProbeLatencyNow = { viewModel.probeFcmLatencyNow(logToConsole = true) },
                                 onSelectSmartProfile = viewModel::selectSmartProfile,
                                 onSelectCustomProfile = viewModel::selectCustomProfile,
                                 onRunEngineNow = {
-                                    if (uiState.pushMode == PushMode.NORMAL ||
-                                        uiState.pushMode == PushMode.MAX_PK_OFF ||
-                                        uiState.heartbeatPing4m
-                                    ) {
+                                    if (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m) {
                                         runWithNotificationPermissionCheck {
                                             viewModel.runDiagnosticsNow()
                                         }
@@ -400,12 +389,7 @@ private fun HyperPushAppShell(
                                 onOpenDefaultApps = {
                                     HyperOsIntentHelper.openDefaultAppsSettings(context)
                                 },
-                                onCheckPowerKeeperStatus = viewModel::refreshPowerKeeperStatus,
-                                onRestorePowerKeeper = viewModel::restorePowerKeeperNow,
                                 onRunPushDiagnostic = viewModel::runPushStackDiagnostic,
-                                onOpenNotificationListenerSettings = {
-                                    HyperOsIntentHelper.openNotificationListenerSettings(context)
-                                },
                                 contentPadding = screenContentPadding
                             )
                         }
@@ -414,6 +398,7 @@ private fun HyperPushAppShell(
             }
         }
 
+        // [DEMO 5] I1 Icon-Only Ceramic Pill Floating Dock centered above navigation bar insets
         AnimatedVisibility(
             visible = !showSettings,
             enter = fadeIn(tween(150)) + slideInVertically { it / 2 },

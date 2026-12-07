@@ -28,8 +28,6 @@ class HyperPushTileService : TileService() {
         val appContext = applicationContext
         val prefs = HyperPushPreferences(appContext)
         val wasActive = prefs.isEngineActive()
-        val currentMode = prefs.getPushMode()
-        val wasPkMode = currentMode == PushMode.MAX_PK_OFF || prefs.isPowerKeeperDisabled()
         val nextActive = !wasActive
 
         prefs.setEngineActive(nextActive)
@@ -38,7 +36,7 @@ class HyperPushTileService : TileService() {
         tileScope.launch {
             runCatching {
                 val controller = PushEngineController(appContext)
-                controller.applyActiveState(wasPowerKeeperMode = wasPkMode)
+                controller.applyActiveState()
             }
             withContext(Dispatchers.Main) {
                 syncTileState()
@@ -67,7 +65,6 @@ class HyperPushTileService : TileService() {
                 when (mode) {
                     PushMode.SHIZUKU -> getString(R.string.tile_subtitle_shizuku)
                     PushMode.NORMAL -> getString(R.string.tile_subtitle_normal)
-                    PushMode.MAX_PK_OFF -> getString(R.string.tile_subtitle_max)
                 }
             }
         }

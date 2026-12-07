@@ -461,6 +461,7 @@ fun HeaderCircleIconButton(
     }
 }
 
+// [DEMO 5] I1 Icon-Only Ceramic Pill Floating Dock (186dp x 58dp, 3-layer levitation shadow, gliding 44dp circle)
 @Composable
 fun HyperBottomNavBar(
     selectedTab: HyperTab,
@@ -488,21 +489,25 @@ fun HyperBottomNavBar(
             previousIndex = selectedIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.09f,
-                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                targetValue = 1.12f,
+                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = 320f)
+                animationSpec = spring(dampingRatio = 0.66f, stiffness = 280f)
             )
         } else {
             previousIndex = selectedIndex
         }
     }
 
-    val activeContentColor = if (isDark) Color(0xFF09090C) else Color.White
-    val inactiveContentColor = if (isDark) Color(0xFF8C8E9C) else Color(0xFF6E707D)
-    val activePillBg = if (isDark) Color.White else Color(0xFF0B0B0D)
+    val pillShape = remember { RoundedCornerShape(29.dp) }
+    val dockSurfaceColor = if (isDark) Color(0xFF141821) else Color(0xFFF7F9FC)
+    val dockRimColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.94f)
+    val activeCircleBg = if (isDark) Color(0xFFF5F7FA) else Color(0xFF0F1117)
+    val activeIconTint = if (isDark) Color(0xFF0B0D12) else Color.White
+    val inactiveIconTint = if (isDark) Color(0xFF8A93A5) else Color(0xFF6B7280)
+
     val activeVisualIndex = if (isDragging) {
         dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
     } else {
@@ -514,104 +519,116 @@ fun HyperBottomNavBar(
             .fillMaxWidth()
             .graphicsLayer { clip = false }
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(top = 8.dp, bottom = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 312.dp)
-                .fillMaxWidth()
-                .height(60.dp)
+                .width(186.dp)
+                .height(58.dp)
                 .testTag("floating_pill_dock")
                 .drawWithCache {
-                    val ambientPaint = Paint().apply {
+                    // 3-layer levitating shadow cached once per size/theme change (zero per-frame alloc)
+                    val wideAmbientPaint = Paint().apply {
                         val fw = asFrameworkPaint()
                         fw.isAntiAlias = true
                         fw.color = if (isDark) {
-                            Color.Black.copy(alpha = 0.88f).toArgb()
+                            Color.Black.copy(alpha = 0.85f).toArgb()
                         } else {
-                            Color(0xFF0F172A).copy(alpha = 0.24f).toArgb()
+                            Color(0xFF0F172A).copy(alpha = 0.20f).toArgb()
                         }
-                        val blurPx = (if (isDark) 20.dp else 18.dp).toPx().coerceAtLeast(1f)
+                        val blurPx = (if (isDark) 22.dp else 20.dp).toPx().coerceAtLeast(1f)
                         fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
                     }
-                    val contactPaint = Paint().apply {
+                    val midDepthPaint = Paint().apply {
                         val fw = asFrameworkPaint()
                         fw.isAntiAlias = true
                         fw.color = if (isDark) {
-                            Color.Black.copy(alpha = 0.72f).toArgb()
+                            Color.Black.copy(alpha = 0.66f).toArgb()
                         } else {
-                            Color(0xFF0F172A).copy(alpha = 0.14f).toArgb()
+                            Color(0xFF0F172A).copy(alpha = 0.13f).toArgb()
                         }
-                        val blurPx = 8.dp.toPx().coerceAtLeast(1f)
+                        val blurPx = (if (isDark) 12.dp else 10.dp).toPx().coerceAtLeast(1f)
                         fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
                     }
-                    val ambientOffsetY = 14.dp.toPx()
-                    val contactOffsetY = 4.dp.toPx()
+                    val tightContactPaint = Paint().apply {
+                        val fw = asFrameworkPaint()
+                        fw.isAntiAlias = true
+                        fw.color = if (isDark) {
+                            Color.Black.copy(alpha = 0.56f).toArgb()
+                        } else {
+                            Color(0xFF0F172A).copy(alpha = 0.09f).toArgb()
+                        }
+                        val blurPx = 4.dp.toPx().coerceAtLeast(1f)
+                        fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val wideOffsetY = 14.dp.toPx()
+                    val midOffsetY = 6.dp.toPx()
+                    val tightOffsetY = 2.dp.toPx()
                     val radiusPx = size.height / 2f
 
                     onDrawBehind {
                         drawIntoCanvas { canvas ->
                             canvas.drawRoundRect(
                                 left = 0f,
-                                top = ambientOffsetY,
+                                top = wideOffsetY,
                                 right = size.width,
-                                bottom = size.height + ambientOffsetY,
+                                bottom = size.height + wideOffsetY,
                                 radiusX = radiusPx,
                                 radiusY = radiusPx,
-                                paint = ambientPaint
+                                paint = wideAmbientPaint
                             )
                             canvas.drawRoundRect(
                                 left = 0f,
-                                top = contactOffsetY,
+                                top = midOffsetY,
                                 right = size.width,
-                                bottom = size.height + contactOffsetY,
+                                bottom = size.height + midOffsetY,
                                 radiusX = radiusPx,
                                 radiusY = radiusPx,
-                                paint = contactPaint
+                                paint = midDepthPaint
+                            )
+                            canvas.drawRoundRect(
+                                left = 0f,
+                                top = tightOffsetY,
+                                right = size.width,
+                                bottom = size.height + tightOffsetY,
+                                radiusX = radiusPx,
+                                radiusY = radiusPx,
+                                paint = tightContactPaint
                             )
                         }
                     }
                 }
                 .shadow(
-                    elevation = if (isDark) 20.dp else 16.dp,
-                    shape = CircleShape,
+                    elevation = if (isDark) 18.dp else 14.dp,
+                    shape = pillShape,
                     clip = false,
-                    ambientColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.18f),
-                    spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.26f)
+                    ambientColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.16f),
+                    spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.24f)
                 )
-                .clip(CircleShape)
-                .background(
-                    brush = if (isDark) {
-                        Brush.linearGradient(listOf(Color(0xFF1B1B22), Color(0xFF121217)))
-                    } else {
-                        Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FB)))
-                    },
-                    shape = CircleShape
-                )
-                .border(
-                    width = 1.dp,
-                    color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.94f),
-                    shape = CircleShape
-                )
-                .padding(6.dp)
+                .clip(pillShape)
+                .background(dockSurfaceColor, pillShape)
+                .border(width = 1.dp, color = dockRimColor, shape = pillShape)
+                .padding(7.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
-                val tabWidth = maxWidth / tabs.size
-                val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
+                val circleSize = 44.dp
+                val travelSpan = (maxWidth - circleSize).coerceAtLeast(0.dp)
+                val slotStep = if (tabs.size > 1) travelSpan / (tabs.size - 1) else 0.dp
+                val slotStepPx = with(density) { slotStep.toPx() }.coerceAtLeast(1f)
 
                 val indicatorOffset by animateDpAsState(
-                    targetValue = tabWidth * selectedIndex,
+                    targetValue = slotStep * selectedIndex,
                     animationSpec = spring(dampingRatio = 0.66f, stiffness = 280f),
-                    label = "dock_indicator_offset"
+                    label = "dock_circle_indicator_offset"
                 )
-                val resolvedOffsetX = if (isDragging) tabWidth * dragIndexFloat else indicatorOffset
+                val resolvedOffsetX = if (isDragging) slotStep * dragIndexFloat else indicatorOffset
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(tabs.size, tabWidthPx, selectedIndex) {
+                        .pointerInput(tabs.size, slotStepPx, selectedIndex) {
                             detectHorizontalDragGestures(
                                 onDragStart = {
                                     isDragging = true
@@ -620,7 +637,7 @@ fun HyperBottomNavBar(
                                 },
                                 onHorizontalDrag = { change, dragAmount ->
                                     change.consume()
-                                    val deltaSlots = dragAmount / tabWidthPx
+                                    val deltaSlots = dragAmount / slotStepPx
                                     if (deltaSlots > 0.002f) movingRight = true
                                     else if (deltaSlots < -0.002f) movingRight = false
                                     dragIndexFloat = (dragIndexFloat + deltaSlots)
@@ -644,70 +661,59 @@ fun HyperBottomNavBar(
                             )
                         }
                 ) {
-                    // Solid high-contrast sliding pill
+                    // Gliding solid 44dp circle indicator
                     Box(
                         modifier = Modifier
                             .offset(x = resolvedOffsetX)
-                            .width(tabWidth)
-                            .fillMaxHeight()
+                            .size(circleSize)
                             .graphicsLayer {
-                                scaleX = if (isDragging) 1.07f else stretchAnim.value
+                                scaleX = if (isDragging) 1.08f else stretchAnim.value
                                 transformOrigin = if (movingRight) {
-                                    TransformOrigin(0f, 0.5f)
+                                    TransformOrigin(0.25f, 0.5f)
                                 } else {
-                                    TransformOrigin(1f, 0.5f)
+                                    TransformOrigin(0.75f, 0.5f)
                                 }
                             }
                             .clip(CircleShape)
-                            .background(activePillBg, CircleShape)
+                            .background(activeCircleBg, CircleShape)
                     )
 
                     Row(
                         modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         tabs.forEachIndexed { index, tab ->
                             val isSelected = index == activeVisualIndex
-                            val itemColor by animateColorAsState(
-                                targetValue = if (isSelected) activeContentColor else inactiveContentColor,
-                                animationSpec = tween(durationMillis = 180),
-                                label = "dock_item_color_${tab.route}"
+                            val iconTint by animateColorAsState(
+                                targetValue = if (isSelected) activeIconTint else inactiveIconTint,
+                                animationSpec = tween(durationMillis = 160),
+                                label = "dock_icon_tint_${tab.route}"
                             )
                             val interactionSource = remember { MutableInteractionSource() }
 
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
+                                    .size(circleSize)
                                     .testTag(tab.testTag)
                                     .clip(CircleShape)
                                     .clickable(
                                         interactionSource = interactionSource,
-                                        indication = null
+                                        indication = null,
+                                        role = Role.Tab
                                     ) {
                                         if (tab != selectedTab) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onTabSelected(tab)
                                         }
-                                    }
-                                    .padding(horizontal = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = stringResource(tab.labelRes),
-                                    tint = itemColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = itemColor,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    tint = iconTint,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }

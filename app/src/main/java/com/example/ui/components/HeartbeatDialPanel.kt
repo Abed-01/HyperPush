@@ -77,6 +77,7 @@ fun HeartbeatDialPanel(
     onHeartbeatToggle: (Boolean) -> Unit,
     onNightDozeToggle: (Boolean) -> Unit,
     onLowBatteryPauseToggle: (Boolean) -> Unit,
+    onNightDozeCardClick: () -> Unit = { onNightDozeToggle(!sleepScheduleEnabled) },
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
@@ -215,7 +216,7 @@ fun HeartbeatDialPanel(
                 cornerRadius = 22.dp,
                 style = SculptedStyle.COMPACT,
                 contentPadding = PaddingValues(16.dp),
-                onClick = { onNightDozeToggle(!sleepScheduleEnabled) }
+                onClick = onNightDozeCardClick
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(

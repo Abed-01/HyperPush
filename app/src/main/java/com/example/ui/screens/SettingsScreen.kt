@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,40 +9,36 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.NorthEast
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,42 +50,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.BuildConfig
 import com.example.R
-import com.example.core.RomType
 import com.example.data.HyperPushPreferences
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.FeaturePickerType
-import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HeartbeatDialPanel
 import com.example.ui.components.HyperCard
 import com.example.ui.components.HyperIcons
-import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
 import com.example.ui.components.ObsidianGroupIconWell
 import com.example.ui.components.SculptedChevronWell
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
-import com.example.ui.components.SlidingSegmentedControl
-import com.example.ui.components.bouncyPillPress
 import com.example.ui.components.dropDownReveal
+import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
-
-private enum class SettingsModeTab {
-    CONTROLS,
-    HEARTBEAT
-}
+import java.util.Locale
 
 private enum class HourPickerTarget {
+    NONE,
     START,
     END
+}
+
+private enum class SettingsSubTab {
+    TWEAKS,
+    HEARTBEAT
 }
 
 @Composable
@@ -108,15 +100,19 @@ fun SettingsScreen(
     onCloudBackupSyncChange: (Boolean) -> Unit,
     onGboardInPasswordsChange: (Boolean) -> Unit,
     onSmsOtpAutoFillChange: (Boolean) -> Unit,
+    // [DEMO 2] 120Hz App & Game Unlock callback
+    onRefreshUnlockChange: (Boolean) -> Unit,
+    // [DEMO 4] Silence Chinese Spam callback
+    onSilenceCnSpamChange: (Boolean) -> Unit,
+    // [DEMO 7] Fix Link Hijack callback
+    onFixLinkHijackChange: (Boolean) -> Unit,
     onSleepScheduleEnabledChange: (Boolean) -> Unit,
     onSleepStartHourChange: (Int) -> Unit,
     onSleepEndHourChange: (Int) -> Unit,
     onLowBatteryPauseChange: (Boolean) -> Unit,
-    onWifiAlwaysOnChange: (Boolean) -> Unit,
     onAutoReapplyChange: (Boolean) -> Unit,
     onGoogleFcmLockChange: (Boolean) -> Unit,
     onDozeModeTypeChange: (String) -> Unit,
-    onRamTuningChange: (Boolean) -> Unit,
     onDisableAppStandbyChange: (Boolean) -> Unit,
     onBypassPhantomKillerChange: (Boolean) -> Unit,
     onHeartbeatPingChange: (Boolean) -> Unit,
@@ -125,679 +121,690 @@ fun SettingsScreen(
     onExportConfigClick: () -> Unit,
     onImportConfigClick: () -> Unit,
     onCheckUpdates: () -> Unit,
-    contentPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val colors = HyperPushTheme.colors
-    val context = LocalContext.current
-    var activeTab by rememberSaveable { mutableStateOf(SettingsModeTab.CONTROLS) }
-    // v4.0 Default accordion state: Group 1 & 2 COLLAPSED, Group 3 ("system") EXPANDED
-    var openGroup by rememberSaveable { mutableStateOf<String?>("system") }
-    var hourPickerTarget by remember { mutableStateOf<HourPickerTarget?>(null) }
+    var hourPickerTarget by remember { mutableStateOf(HourPickerTarget.NONE) }
+    var activeSubTab by rememberSaveable { mutableStateOf(SettingsSubTab.TWEAKS) }
+    // [DEMO 2] Confirmation dialog state when enabling 120Hz App & Game Unlock
+    var showRefreshUnlockConfirmDialog by remember { mutableStateOf(false) }
 
-    val isChinaRom = uiState.romType == RomType.CHINA
-
-    val activeGlobalCount = remember(
+    val activeGlobalCount = listOf(
         uiState.downloadGuardEnabled,
         uiState.callWakeFixEnabled,
         uiState.preventAppFreezeEnabled,
         uiState.contactsSyncGuardEnabled,
         uiState.cloudBackupSyncEnabled,
         uiState.gboardInPasswordsEnabled,
-        uiState.smsOtpAutoFillEnabled
-    ) {
-        listOf(
-            uiState.downloadGuardEnabled,
-            uiState.callWakeFixEnabled,
-            uiState.preventAppFreezeEnabled,
-            uiState.contactsSyncGuardEnabled,
-            uiState.cloudBackupSyncEnabled,
-            uiState.gboardInPasswordsEnabled,
-            uiState.smsOtpAutoFillEnabled
-        ).count { it }
-    }
+        uiState.smsOtpAutoFillEnabled,
+        uiState.refreshUnlockEnabled,
+        uiState.silenceCnSpamEnabled,
+        uiState.fixLinkHijackEnabled
+    ).count { it }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas)
+            .testTag("settings_screen_list"),
         contentPadding = PaddingValues(
-            start = 18.dp,
-            end = 18.dp,
-            top = contentPadding.calculateTopPadding() + 14.dp,
+            start = 20.dp,
+            end = 20.dp,
+            top = 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 48.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top Header: Circular Back button on left; "Settings" + "HyperPush v4.0.0" on right
-        item(key = "settings_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HeaderCircleIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    onClick = onNavigateBack,
-                    testTag = "settings_back_button"
-                )
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.primaryText
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_version_edition_fmt, BuildConfig.VERSION_NAME),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.mutedText
-                    )
-                }
-            }
+        item {
+            SettingsHeaderBar(
+                onNavigateBack = onNavigateBack
+            )
         }
 
-        // Top High-Contrast Sculpted 2-Pill Switcher: Controls | Heartbeat
-        item(key = "settings_mode_switcher") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(0)) {
-                SettingsTwoPillSwitcher(
-                    selected = activeTab,
-                    onSelect = { activeTab = it }
+        item {
+            Box(modifier = Modifier.dropDownReveal(0)) {
+                SettingsSubTabSwitcher(
+                    selectedTab = activeSubTab,
+                    onSelectTab = { activeSubTab = it }
                 )
             }
         }
 
-        if (activeTab == SettingsModeTab.HEARTBEAT) {
-            item(key = "heartbeat_dial_panel") {
-                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
-                    HeartbeatDialPanel(
-                        intervalMinutes = uiState.heartbeatIntervalMinutes,
-                        heartbeatEnabled = uiState.heartbeatPing4m,
-                        sleepScheduleEnabled = uiState.sleepScheduleEnabled,
-                        sleepStartHour = uiState.sleepStartHour,
-                        sleepEndHour = uiState.sleepEndHour,
-                        lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
-                        lowBatteryThresholdPercent = uiState.lowBatteryThreshold,
-                        onIntervalChange = onHeartbeatIntervalChange,
-                        onHeartbeatToggle = onHeartbeatPingChange,
-                        onNightDozeToggle = onSleepScheduleEnabledChange,
-                        onLowBatteryPauseToggle = onLowBatteryPauseChange
-                    )
-                }
-            }
-        } else {
-            // Group 1 — China to Global (or HyperOS Toolkit on Global ROM) — COLLAPSED by default
-            item(key = "group_china_to_global") {
-                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
-                CollapsibleSettingsGroupCard(
-                    icon = HyperIcons.GroupChinaGlobal,
-                    title = if (isChinaRom) {
-                        stringResource(R.string.settings_group_china_global)
-                    } else {
-                        stringResource(R.string.settings_group_hyperos_toolkit)
-                    },
-                    subtitle = stringResource(
-                        R.string.settings_group_china_global_sub_fmt,
-                        activeGlobalCount
-                    ),
-                    expanded = openGroup == "global",
-                    onToggleExpand = { openGroup = if (openGroup == "global") null else "global" },
-                    headerTestTag = "settings_group_china_global_header"
-                ) {
-                    if (isChinaRom) {
-                        // 1. CN Bloatware Cleaner + Open pill (China ROM only)
-                        SettingsActionRow(
-                            icon = HyperIcons.CnBloatCleaner,
-                            title = stringResource(R.string.settings_cn_debloater_title),
-                            subtitle = stringResource(R.string.settings_cn_debloater_desc),
-                            actionLabel = stringResource(R.string.settings_action_open),
-                            onActionClick = onOpenDebloater,
-                            actionTestTag = "btn_open_cn_debloater"
-                        )
-                        GroupRowDivider()
+        item {
+            AnimatedContent(
+                targetState = activeSubTab,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                },
+                label = "settings_subtab_transition"
+            ) { tab ->
+                when (tab) {
+                    SettingsSubTab.HEARTBEAT -> {
+                        Box(modifier = Modifier.dropDownReveal(1)) {
+                            HeartbeatDialPanel(
+                                intervalMinutes = uiState.heartbeatIntervalMinutes,
+                                heartbeatEnabled = uiState.heartbeatPing4m,
+                                sleepScheduleEnabled = uiState.sleepScheduleEnabled,
+                                sleepStartHour = uiState.sleepStartHour,
+                                sleepEndHour = uiState.sleepEndHour,
+                                lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
+                                onIntervalChange = onHeartbeatIntervalChange,
+                                onHeartbeatToggle = onHeartbeatPingChange,
+                                onNightDozeToggle = onSleepScheduleEnabledChange,
+                                onLowBatteryPauseToggle = onLowBatteryPauseChange,
+                                // [DEMO 1] Tapping the Night Doze card body opens Start -> End hour picker
+                                onNightDozeCardClick = {
+                                    hourPickerTarget = HourPickerTarget.START
+                                }
+                            )
+                        }
                     }
 
-                    // 2. Download Guard + Apps (N) + Switch
-                    SettingsFeatureToggleRow(
-                        icon = HyperIcons.DownloadGuard,
-                        title = stringResource(R.string.settings_download_guard_short),
-                        subtitle = stringResource(R.string.settings_download_guard_sub),
-                        appCount = uiState.downloadGuardApps.size,
-                        onPickApps = { onOpenFeatureAppPicker(FeaturePickerType.DOWNLOAD_GUARD) },
-                        checked = uiState.downloadGuardEnabled,
-                        onCheckedChange = onDownloadGuardChange,
-                        appsPillTestTag = "btn_apps_download_guard",
-                        switchTestTag = "switch_download_guard"
-                    )
-                    GroupRowDivider()
+                    SettingsSubTab.TWEAKS -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            // [DEMO 1] + [DEMO 6] Group 1: China to Global (collapsed by default)
+                            Box(modifier = Modifier.dropDownReveal(1)) {
+                                SettingsSectionCard(
+                                    groupIcon = HyperIcons.GroupChinaGlobal,
+                                    title = stringResource(R.string.settings_group_china_global),
+                                    badge = "$activeGlobalCount/10",
+                                    initiallyExpanded = false
+                                ) {
+                                    SettingsActionRow(
+                                        icon = HyperIcons.CnBloatCleaner,
+                                        title = stringResource(R.string.settings_cn_debloater_compact),
+                                        statusPill = null,
+                                        testTag = "row_open_cn_debloater",
+                                        onClick = onOpenDebloater
+                                    )
 
-                    // 3. Incoming Call Wake + Apps (N) + Switch
-                    SettingsFeatureToggleRow(
-                        icon = HyperIcons.IncomingCallWake,
-                        title = stringResource(R.string.settings_call_wake_short),
-                        subtitle = stringResource(R.string.settings_call_wake_sub),
-                        appCount = uiState.callWakeApps.size,
-                        onPickApps = { onOpenFeatureAppPicker(FeaturePickerType.CALL_WAKE) },
-                        checked = uiState.callWakeFixEnabled,
-                        onCheckedChange = onCallWakeFixChange,
-                        appsPillTestTag = "btn_apps_call_wake",
-                        switchTestTag = "switch_call_wake"
-                    )
-                    GroupRowDivider()
+                                    SectionRowDivider()
 
-                    // 4. Prevent App Freeze + Apps (N) + Switch
-                    SettingsFeatureToggleRow(
-                        icon = HyperIcons.PreventAppFreeze,
-                        title = stringResource(R.string.settings_prevent_freeze_title),
-                        subtitle = stringResource(R.string.settings_prevent_freeze_sub),
-                        appCount = uiState.antiFreezeApps.size,
-                        onPickApps = { onOpenFeatureAppPicker(FeaturePickerType.ANTI_FREEZE) },
-                        checked = uiState.preventAppFreezeEnabled,
-                        onCheckedChange = onPreventAppFreezeChange,
-                        appsPillTestTag = "btn_apps_anti_freeze",
-                        switchTestTag = "switch_prevent_freeze"
-                    )
-                    GroupRowDivider()
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.DownloadGuard,
+                                        title = stringResource(R.string.settings_download_guard_short),
+                                        appCount = uiState.downloadGuardApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.DOWNLOAD_GUARD)
+                                        },
+                                        pickButtonTag = "btn_pick_download_guard_apps",
+                                        checked = uiState.downloadGuardEnabled,
+                                        testTag = "switch_download_guard",
+                                        onCheckedChange = onDownloadGuardChange
+                                    )
 
-                    // 5. On-Demand Contacts + Apps (N) + Sync pill + Switch
-                    SettingsFeatureToggleRow(
-                        icon = HyperIcons.OnDemandContacts,
-                        title = stringResource(R.string.settings_contacts_short),
-                        subtitle = stringResource(R.string.settings_contacts_sub),
-                        appCount = uiState.contactsGuardApps.size,
-                        onPickApps = { onOpenFeatureAppPicker(FeaturePickerType.CONTACTS_GUARD) },
-                        extraActionLabel = stringResource(R.string.settings_sync_pill),
-                        onExtraActionClick = onTriggerContactsSyncNow,
-                        extraActionTestTag = "btn_contacts_sync_now",
-                        checked = uiState.contactsSyncGuardEnabled,
-                        onCheckedChange = onContactsSyncGuardChange,
-                        appsPillTestTag = "btn_apps_contacts_guard",
-                        switchTestTag = "switch_contacts_guard"
-                    )
-                    GroupRowDivider()
+                                    SectionRowDivider()
 
-                    // 6. Photos & Drive Sync + Apps (N) + Switch
-                    SettingsFeatureToggleRow(
-                        icon = HyperIcons.PhotosDriveSync,
-                        title = stringResource(R.string.settings_cloud_backup_title),
-                        subtitle = stringResource(R.string.settings_cloud_backup_sub),
-                        appCount = uiState.cloudBackupApps.size,
-                        onPickApps = { onOpenFeatureAppPicker(FeaturePickerType.CLOUD_BACKUP) },
-                        checked = uiState.cloudBackupSyncEnabled,
-                        onCheckedChange = onCloudBackupSyncChange,
-                        appsPillTestTag = "btn_apps_cloud_backup",
-                        switchTestTag = "switch_cloud_backup"
-                    )
-                    GroupRowDivider()
+                                    // [DEMO 4] Call & Alarm Lock Wake
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.IncomingCallWake,
+                                        title = stringResource(R.string.settings_call_wake_compact),
+                                        appCount = uiState.callWakeApps.size,
+                                        hasWarning = uiState.callWakeBlockedApps.isNotEmpty() ||
+                                            !uiState.miuiLockScreenPermGranted,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.CALL_WAKE)
+                                        },
+                                        pickButtonTag = "btn_pick_call_wake_apps",
+                                        checked = uiState.callWakeFixEnabled,
+                                        testTag = "switch_call_wake_fix",
+                                        onCheckedChange = onCallWakeFixChange
+                                    )
 
-                    // 7. Gboard in Passwords + Switch
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.GboardPasswords,
-                        title = stringResource(R.string.settings_gboard_passwords_title),
-                        subtitle = stringResource(R.string.settings_gboard_passwords_sub),
-                        checked = uiState.gboardInPasswordsEnabled,
-                        onCheckedChange = onGboardInPasswordsChange,
-                        switchTestTag = "switch_gboard_passwords"
-                    )
-                    GroupRowDivider()
+                                    SectionRowDivider()
 
-                    // 8. SMS OTP Auto-Fill + Switch
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.SmsOtpAutoFill,
-                        title = stringResource(R.string.settings_sms_otp_title),
-                        subtitle = stringResource(R.string.settings_sms_otp_sub),
-                        checked = uiState.smsOtpAutoFillEnabled,
-                        onCheckedChange = onSmsOtpAutoFillChange,
-                        switchTestTag = "switch_sms_otp"
-                    )
-                }
-                }
-            }
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.PreventAppFreeze,
+                                        title = stringResource(R.string.settings_prevent_freeze_title),
+                                        appCount = uiState.antiFreezeApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.ANTI_FREEZE)
+                                        },
+                                        pickButtonTag = "btn_pick_anti_freeze_apps",
+                                        checked = uiState.preventAppFreezeEnabled,
+                                        testTag = "switch_prevent_app_freeze",
+                                        onCheckedChange = onPreventAppFreezeChange
+                                    )
 
-            // Group 2 — Battery & Engine — COLLAPSED by default
-            item(key = "group_battery_engine") {
-                val dozeLabel = if (uiState.dozeModeType == HyperPushPreferences.DOZE_MODE_ALL) {
-                    stringResource(R.string.settings_doze_all)
-                } else {
-                    stringResource(R.string.settings_doze_deep_only)
-                }
-                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(2)) {
-                CollapsibleSettingsGroupCard(
-                    icon = HyperIcons.GroupBatteryEngine,
-                    title = stringResource(R.string.settings_group_battery_engine),
-                    subtitle = stringResource(
-                        R.string.settings_group_battery_engine_sub_fmt,
-                        dozeLabel
-                    ),
-                    expanded = openGroup == "battery",
-                    onToggleExpand = { openGroup = if (openGroup == "battery") null else "battery" },
-                    headerTestTag = "settings_group_battery_engine_header"
-                ) {
-                    // 1. Night Doze Schedule + start/end hour picker pills
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SettingsSimpleToggleRow(
-                            icon = HyperIcons.NightDoze,
-                            title = stringResource(R.string.settings_night_doze_title),
-                            subtitle = stringResource(
-                                R.string.settings_night_doze_range_fmt,
-                                formatHourShort(uiState.sleepStartHour),
-                                formatHourShort(uiState.sleepEndHour)
-                            ),
-                            checked = uiState.sleepScheduleEnabled,
-                            onCheckedChange = onSleepScheduleEnabledChange,
-                            switchTestTag = "switch_sleep_schedule"
-                        )
-                        if (uiState.sleepScheduleEnabled) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 48.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CompactChipButton(
-                                    label = stringResource(
-                                        R.string.settings_sleep_start_fmt,
-                                        formatHourShort(uiState.sleepStartHour)
-                                    ),
-                                    onClick = { hourPickerTarget = HourPickerTarget.START },
-                                    testTag = "btn_sleep_start_hour",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompactChipButton(
-                                    label = stringResource(
-                                        R.string.settings_sleep_end_fmt,
-                                        formatHourShort(uiState.sleepEndHour)
-                                    ),
-                                    onClick = { hourPickerTarget = HourPickerTarget.END },
-                                    testTag = "btn_sleep_end_hour",
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    SectionRowDivider()
+
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.OnDemandContacts,
+                                        title = stringResource(R.string.settings_contacts_short),
+                                        appCount = uiState.contactsGuardApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.CONTACTS_GUARD)
+                                        },
+                                        pickButtonTag = "btn_pick_contacts_sync_apps",
+                                        onQuickAction = onTriggerContactsSyncNow,
+                                        quickActionTag = "btn_trigger_contacts_sync_now",
+                                        quickActionCd = stringResource(R.string.cd_sync_contacts_now),
+                                        checked = uiState.contactsSyncGuardEnabled,
+                                        testTag = "switch_contacts_sync_guard",
+                                        onCheckedChange = onContactsSyncGuardChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.PhotosDriveSync,
+                                        title = stringResource(R.string.settings_cloud_backup_title),
+                                        appCount = uiState.cloudBackupApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.CLOUD_BACKUP)
+                                        },
+                                        pickButtonTag = "btn_pick_cloud_backup_apps",
+                                        checked = uiState.cloudBackupSyncEnabled,
+                                        testTag = "switch_cloud_backup_sync",
+                                        onCheckedChange = onCloudBackupSyncChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    // [DEMO 2] 120Hz App & Game Unlock with active "120Hz" status pill + confirmation dialog
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.RefreshUnlock120Hz,
+                                        title = stringResource(R.string.settings_refresh_unlock_compact),
+                                        appCount = uiState.refreshUnlockApps.size,
+                                        activeBadge = if (uiState.refreshUnlockEnabled) {
+                                            stringResource(R.string.settings_badge_120hz)
+                                        } else {
+                                            null
+                                        },
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.REFRESH_UNLOCK_120HZ)
+                                        },
+                                        pickButtonTag = "btn_pick_120hz_unlock_apps",
+                                        checked = uiState.refreshUnlockEnabled,
+                                        testTag = "switch_120hz_unlock",
+                                        onCheckedChange = { nextChecked ->
+                                            if (nextChecked) {
+                                                showRefreshUnlockConfirmDialog = true
+                                            } else {
+                                                onRefreshUnlockChange(false)
+                                            }
+                                        }
+                                    )
+
+                                    SectionRowDivider()
+
+                                    // [DEMO 4] Silence Chinese Spam
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.SilenceCnSpam,
+                                        title = stringResource(R.string.settings_silence_cn_spam_title),
+                                        checked = uiState.silenceCnSpamEnabled,
+                                        testTag = "switch_silence_cn_spam",
+                                        onCheckedChange = onSilenceCnSpamChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    // [DEMO 7] Fix Link Hijack
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.FixLinkHijack,
+                                        title = stringResource(R.string.settings_fix_link_hijack_title),
+                                        checked = uiState.fixLinkHijackEnabled,
+                                        testTag = "switch_fix_link_hijack",
+                                        onCheckedChange = onFixLinkHijackChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.GboardPasswords,
+                                        title = stringResource(R.string.settings_gboard_passwords_title),
+                                        checked = uiState.gboardInPasswordsEnabled,
+                                        testTag = "switch_gboard_in_passwords",
+                                        onCheckedChange = onGboardInPasswordsChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.SmsOtpAutoFill,
+                                        title = stringResource(R.string.settings_sms_otp_title),
+                                        checked = uiState.smsOtpAutoFillEnabled,
+                                        testTag = "switch_sms_otp_autofill",
+                                        onCheckedChange = onSmsOtpAutoFillChange
+                                    )
+                                }
+                            }
+
+                            // [DEMO 1] + [DEMO 6] Group 2: Battery & Engine (collapsed by default)
+                            Box(modifier = Modifier.dropDownReveal(2)) {
+                                SettingsSectionCard(
+                                    groupIcon = HyperIcons.GroupBatteryEngine,
+                                    title = stringResource(R.string.settings_group_battery_engine),
+                                    badge = if (uiState.sleepScheduleEnabled) {
+                                        "${formatHour(uiState.sleepStartHour)}–${formatHour(uiState.sleepEndHour)}"
+                                    } else {
+                                        null
+                                    },
+                                    initiallyExpanded = false
+                                ) {
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.AutoReapplyShizuku,
+                                        title = stringResource(R.string.settings_auto_reapply_compact),
+                                        checked = uiState.autoReapplyOnShizuku,
+                                        testTag = "switch_auto_reapply_shizuku",
+                                        onCheckedChange = onAutoReapplyChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.FcmStackLock,
+                                        title = stringResource(R.string.settings_fcm_lock_compact),
+                                        checked = uiState.googleFcmLock,
+                                        testTag = "switch_settings_google_fcm",
+                                        onCheckedChange = onGoogleFcmLockChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    DozeModeLevelRow(
+                                        dozeModeType = uiState.dozeModeType,
+                                        onDozeModeTypeChange = onDozeModeTypeChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.DisableAppStandby,
+                                        title = stringResource(R.string.settings_disable_standby_compact),
+                                        checked = uiState.disableAppStandbyEnabled,
+                                        testTag = "switch_disable_app_standby",
+                                        onCheckedChange = onDisableAppStandbyChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.BypassPhantomKiller,
+                                        title = stringResource(R.string.settings_phantom_killer_compact),
+                                        checked = uiState.bypassPhantomKillerEnabled,
+                                        testTag = "switch_bypass_phantom_killer",
+                                        onCheckedChange = onBypassPhantomKillerChange
+                                    )
+                                }
+                            }
+
+                            // [DEMO 1] + [DEMO 6] Group 3: System & Support (expanded by default)
+                            Box(modifier = Modifier.dropDownReveal(3)) {
+                                SettingsSectionCard(
+                                    groupIcon = HyperIcons.GroupSystemSupport,
+                                    title = stringResource(R.string.settings_group_system_support),
+                                    badge = "v${BuildConfig.VERSION_NAME}",
+                                    initiallyExpanded = true
+                                ) {
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.DarkTheme,
+                                        title = stringResource(R.string.settings_dark_theme_title),
+                                        checked = uiState.isDarkTheme,
+                                        testTag = "switch_settings_dark_theme",
+                                        onCheckedChange = { onToggleTheme() }
+                                    )
+
+                                    SectionRowDivider()
+
+                                    BackupImportExportRow(
+                                        onExportClick = onExportConfigClick,
+                                        onImportClick = onImportConfigClick
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsActionRow(
+                                        icon = HyperIcons.CheckUpdates,
+                                        title = stringResource(R.string.settings_check_updates_title),
+                                        statusPill = if (uiState.isCheckingUpdate) {
+                                            stringResource(R.string.monitor_checking_updates_btn)
+                                        } else {
+                                            "v${BuildConfig.VERSION_NAME}"
+                                        },
+                                        testTag = "btn_check_for_updates",
+                                        enabled = !uiState.isCheckingUpdate,
+                                        onClick = onCheckUpdates
+                                    )
+                                }
                             }
                         }
                     }
-                    GroupRowDivider()
-
-                    // 2. Low-Battery Pause
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.LowBatteryPause,
-                        title = stringResource(R.string.settings_low_battery_short),
-                        subtitle = stringResource(
-                            R.string.settings_low_battery_threshold_fmt,
-                            uiState.lowBatteryThreshold
-                        ),
-                        checked = uiState.lowBatteryPauseEnabled,
-                        onCheckedChange = onLowBatteryPauseChange,
-                        switchTestTag = "switch_low_battery_pause"
-                    )
-                    GroupRowDivider()
-
-                    // 3. Wi-Fi Always-On
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.WifiAlwaysOn,
-                        title = stringResource(R.string.settings_wifi_short),
-                        subtitle = stringResource(R.string.settings_wifi_sub),
-                        checked = uiState.wifiAlwaysOnEnabled,
-                        onCheckedChange = onWifiAlwaysOnChange,
-                        switchTestTag = "switch_wifi_always_on"
-                    )
-                    GroupRowDivider()
-
-                    // 4. Auto-Reapply Shizuku
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.AutoReapplyShizuku,
-                        title = stringResource(R.string.settings_auto_reapply_short),
-                        subtitle = stringResource(R.string.settings_auto_reapply_sub),
-                        checked = uiState.autoReapplyOnShizuku,
-                        onCheckedChange = onAutoReapplyChange,
-                        switchTestTag = "switch_auto_reapply"
-                    )
-                    GroupRowDivider()
-
-                    // 5. Google FCM Stack Lock
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.FcmStackLock,
-                        title = stringResource(R.string.settings_fcm_lock_short),
-                        subtitle = stringResource(R.string.settings_fcm_lock_sub),
-                        checked = uiState.googleFcmLock,
-                        onCheckedChange = onGoogleFcmLockChange,
-                        switchTestTag = "switch_google_fcm_lock"
-                    )
-                    GroupRowDivider()
-
-                    // 6. Doze Level (Deep Only vs All Doze)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SculptedIconWell(
-                            icon = HyperIcons.DozeLevel,
-                            active = true,
-                            size = 38.dp,
-                            iconSize = 19.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_doze_level_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.primaryText
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_doze_level_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText
-                            )
-                        }
-                        DozeLevelTwoPill(
-                            selectedMode = uiState.dozeModeType,
-                            onSelect = onDozeModeTypeChange
-                        )
-                    }
-                    GroupRowDivider()
-
-                    // 7. RAM Killer Tuning (OFF by default)
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.RamTuning,
-                        title = stringResource(R.string.settings_ram_tuning_short),
-                        subtitle = stringResource(R.string.settings_ram_tuning_sub),
-                        checked = uiState.ramTuningEnabled,
-                        onCheckedChange = onRamTuningChange,
-                        switchTestTag = "switch_ram_tuning"
-                    )
-                    GroupRowDivider()
-
-                    // 8. Disable App Standby (ON by default)
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.DisableAppStandby,
-                        title = stringResource(R.string.settings_disable_app_standby_title),
-                        subtitle = stringResource(R.string.settings_disable_app_standby_sub),
-                        checked = uiState.disableAppStandbyEnabled,
-                        onCheckedChange = onDisableAppStandbyChange,
-                        switchTestTag = "switch_disable_app_standby"
-                    )
-                    GroupRowDivider()
-
-                    // 9. Bypass Phantom Killer (ON by default)
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.BypassPhantomKiller,
-                        title = stringResource(R.string.settings_bypass_phantom_killer_title),
-                        subtitle = stringResource(R.string.settings_bypass_phantom_killer_sub),
-                        checked = uiState.bypassPhantomKillerEnabled,
-                        onCheckedChange = onBypassPhantomKillerChange,
-                        switchTestTag = "switch_bypass_phantom_killer"
-                    )
-                }
-                }
-            }
-
-            // Group 3 — System & Support — EXPANDED by default
-            item(key = "group_system_updates") {
-                Box(modifier = Modifier.fillMaxWidth().dropDownReveal(3)) {
-                CollapsibleSettingsGroupCard(
-                    icon = HyperIcons.GroupSystemSupport,
-                    title = stringResource(R.string.settings_group_system_support),
-                    subtitle = stringResource(
-                        R.string.settings_group_system_support_sub_fmt,
-                        BuildConfig.VERSION_NAME
-                    ),
-                    expanded = openGroup == "system",
-                    onToggleExpand = { openGroup = if (openGroup == "system") null else "system" },
-                    headerTestTag = "settings_group_system_header"
-                ) {
-                    // 1. Dark Theme
-                    SettingsSimpleToggleRow(
-                        icon = HyperIcons.DarkTheme,
-                        title = stringResource(R.string.settings_dark_theme_title),
-                        subtitle = stringResource(R.string.settings_dark_theme_desc),
-                        checked = uiState.isDarkTheme,
-                        onCheckedChange = { onToggleTheme() },
-                        switchTestTag = "switch_settings_dark_theme"
-                    )
-                    GroupRowDivider()
-
-                    // 2. Config Backup (Export & Import JSON)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SculptedIconWell(
-                            icon = HyperIcons.ConfigBackup,
-                            active = true,
-                            size = 38.dp,
-                            iconSize = 19.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_config_backup_short),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.primaryText
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_config_backup_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CompactChipButton(
-                                label = stringResource(R.string.settings_backup_export),
-                                onClick = onExportConfigClick,
-                                testTag = "btn_export_config"
-                            )
-                            CompactChipButton(
-                                label = stringResource(R.string.settings_backup_import),
-                                onClick = onImportConfigClick,
-                                testTag = "btn_import_config"
-                            )
-                        }
-                    }
-                    GroupRowDivider()
-
-                    // 3. Check for Updates
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SculptedIconWell(
-                            icon = HyperIcons.CheckUpdates,
-                            active = true,
-                            size = 38.dp,
-                            iconSize = 19.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_check_updates_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.primaryText
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.settings_version_label_fmt,
-                                    BuildConfig.VERSION_NAME
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText
-                            )
-                        }
-                        MonochromePillButton(
-                            text = if (uiState.isCheckingForUpdate) {
-                                stringResource(R.string.monitor_checking_updates_btn)
-                            } else {
-                                stringResource(R.string.monitor_diag_check_btn)
-                            },
-                            onClick = { if (!uiState.isCheckingForUpdate) onCheckUpdates() },
-                            filled = false,
-                            leadingIcon = Icons.Rounded.Refresh,
-                            modifier = Modifier.testTag("settings_check_updates_button"),
-                            horizontalPadding = 14.dp,
-                            height = 36.dp
-                        )
-                    }
-                    GroupRowDivider()
-
-                    // 4. Telegram Support Channel
-                    SettingsExternalLinkRow(
-                        icon = HyperIcons.SupportChannel,
-                        title = stringResource(R.string.settings_support_channel_title),
-                        subtitle = stringResource(R.string.settings_support_channel_sub),
-                        onClick = { openExternalUrl(context, TELEGRAM_SUPPORT_CHANNEL_URL) },
-                        testTag = "settings_link_support_channel"
-                    )
-                    GroupRowDivider()
-
-                    // 5. Telegram Discussion Group
-                    SettingsExternalLinkRow(
-                        icon = HyperIcons.DiscussionGroup,
-                        title = stringResource(R.string.settings_discussion_group_title),
-                        subtitle = stringResource(R.string.settings_discussion_group_sub),
-                        onClick = { openExternalUrl(context, TELEGRAM_DISCUSSION_GROUP_URL) },
-                        testTag = "settings_link_discussion_group"
-                    )
-                }
                 }
             }
         }
     }
 
-    val target = hourPickerTarget
-    if (target != null) {
-        SleepHourPickerDialog(
-            title = if (target == HourPickerTarget.START) {
+    // [DEMO 1] Night Doze Start -> End time picker dialog triggered directly from Heartbeat tab card
+    if (hourPickerTarget != HourPickerTarget.NONE) {
+        val isPickingStart = hourPickerTarget == HourPickerTarget.START
+        HourPickerDialog(
+            title = if (isPickingStart) {
                 stringResource(R.string.settings_sleep_picker_start)
             } else {
                 stringResource(R.string.settings_sleep_picker_end)
             },
-            selectedHour = if (target == HourPickerTarget.START) uiState.sleepStartHour else uiState.sleepEndHour,
-            onSelectHour = { hour ->
-                if (target == HourPickerTarget.START) {
-                    onSleepStartHourChange(hour)
+            selectedHour = if (isPickingStart) uiState.sleepStartHour else uiState.sleepEndHour,
+            onSelectHour = { selected ->
+                if (isPickingStart) {
+                    onSleepStartHourChange(selected)
+                    hourPickerTarget = HourPickerTarget.END
                 } else {
-                    onSleepEndHourChange(hour)
+                    onSleepEndHourChange(selected)
+                    hourPickerTarget = HourPickerTarget.NONE
                 }
-                hourPickerTarget = null
             },
-            onDismiss = { hourPickerTarget = null }
+            onDismiss = { hourPickerTarget = HourPickerTarget.NONE }
+        )
+    }
+
+    // [DEMO 2] Mandatory confirmation dialog explaining server-side game FPS caps require Root
+    if (showRefreshUnlockConfirmDialog) {
+        RefreshUnlockConfirmDialog(
+            onConfirm = {
+                showRefreshUnlockConfirmDialog = false
+                onRefreshUnlockChange(true)
+            },
+            onDismiss = {
+                showRefreshUnlockConfirmDialog = false
+            }
         )
     }
 }
 
+// [DEMO 2] Sculpted Ceramic confirmation dialog for 120Hz App & Game Unlock
 @Composable
-private fun SettingsTwoPillSwitcher(
-    selected: SettingsModeTab,
-    onSelect: (SettingsModeTab) -> Unit
+private fun RefreshUnlockConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    val controlsLabel = stringResource(R.string.settings_tab_controls)
-    val heartbeatLabel = stringResource(R.string.settings_tab_heartbeat)
-    val options = remember(controlsLabel, heartbeatLabel) {
-        listOf(controlsLabel, heartbeatLabel)
+    val colors = HyperPushTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        HyperCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("dialog_120hz_confirm"),
+            cornerRadius = 26.dp,
+            contentPadding = PaddingValues(22.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SculptedIconWell(
+                    icon = HyperIcons.RefreshUnlock120Hz,
+                    active = true,
+                    size = 38.dp,
+                    iconSize = 18.dp
+                )
+                Text(
+                    text = stringResource(R.string.refresh_unlock_dialog_title),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colors.primaryText
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = stringResource(R.string.refresh_unlock_dialog_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.mutedText
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.subtleSurface)
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("btn_120hz_cancel"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.refresh_unlock_dialog_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.primaryText
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.pillSelectedBg)
+                        .clickable(onClick = onConfirm)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("btn_120hz_enable"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.refresh_unlock_dialog_confirm),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.pillSelectedText
+                    )
+                }
+            }
+        }
     }
-    val tags = remember {
-        listOf("settings_tab_controls", "settings_tab_heartbeat")
-    }
-    SlidingSegmentedControl(
-        options = options,
-        selectedIndex = if (selected == SettingsModeTab.CONTROLS) 0 else 1,
-        onSelect = { idx ->
-            onSelect(if (idx == 0) SettingsModeTab.CONTROLS else SettingsModeTab.HEARTBEAT)
-        },
-        isDarkTrack = false,
-        optionTestTags = tags,
-        height = 48.dp,
-        cornerRadius = 999.dp,
-        innerPadding = 5.dp,
-        fontSize = 13.sp
-    )
 }
 
 @Composable
-private fun CollapsibleSettingsGroupCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
-    headerTestTag: String,
-    content: @Composable () -> Unit
+private fun SettingsHeaderBar(
+    onNavigateBack: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
-    val chevronAngle by animateFloatAsState(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .sculptedCard(
+                    cornerRadius = 999.dp,
+                    isDark = colors.isDark,
+                    style = SculptedStyle.ELEVATED_CIRCLE
+                )
+                .clip(CircleShape)
+                .clickable(onClick = onNavigateBack)
+                .testTag("btn_settings_back"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.cd_back),
+                tint = colors.primaryText,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.settings_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.primaryText
+            )
+            Text(
+                text = stringResource(R.string.settings_version_edition),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedText
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSubTabSwitcher(
+    selectedTab: SettingsSubTab,
+    onSelectTab: (SettingsSubTab) -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.subtleSurface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val tabs = listOf(
+            Triple(
+                SettingsSubTab.TWEAKS,
+                stringResource(R.string.settings_tab_controls),
+                HyperIcons.GroupSystemSupport
+            ),
+            Triple(
+                SettingsSubTab.HEARTBEAT,
+                stringResource(R.string.settings_tab_heartbeat),
+                HyperIcons.GroupBatteryEngine
+            )
+        )
+
+        tabs.forEach { (tab, label, icon) ->
+            val selected = selectedTab == tab
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (selected) colors.pillSelectedBg else Color.Transparent)
+                    .clickable { onSelectTab(tab) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("tab_settings_${tab.name.lowercase()}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (selected) colors.pillSelectedText else colors.mutedText,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        ),
+                        color = if (selected) colors.pillSelectedText else colors.mutedText
+                    )
+                }
+            }
+        }
+    }
+}
+
+// [DEMO 1] Collapsible SettingsSectionCard: System & Support expanded by default; China to Global & Battery/Engine collapsed by default
+@Composable
+private fun SettingsSectionCard(
+    groupIcon: ImageVector,
+    title: String,
+    badge: String?,
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
+    val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-        label = "group_chevron_rotation"
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 340f),
+        label = "settings_group_chevron_$title"
     )
 
     HyperCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 28.dp,
-        style = SculptedStyle.MAJOR,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
+        contentPadding = PaddingValues(18.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag(headerTestTag)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onToggleExpand)
+                .clip(RoundedCornerShape(16.dp))
+                .clickable { expanded = !expanded }
                 .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 ObsidianGroupIconWell(
-                    icon = icon,
-                    size = 40.dp,
-                    iconSize = 19.dp
+                    icon = groupIcon,
+                    size = 34.dp,
+                    iconSize = 16.dp
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(1.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = title.uppercase(Locale.US),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = 1.0.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-
-            Spacer(modifier = Modifier.width(8.dp))
-            SculptedChevronWell(rotationDegrees = chevronAngle)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (badge != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.subtleSurface)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colors.primaryText
+                        )
+                    }
+                }
+                SculptedChevronWell(rotationDegrees = chevronRotation)
+            }
         }
 
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
-            ) + fadeIn(animationSpec = tween(durationMillis = 220)),
-            exit = shrinkVertically(
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 400f)
-            ) + fadeOut(animationSpec = tween(durationMillis = 160))
+            enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 14.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(12.dp))
                 content()
             }
         }
@@ -805,434 +812,553 @@ private fun CollapsibleSettingsGroupCard(
 }
 
 @Composable
-private fun SettingsActionRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    actionLabel: String,
-    onActionClick: () -> Unit,
-    actionTestTag: String
-) {
+private fun SectionRowDivider() {
     val colors = HyperPushTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SculptedIconWell(
-            icon = icon,
-            active = true,
-            size = 38.dp,
-            iconSize = 19.dp
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.mutedText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        MonochromePillButton(
-            text = actionLabel,
-            onClick = onActionClick,
-            filled = true,
-            modifier = Modifier.testTag(actionTestTag),
-            horizontalPadding = 16.dp,
-            height = 34.dp
-        )
-    }
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 6.dp),
+        thickness = 0.75.dp,
+        color = colors.divider
+    )
 }
 
-@Composable
-private fun SettingsFeatureToggleRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    appCount: Int,
-    onPickApps: () -> Unit,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    appsPillTestTag: String,
-    switchTestTag: String,
-    extraActionLabel: String? = null,
-    onExtraActionClick: (() -> Unit)? = null,
-    extraActionTestTag: String? = null
-) {
-    val colors = HyperPushTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SculptedIconWell(
-                icon = icon,
-                active = checked,
-                size = 38.dp,
-                iconSize = 19.dp
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.mutedText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            MonochromeSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                contentDescriptionText = title,
-                testTag = switchTestTag
-            )
-        }
-
-        Row(
-            modifier = Modifier.padding(start = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CompactChipButton(
-                label = stringResource(R.string.settings_apps_count_pill_fmt, appCount),
-                onClick = onPickApps,
-                testTag = appsPillTestTag
-            )
-            if (extraActionLabel != null && onExtraActionClick != null && extraActionTestTag != null) {
-                CompactChipButton(
-                    label = extraActionLabel,
-                    onClick = onExtraActionClick,
-                    testTag = extraActionTestTag,
-                    leadingIcon = Icons.Rounded.Sync
-                )
-            }
-        }
-    }
-}
-
+// [DEMO 6] Single-Line Icon-Led Settings Toggle Row (34dp badge + concise title + iOS Jelly switch)
 @Composable
 private fun SettingsSimpleToggleRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    switchTestTag: String
+    testTag: String,
+    statusPill: String? = null,
+    onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = HyperPushTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 48.dp)
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        SculptedIconWell(
-            icon = icon,
-            active = checked,
-            size = 38.dp,
-            iconSize = 19.dp
-        )
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SculptedIconWell(
+                icon = icon,
+                active = checked,
+                size = 34.dp,
+                iconSize = 18.dp
+            )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = colors.primaryText,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.mutedText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (!statusPill.isNullOrBlank()) {
+                CompactStatusPill(label = statusPill)
+            }
         }
+
         MonochromeSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             contentDescriptionText = title,
-            testTag = switchTestTag
+            testTag = testTag
         )
     }
 }
 
+// [DEMO 6] Single-Line Icon-Led Feature Row with inline tappable app-picker chip & Jelly toggle
 @Composable
-private fun CompactChipButton(
-    label: String,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier,
-    leadingIcon: ImageVector? = null
-) {
-    val colors = HyperPushTheme.colors
-    val interactionSource = remember { MutableInteractionSource() }
-    Row(
-        modifier = modifier
-            .bouncyPillPress(interactionSource)
-            .testTag(testTag)
-            .clip(CircleShape)
-            .background(colors.subtleSurface)
-            .border(1.dp, colors.cardBorder, CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick
-            )
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = colors.primaryText,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.primaryText,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun DozeLevelTwoPill(
-    selectedMode: String,
-    onSelect: (String) -> Unit
-) {
-    val colors = HyperPushTheme.colors
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(colors.subtleSurface)
-            .border(1.dp, colors.cardBorder, CircleShape)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        DozeModePill(
-            label = stringResource(R.string.settings_doze_deep_only),
-            selected = selectedMode == HyperPushPreferences.DOZE_MODE_DEEP_ONLY,
-            onClick = { onSelect(HyperPushPreferences.DOZE_MODE_DEEP_ONLY) },
-            testTag = "doze_mode_deep_only"
-        )
-        DozeModePill(
-            label = stringResource(R.string.settings_doze_all),
-            selected = selectedMode == HyperPushPreferences.DOZE_MODE_ALL,
-            onClick = { onSelect(HyperPushPreferences.DOZE_MODE_ALL) },
-            testTag = "doze_mode_all"
-        )
-    }
-}
-
-@Composable
-private fun DozeModePill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val colors = HyperPushTheme.colors
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .bouncyPillPress(interactionSource)
-            .testTag(testTag)
-            .clip(CircleShape)
-            .background(if (selected) colors.pillSelectedBg else colors.subtleSurface)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick
-            )
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = if (selected) colors.pillSelectedText else colors.mutedText,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-private fun GroupRowDivider() {
-    val colors = HyperPushTheme.colors
-    HorizontalDivider(
-        color = colors.divider,
-        modifier = Modifier.padding(start = 48.dp, top = 8.dp, bottom = 8.dp)
-    )
-}
-
-@Composable
-private fun SleepHourPickerDialog(
-    title: String,
-    selectedHour: Int,
-    onSelectHour: (Int) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = HyperPushTheme.colors
-    val hours = remember { (0..23).toList() }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.card,
-        titleContentColor = colors.primaryText,
-        shape = RoundedCornerShape(26.dp),
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(250.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(hours) { hour ->
-                    val isSelected = hour == selectedHour
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) colors.pillSelectedBg else colors.subtleSurface)
-                            .border(
-                                1.dp,
-                                if (isSelected) colors.pillSelectedBg else colors.cardBorder,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .clickable { onSelectHour(hour) }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = String.format("%02d:00", hour),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isSelected) colors.pillSelectedText else colors.primaryText
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.dialog_cancel),
-                    color = colors.mutedText
-                )
-            }
-        }
-    )
-}
-
-private const val TELEGRAM_SUPPORT_CHANNEL_URL = "https://t.me/hyperpush_support"
-private const val TELEGRAM_DISCUSSION_GROUP_URL = "https://t.me/hyperpush_support_chat"
-
-private fun openExternalUrl(context: Context, url: String) {
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    } catch (_: Throwable) {
-        // Ignore if no browser or Telegram client is available on device
-    }
-}
-
-@Composable
-private fun SettingsExternalLinkRow(
+private fun SettingsFeatureToggleRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    testTag: String
+    appCount: Int,
+    hasWarning: Boolean = false,
+    activeBadge: String? = null,
+    onPickApps: () -> Unit,
+    pickButtonTag: String,
+    onQuickAction: (() -> Unit)? = null,
+    quickActionTag: String? = null,
+    quickActionCd: String? = null,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = HyperPushTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(testTag)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onPickApps)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        SculptedIconWell(
-            icon = icon,
-            active = true,
-            size = 38.dp,
-            iconSize = 19.dp
-        )
-
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SculptedIconWell(
+                icon = icon,
+                active = checked,
+                size = 34.dp,
+                iconSize = 18.dp
+            )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = colors.primaryText,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (!activeBadge.isNullOrBlank()) {
+                CompactStatusPill(label = activeBadge, emphasized = true)
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (onQuickAction != null) {
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable(onClick = onQuickAction)
+                        .then(if (quickActionTag != null) Modifier.testTag(quickActionTag) else Modifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = HyperIcons.RefreshBold,
+                        contentDescription = quickActionCd,
+                        tint = colors.primaryText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            // Inline compact app-count picker chip
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .background(
+                        if (hasWarning) Color(0xFFF59E0B).copy(alpha = 0.14f)
+                        else colors.subtleSurface
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (hasWarning) Color(0xFFF59E0B) else colors.cardBorder,
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onPickApps)
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                    .testTag(pickButtonTag),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (hasWarning) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF59E0B))
+                        )
+                    }
+                    Text(
+                        text = appCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        ),
+                        color = if (hasWarning) Color(0xFFD97706) else colors.primaryText,
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = HyperIcons.ChevronRightBold,
+                        contentDescription = null,
+                        tint = if (hasWarning) Color(0xFFD97706) else colors.mutedText,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+
+            MonochromeSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                contentDescriptionText = title,
+                testTag = testTag
+            )
+        }
+    }
+}
+
+// [DEMO 6] Single-Line Icon-Led Action Row (34dp badge + concise title + optional pill + compact chevron)
+@Composable
+private fun SettingsActionRow(
+    icon: ImageVector,
+    title: String,
+    statusPill: String?,
+    testTag: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 2.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SculptedIconWell(
+                icon = icon,
+                active = true,
+                size = 34.dp,
+                iconSize = 18.dp
             )
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.mutedText,
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.primaryText,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            if (!statusPill.isNullOrBlank()) {
+                CompactStatusPill(label = statusPill)
+            }
         }
 
         Icon(
-            imageVector = Icons.Rounded.NorthEast,
-            contentDescription = stringResource(R.string.cd_open_external_link),
+            imageVector = HyperIcons.ChevronRightBold,
+            contentDescription = null,
             tint = colors.mutedText,
             modifier = Modifier.size(18.dp)
         )
     }
 }
 
-private fun formatHourShort(hour: Int): String {
-    val safe = hour.coerceIn(0, 23)
-    val amPm = if (safe < 12) "AM" else "PM"
-    val h12 = when {
-        safe == 0 -> 12
-        safe > 12 -> safe - 12
-        else -> safe
+@Composable
+private fun CompactStatusPill(
+    label: String,
+    emphasized: Boolean = false
+) {
+    val colors = HyperPushTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (emphasized) colors.pillSelectedBg else colors.subtleSurface)
+            .border(
+                width = 1.dp,
+                color = if (emphasized) colors.pillSelectedBg else colors.cardBorder,
+                shape = CircleShape
+            )
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp
+            ),
+            color = if (emphasized) colors.pillSelectedText else colors.mutedText,
+            maxLines = 1
+        )
     }
-    return "$h12 $amPm"
 }
+
+// [DEMO 6] Single-Line Doze Level Selector Row
+@Composable
+private fun DozeModeLevelRow(
+    dozeModeType: String,
+    onDozeModeTypeChange: (String) -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    val isAllDoze = dozeModeType == HyperPushPreferences.DOZE_MODE_ALL
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SculptedIconWell(
+                icon = HyperIcons.DozeLevel,
+                active = true,
+                size = 34.dp,
+                iconSize = 18.dp
+            )
+            Text(
+                text = stringResource(R.string.settings_doze_level_title),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(colors.subtleSurface)
+                .border(1.dp, colors.cardBorder, CircleShape)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            val options = listOf(
+                HyperPushPreferences.DOZE_MODE_DEEP_ONLY to stringResource(R.string.settings_doze_deep_compact),
+                HyperPushPreferences.DOZE_MODE_ALL to stringResource(R.string.settings_doze_all_compact)
+            )
+            options.forEach { (key, label) ->
+                val selected = (key == HyperPushPreferences.DOZE_MODE_ALL && isAllDoze) ||
+                    (key == HyperPushPreferences.DOZE_MODE_DEEP_ONLY && !isAllDoze)
+
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) colors.pillSelectedBg else Color.Transparent)
+                        .clickable { onDozeModeTypeChange(key) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("chip_doze_mode_${key.lowercase()}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        ),
+                        color = if (selected) colors.pillSelectedText else colors.mutedText,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+// [DEMO 6] Single-Line Config Backup Row (Export / Import inline pills)
+@Composable
+private fun BackupImportExportRow(
+    onExportClick: () -> Unit,
+    onImportClick: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SculptedIconWell(
+                icon = HyperIcons.ConfigBackup,
+                active = true,
+                size = 34.dp,
+                iconSize = 18.dp
+            )
+            Text(
+                text = stringResource(R.string.settings_config_backup_short),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.pillSelectedBg)
+                    .clickable(onClick = onExportClick)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .testTag("btn_export_config"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_backup_export),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    ),
+                    color = colors.pillSelectedText,
+                    maxLines = 1
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.subtleSurface)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .clickable(onClick = onImportClick)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .testTag("btn_import_config"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_backup_import),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HourPickerDialog(
+    title: String,
+    selectedHour: Int,
+    onSelectHour: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        HyperCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("hour_picker_dialog"),
+            cornerRadius = 26.dp,
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colors.primaryText
+                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close_sheet),
+                        tint = colors.mutedText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                maxItemsInEachRow = 4
+            ) {
+                for (hour in 0..23) {
+                    val isSelected = hour == selectedHour
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isSelected) colors.pillSelectedBg else colors.subtleSurface
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) colors.pillSelectedBg else colors.cardBorder,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onSelectHour(hour) }
+                            .padding(vertical = 9.dp)
+                            .testTag("hour_option_$hour"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = formatHour(hour),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (isSelected) colors.pillSelectedText else colors.primaryText
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatHour(hour: Int): String =
+    String.format(Locale.US, "%02d:00", hour.coerceIn(0, 23))

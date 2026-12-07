@@ -132,29 +132,15 @@
     <string name="notif_update_title_fmt">HyperPush v%1$s Available</string>
     <string name="notif_update_text">Tap to see what\'s new and update in-app</string>
 
-    <!-- PowerKeeper (Max PK Off) Mode -->
-    <string name="hero_badge_max">POWERKEEPER OFF</string>
-    <string name="hero_mode_shizuku_short">Shizuku</string>
+    <!-- Hero Mode 2-Pill Labels ([DEMO 1]) -->
+    <string name="hero_badge_max">SHIZUKU PRO</string>
+    <string name="hero_mode_shizuku_short">Shizuku (Pro)</string>
     <string name="hero_mode_normal_short">Normal</string>
-    <string name="hero_mode_max_short">Max (PK Off)</string>
-    <string name="pk_dialog_title">Disable Xiaomi PowerKeeper?</string>
-    <string name="pk_dialog_message">This stops HyperOS background killing even with Autostart OFF. On some HyperOS builds, Battery settings may crash or refresh rate may lock until restored. Switching back to Shizuku/Normal restores it automatically.</string>
-    <string name="pk_dialog_cancel">Cancel</string>
-    <string name="pk_dialog_confirm">Disable PowerKeeper</string>
-    <string name="toast_connect_shizuku_max">Connect Shizuku first to use Max (PK Off) mode</string>
-    <string name="toast_pk_restored">PowerKeeper restored</string>
-
-    <!-- Monitor PowerKeeper Status Card -->
-    <string name="monitor_pk_title">PowerKeeper Status</string>
-    <string name="monitor_pk_subtitle">Xiaomi HyperOS background manager</string>
-    <string name="monitor_pk_enabled">ENABLED</string>
-    <string name="monitor_pk_disabled">DISABLED</string>
-    <string name="monitor_pk_restore_btn">Restore PowerKeeper</string>
 
     <!-- Quick Settings Tile & Live FCM Port 5228 Status -->
+    <string name="tile_label_hyperpush">HyperPush</string>
     <string name="tile_subtitle_shizuku">Shizuku</string>
     <string name="tile_subtitle_normal">Normal</string>
-    <string name="tile_subtitle_max">Max</string>
     <string name="tile_subtitle_paused">Paused</string>
     <string name="port_5228_ok">5228 OK</string>
     <string name="port_5228_blocked">5228 BLOCKED</string>
@@ -184,13 +170,11 @@
     <!-- v2 Redesign: Header, Hero Orb, Live Console & Settings -->
     <string name="cd_open_settings">Open settings</string>
     <string name="cd_back">Navigate back</string>
-    <string name="hero_pill_shizuku">SHIZUKU</string>
+    <string name="hero_pill_shizuku">SHIZUKU PRO</string>
     <string name="hero_pill_normal">NORMAL</string>
-    <string name="hero_pill_max">POWERKEEPER OFF</string>
     <string name="hero_pill_standby">STANDBY</string>
     <string name="hero_orb_start">START</string>
     <string name="hero_orb_live">LIVE</string>
-    <string name="hero_mode_max_compact">Max (PK)</string>
     <string name="cd_power_orb_start">Activate HyperPush engine</string>
     <string name="cd_power_orb_stop">Pause HyperPush engine</string>
 
@@ -267,14 +251,8 @@
     <string name="settings_section_china_global">China → Global Fixes</string>
     <string name="settings_download_guard_title">Background Download Guard</string>
     <string name="settings_download_guard_desc">Keep Chrome, browsers &amp; system downloads active</string>
-    <string name="settings_call_wake_title">Incoming Call Lock-Screen Wake</string>
-    <string name="settings_call_wake_desc">Grant lock-screen wake &amp; overlay alert ops to guarded apps</string>
-    <string name="settings_wifi_sleep_title">Wi-Fi Always-On During Sleep</string>
-    <string name="settings_wifi_sleep_desc">Force wifi_sleep_policy=2 so push sockets never drop</string>
-    <string name="settings_wifi_always_on_title">Wi-Fi Always-On During Sleep</string>
-    <string name="settings_wifi_always_on_desc">Force wifi_sleep_policy=2 so push sockets never drop</string>
-    <string name="settings_ram_tuning_title">RAM Killer Tuning (64 cached)</string>
-    <string name="settings_ram_tuning_desc">Expand max_cached_processes to reduce HyperOS background kills</string>
+    <string name="settings_call_wake_title">Call &amp; Alarm Lock Wake</string>
+    <string name="settings_call_wake_desc">Wake lock screen for VoIP calls &amp; clock alarms</string>
     <string name="settings_auto_reapply_title">Auto-Reapply on Shizuku Start</string>
     <string name="settings_auto_reapply_desc">Re-lock rules automatically whenever Shizuku binder connects</string>
     <string name="settings_ad_cleaner_title">Safe Ad &amp; Telemetry Cleaner</string>
@@ -303,7 +281,7 @@
     <string name="toast_contacts_sync_triggered">Contacts sync triggered</string>
 
     <!-- v3.0 Zero-Lag Global Edition: Settings, Heartbeat Dial, Debloater & Pickers -->
-    <string name="settings_version_edition">HyperPush v3</string>
+    <string name="settings_version_edition">HyperPush v4</string>
     <string name="settings_tab_controls">Controls</string>
     <string name="settings_tab_heartbeat">Heartbeat</string>
     <string name="settings_group_china_global">China to Global</string>
@@ -316,8 +294,8 @@
     <string name="settings_cn_debloater_desc">Remove useless CN apps &amp; daemons safely</string>
     <string name="settings_download_guard_short">Download Guard</string>
     <string name="settings_download_guard_sub">Chrome &amp; System Manager</string>
-    <string name="settings_call_wake_short">Incoming Call Wake</string>
-    <string name="settings_call_wake_sub">Auto anti-freeze + 6h re-apply</string>
+    <string name="settings_call_wake_short">Call &amp; Alarm Lock Wake</string>
+    <string name="settings_call_wake_sub">VoIP calls + clock alarms + 6h heal</string>
     <string name="settings_prevent_freeze_title">Prevent App Freeze</string>
     <string name="settings_prevent_freeze_sub">Keep selected apps unfrozen</string>
     <string name="settings_contacts_short">On-Demand Contacts</string>
@@ -332,19 +310,39 @@
     <string name="settings_night_doze_range_fmt">%1$s to %2$s</string>
     <string name="settings_low_battery_short">Low-Battery Pause</string>
     <string name="settings_low_battery_sub">Auto-pause below 15%</string>
-    <string name="settings_wifi_short">Wi-Fi Always-On</string>
-    <string name="settings_wifi_sub">Keep Wi-Fi awake during sleep</string>
     <string name="settings_auto_reapply_short">Auto-Reapply Shizuku</string>
     <string name="settings_auto_reapply_sub">Re-apply rules when Shizuku connects</string>
     <string name="settings_fcm_lock_short">Google FCM Stack Lock</string>
     <string name="settings_fcm_lock_sub">Keep GMS, GSF &amp; Play Store pinned</string>
     <string name="settings_doze_level_title">Doze Level</string>
     <string name="settings_doze_level_sub">Deep Only saves standby battery</string>
-    <string name="settings_ram_tuning_short">RAM Killer Tuning</string>
-    <string name="settings_ram_tuning_sub">Expand cached processes to 64</string>
     <string name="settings_config_backup_short">Config Backup</string>
     <string name="settings_config_backup_sub">Export or import JSON profile</string>
     <string name="settings_version_label_fmt">Version %1$s</string>
+
+    <!-- [DEMO 2] 120Hz App & Game Unlock -->
+    <string name="settings_refresh_unlock_title">120Hz App &amp; Game Unlock</string>
+    <string name="settings_refresh_unlock_sub">Force 120Hz peak + Game Performance Mode</string>
+    <string name="refresh_unlock_dialog_title">120Hz App &amp; Game Unlock</string>
+    <string name="refresh_unlock_dialog_body">Unlocks system 120Hz refresh rate and Android Game Performance Mode via Shizuku. Note: Some games enforce server-side FPS caps for Chinese device models—bypassing those server-side caps requires Root.</string>
+    <string name="refresh_unlock_dialog_cancel">Cancel</string>
+    <string name="refresh_unlock_dialog_confirm">Enable 120Hz</string>
+    <string name="picker_refresh_unlock_title">120Hz App &amp; Game Unlock</string>
+    <string name="picker_refresh_unlock_subtitle">Choose games &amp; apps for Android Game Performance Mode (120fps overlay)</string>
+
+    <!-- [DEMO 4] Silence Chinese Spam -->
+    <string name="settings_silence_cn_spam_title">Silence Chinese Spam</string>
+    <string name="settings_silence_cn_spam_sub">Mute OEM store, browser &amp; ad alerts safely</string>
+
+    <!-- [DEMO 7] Fix Link Hijack & 4x1 Widget -->
+    <string name="settings_fix_link_hijack_title">Fix Link Hijack</string>
+    <string name="settings_fix_link_hijack_sub">Open web links in Chrome &amp; store links in Play</string>
+    <string name="widget_label">HyperPush 4x1 Status</string>
+    <string name="widget_description">Live FCM 5228 latency, protected app count, and 1-tap Heal button</string>
+    <string name="widget_status_dot_desc">HyperPush engine status</string>
+    <string name="widget_subtitle_default">5228 • Ready • 0 apps</string>
+    <string name="widget_btn_heal">Heal</string>
+    <string name="widget_btn_healing">Healing…</string>
 
     <!-- Heartbeat Precision Dial -->
     <string name="heartbeat_dial_title">Heartbeat Interval</string>
@@ -385,8 +383,8 @@
     <!-- Per-Feature App Picker Sheet -->
     <string name="picker_download_title">Download Guard Apps</string>
     <string name="picker_download_subtitle">System Download Manager is always included automatically</string>
-    <string name="picker_call_wake_title">Incoming Call Wake Apps</string>
-    <string name="picker_call_wake_subtitle">Choose calling apps allowed to wake the lock screen</string>
+    <string name="picker_call_wake_title">Call &amp; Alarm Lock Wake Apps</string>
+    <string name="picker_call_wake_subtitle">Choose calling &amp; alarm apps allowed to wake the lock screen</string>
     <string name="picker_anti_freeze_title">Anti-Freeze Apps</string>
     <string name="picker_anti_freeze_subtitle">Global kernel freezer stays ON; only selected apps stay unfrozen</string>
     <string name="picker_cloud_backup_title">Photos &amp; Drive Sync Apps</string>
@@ -407,15 +405,11 @@
     <string name="cd_open_external_link">Open external link</string>
 
     <!-- v3.2 Pro Engine -->
-    <string name="notif_listener_label">HyperPush Locked Push Tracker</string>
+    <string name="notif_listener_label">HyperPush Call &amp; Alarm Lock Wake Service</string>
     <string name="settings_disable_app_standby_title">Disable App Standby</string>
     <string name="settings_disable_app_standby_sub">Eliminate background standby throttling</string>
     <string name="settings_bypass_phantom_killer_title">Bypass Phantom Killer</string>
     <string name="settings_bypass_phantom_killer_sub">Prevent killing background sub-processes</string>
-    <string name="monitor_locked_push_title">Locked Push</string>
-    <string name="monitor_locked_push_sub">Screen-off deliveries today</string>
-    <string name="monitor_locked_push_received_fmt">%1$d received</string>
-    <string name="monitor_locked_push_enable">Enable</string>
     <string name="debloat_reclean_saved_fmt">Re-Clean Saved (%1$d)</string>
 
     <!-- v4.0 Sculpted Depth & Global Readiness -->
@@ -433,7 +427,7 @@
     <string name="settings_group_hyperos_toolkit">HyperOS Toolkit</string>
     <string name="settings_low_battery_threshold_fmt">Auto-pause below %1$d%%</string>
     <string name="settings_group_system_support">System &amp; Support</string>
-    <string name="settings_group_china_global_sub_fmt">%1$d of 7 active · Debloater, Calls</string>
+    <string name="settings_group_china_global_sub_fmt">%1$d of 10 active · 120Hz, Calls, Spam</string>
     <string name="settings_group_battery_engine_sub_fmt">%1$s · Standby &amp; Shizuku</string>
     <string name="settings_group_system_support_sub_fmt">v%1$s · Backup &amp; Telegram</string>
 
@@ -454,19 +448,27 @@
     <string name="setup_card_share_error">Could not share setup card image</string>
     <string name="setup_card_footer">github.com/Abed-01/HyperPush · @hyperpush_support</string>
 
-    <!-- Pro Upgrades: Lock-Screen Wake Self-Test & Auto-Suggest Banner -->
-    <string name="notif_channel_wake_test_name">Lock-Screen Wake Self-Test</string>
-    <string name="notif_channel_wake_test_desc">High-priority verification alert for lock-screen push wake timing</string>
-    <string name="notif_wake_test_title">HyperPush Wake Verified</string>
-    <string name="notif_wake_test_text_fmt">Delivered on time (%1$d ms drift)</string>
-    <string name="monitor_wake_test_title">Lock-Screen Wake Test</string>
-    <string name="monitor_wake_test_sub_idle">Verify instant push in 10 seconds</string>
-    <string name="monitor_wake_test_sub_running_fmt">Lock screen now · firing in %1$ds</string>
-    <string name="monitor_wake_test_btn_idle">Test 10s</string>
-    <string name="monitor_wake_test_btn_running_fmt">%1$ds</string>
-
     <string name="apps_suggest_detected_fmt">%1$s detected</string>
     <string name="apps_suggest_subtitle">Not protected yet · Exempt now?</string>
     <string name="apps_suggest_protect_btn">Protect</string>
     <string name="cd_dismiss_suggested_app">Dismiss app suggestion</string>
+
+    <!-- [DEMO 6] Icon-First Monitor 2x2 Tiles & Compact UI Labels -->
+    <string name="tile_autostart">Autostart</string>
+    <string name="tile_battery">Battery</string>
+    <string name="tile_alerts">Alerts</string>
+    <string name="tile_apps">Apps</string>
+    <string name="cd_manage_protected_apps">Manage protected apps</string>
+    <string name="cd_refresh_push_diagnostic">Refresh push stack diagnostic</string>
+    <string name="cd_sync_contacts_now">Sync contacts now</string>
+    <string name="settings_badge_120hz">120Hz</string>
+    <string name="settings_call_wake_compact">Call &amp; Alarm Wake</string>
+    <string name="settings_refresh_unlock_compact">120Hz Unlock</string>
+    <string name="settings_cn_debloater_compact">CN Bloat Cleaner</string>
+    <string name="settings_fcm_lock_compact">FCM Stack Lock</string>
+    <string name="settings_auto_reapply_compact">Auto-Reapply</string>
+    <string name="settings_disable_standby_compact">App Standby Off</string>
+    <string name="settings_phantom_killer_compact">Phantom Killer</string>
+    <string name="settings_doze_deep_compact">Deep</string>
+    <string name="settings_doze_all_compact">All</string>
 </resources>

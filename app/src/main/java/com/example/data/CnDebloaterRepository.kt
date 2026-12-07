@@ -1,8 +1,8 @@
 package com.example.data
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.view.inputmethod.InputMethodManager
+import com.example.core.RomDetector
+import com.example.core.RomProfile
 import com.example.core.ShizukuShellExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +19,9 @@ data class DebloatAppItem(
     val title: String,
     val description: String,
     val category: DebloatCategory,
-    val isRemoved: Boolean
+    val isRemoved: Boolean = false,
+    // [DEMO 1] Multi-brand ROM profile for catalog filtering
+    val romProfile: RomProfile = RomProfile.XIAOMI_HYPEROS_CN
 )
 
 data class DebloatScanResult(
@@ -28,278 +30,335 @@ data class DebloatScanResult(
 )
 
 /**
- * Curated, verified-safe China ROM bloatware catalog (100% reversible via `cmd package install-existing`).
- * Strictly excludes bootloop-critical packages (securitycenter, finddevice, systemui, miui.home,
- * xiaomi.account, miwallpaper, xmsf, gms, gsf).
+ * [DEMO 1] Multi-Brand CN Debloater Catalog.
+ * Safely lists Chinese OEM ad/telemetry daemons, preloaded China-only bloatware, and bundled
+ * Chinese IMEs across Xiaomi HyperOS CN, Vivo/iQOO OriginOS CN, Oppo/OnePlus/Realme ColorOS CN,
+ * and Honor MagicOS CN.
  */
 object CnDebloaterRepository {
 
-    private data class CatalogEntry(
+    private data class CatalogSeed(
         val packageName: String,
         val title: String,
         val description: String,
-        val category: DebloatCategory
+        val category: DebloatCategory,
+        val romProfile: RomProfile
     )
 
-    private val CATALOG = listOf(
-        // Daemons & Ads (7)
-        CatalogEntry(
-            packageName = "com.miui.analytics",
-            title = "MIUI Analytics",
-            description = "Xiaomi background telemetry and ad tracking daemon",
-            category = DebloatCategory.DAEMONS_ADS
-        ),
-        CatalogEntry(
+    // [DEMO 1] Multi-brand catalog items
+    private val ALL_CATALOG_SEEDS: List<CatalogSeed> = listOf(
+        // Xiaomi / Redmi / POCO (HyperOS CN)
+        CatalogSeed(
             packageName = "com.miui.systemAdSolution",
             title = "MSA System Ads",
-            description = "MIUI System Ads injector across system menus",
-            category = DebloatCategory.DAEMONS_ADS
+            description = "Xiaomi system-wide ad injection daemon",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.miui.daemon",
-            title = "MIUI Daemon",
-            description = "Background diagnostics and usage collection service",
-            category = DebloatCategory.DAEMONS_ADS
+        CatalogSeed(
+            packageName = "com.miui.analytics",
+            title = "MIUI Analytics",
+            description = "Background telemetry & ad tracking service",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.miui.bugreport",
-            title = "MIUI Feedback & Bugreport",
-            description = "Diagnostic log collector and feedback reporter",
-            category = DebloatCategory.DAEMONS_ADS
-        ),
-        CatalogEntry(
+        CatalogSeed(
             packageName = "com.miui.hybrid",
-            title = "Quick Apps Engine",
-            description = "Xiaomi Quick Apps runtime framework",
-            category = DebloatCategory.DAEMONS_ADS
+            title = "Quick Apps Service",
+            description = "Chinese Quick-App silent web container launcher",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.miui.hybrid.accessory",
-            title = "Quick Apps Accessory",
-            description = "Background companion service for Quick Apps",
-            category = DebloatCategory.DAEMONS_ADS
+        CatalogSeed(
+            packageName = "com.xiaomi.joyose",
+            title = "Joyose Cloud Limiter",
+            description = "Cloud thermal & FPS throttling telemetry daemon",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.xiaomi.ab",
-            title = "Xiaomi A/B Experiment",
-            description = "Remote feature flags and recommendation tests",
-            category = DebloatCategory.DAEMONS_ADS
+        CatalogSeed(
+            packageName = "com.miui.daemon",
+            title = "MIUI Diagnostics Daemon",
+            description = "Continuous background usage collection service",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-
-        // CN Apps (13)
-        CatalogEntry(
-            packageName = "com.xiaomi.mipicks",
-            title = "GetApps Store",
-            description = "Xiaomi China app marketplace and update prompts",
-            category = DebloatCategory.CN_APPS
-        ),
-        CatalogEntry(
-            packageName = "com.android.browser",
-            title = "Mi Browser",
-            description = "Preinstalled China browser with news feed pushes",
-            category = DebloatCategory.CN_APPS
-        ),
-        CatalogEntry(
-            packageName = "com.miui.personalassistant",
-            title = "App Vault",
-            description = "Left-screen China widget feed and card assistant",
-            category = DebloatCategory.CN_APPS
-        ),
-        CatalogEntry(
+        CatalogSeed(
             packageName = "com.miui.voiceassist",
-            title = "XiaoAI Voice",
-            description = "Chinese voice assistant service",
-            category = DebloatCategory.CN_APPS
+            title = "XiaoAi Voice Assistant",
+            description = "Chinese-only XiaoAi voice wake & assistant app",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.xiaomi.aiasst.vision",
-            title = "XiaoAI Vision",
-            description = "Chinese AI screen and camera scanner",
-            category = DebloatCategory.CN_APPS
+        CatalogSeed(
+            packageName = "com.miui.personalassistant",
+            title = "App Vault CN (-1 Screen)",
+            description = "China widgets, news feed & promotional cards",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.miui.contentextension",
-            title = "Touch Assistant",
-            description = "Chinese long-press text & image extractor",
-            category = DebloatCategory.CN_APPS
+        CatalogSeed(
+            packageName = "com.android.browser",
+            title = "Xiaomi CN Browser",
+            description = "Stock Chinese browser with news feeds & link hijacking",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.miui.yellowpage",
-            title = "Yellow Pages",
-            description = "Chinese caller directory and business lookup",
-            category = DebloatCategory.CN_APPS
+        CatalogSeed(
+            packageName = "com.xiaomi.gamecenter.sdk.service",
+            title = "Xiaomi Game Center SDK",
+            description = "Background CN game login & payment overlay service",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.miui.newhome",
-            title = "MIUI Content Feed",
-            description = "Swipe-up news and short-video discovery feed",
-            category = DebloatCategory.CN_APPS
-        ),
-        CatalogEntry(
-            packageName = "com.miui.video",
-            title = "Mi Video",
-            description = "Chinese video streaming client and ad pushes",
-            category = DebloatCategory.CN_APPS
-        ),
-        CatalogEntry(
-            packageName = "com.miui.player",
-            title = "Mi Music",
-            description = "Chinese online music player with promotions",
-            category = DebloatCategory.CN_APPS
-        ),
-        CatalogEntry(
-            packageName = "com.xiaomi.payment",
-            title = "Mi Coin Payment",
-            description = "China Xiaomi Coin billing module",
-            category = DebloatCategory.CN_APPS
-        ),
-        CatalogEntry(
+        CatalogSeed(
             packageName = "com.mipay.wallet",
-            title = "Mi Wallet (CN)",
-            description = "China transit cards and Mi Pay service",
-            category = DebloatCategory.CN_APPS
+            title = "Mi Pay China Wallet",
+            description = "China banking, transit cards & promotional wallet",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
-        CatalogEntry(
-            packageName = "com.miui.translation.kingsoft",
-            title = "Kingsoft Translate",
-            description = "Bundled Chinese translation engine",
-            category = DebloatCategory.CN_APPS
+        CatalogSeed(
+            packageName = "com.sohu.inputmethod.sogou.xiaomi",
+            title = "Sogou Keyboard for Xiaomi",
+            description = "Bundled Chinese IME with cloud telemetry",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.baidu.input_mi",
+            title = "Baidu Keyboard for Xiaomi",
+            description = "Bundled Baidu Chinese IME",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.iflytek.inputmethod.miui",
+            title = "iFlytek Keyboard for Xiaomi",
+            description = "Bundled iFlytek voice & Pinyin IME",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.XIAOMI_HYPEROS_CN
         ),
 
-        // Keyboards (3)
-        CatalogEntry(
-            packageName = "com.sohu.inputmethod.sogou.xiaomi",
-            title = "Sogou IME (Xiaomi)",
-            description = "Preinstalled Chinese Sogou keyboard",
-            category = DebloatCategory.KEYBOARDS
+        // Vivo / iQOO (OriginOS CN)
+        CatalogSeed(
+            packageName = "com.vivo.hiboard",
+            title = "OriginOS Jovi Home (-1 Screen)",
+            description = "Chinese smart cards, feeds & promotional widgets",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
         ),
-        CatalogEntry(
-            packageName = "com.baidu.input_mi",
-            title = "Baidu IME (Xiaomi)",
-            description = "Preinstalled Chinese Baidu keyboard",
-            category = DebloatCategory.KEYBOARDS
+        CatalogSeed(
+            packageName = "com.vivo.agent",
+            title = "Jovi Voice & AI Agent",
+            description = "Chinese-only Jovi voice assistant service",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
         ),
-        CatalogEntry(
-            packageName = "com.iflytek.inputmethod.miui",
-            title = "iFlytek IME (MIUI)",
-            description = "Preinstalled Chinese iFlytek voice keyboard",
-            category = DebloatCategory.KEYBOARDS
+        CatalogSeed(
+            packageName = "com.vivo.browser",
+            title = "Vivo CN Browser",
+            description = "Stock Vivo Chinese browser with feed notifications",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.vivo.game",
+            title = "Vivo CN Game Center",
+            description = "Preloaded Chinese game store & promotional popups",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.vivo.wallet",
+            title = "Vivo Pay CN Wallet",
+            description = "China domestic NFC transit & payment wallet",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.vivo.hybrid",
+            title = "Vivo Quick Apps",
+            description = "Silent Chinese Quick-App web container daemon",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.sohu.inputmethod.sogou.vivo",
+            title = "Sogou Keyboard for Vivo",
+            description = "Bundled Chinese Sogou IME for OriginOS",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.baidu.input_vivo",
+            title = "Baidu Keyboard for Vivo",
+            description = "Bundled Chinese Baidu IME for OriginOS",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.VIVO_ORIGINOS_CN
+        ),
+
+        // Oppo / OnePlus / Realme (ColorOS CN)
+        CatalogSeed(
+            packageName = "com.heytap.browser",
+            title = "HeyTap CN Browser",
+            description = "Stock ColorOS browser with daily news spam & link hijack",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.heytap.speechassist",
+            title = "Breeno Voice Assistant",
+            description = "Chinese-only Breeno voice & screen assistant",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.nearme.instant.platform",
+            title = "ColorOS Quick Apps",
+            description = "Chinese Quick-App silent redirect runtime",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.nearme.gamecenter",
+            title = "HeyTap Game Center CN",
+            description = "Chinese game store & promotional push service",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.finshell.wallet",
+            title = "Oppo Pay CN Wallet",
+            description = "China domestic wallet & financial ads",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.opos.ads",
+            title = "ColorOS System Ads",
+            description = "System ad delivery & attribution service",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.sohu.inputmethod.sogouoem",
+            title = "Sogou Keyboard OEM",
+            description = "Bundled Chinese Sogou IME for ColorOS",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.baidu.input_oppo",
+            title = "Baidu Keyboard for ColorOS",
+            description = "Bundled Chinese Baidu IME for ColorOS",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.OPPO_COLOROS_CN
+        ),
+
+        // Honor (MagicOS CN)
+        CatalogSeed(
+            packageName = "com.hihonor.hiboard",
+            title = "YOYO Suggestions (-1 Screen)",
+            description = "MagicOS Chinese negative-one screen & promotional cards",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.HONOR_MAGICOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.hihonor.voiceassistant",
+            title = "YOYO Voice Assistant",
+            description = "Chinese-only YOYO voice wake & assistant",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.HONOR_MAGICOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.hihonor.browser",
+            title = "Honor CN Browser",
+            description = "Stock Honor Chinese browser with news notifications",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.HONOR_MAGICOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.hihonor.fastapp",
+            title = "Honor Quick Apps",
+            description = "Chinese Quick-App runtime daemon",
+            category = DebloatCategory.DAEMONS_ADS,
+            romProfile = RomProfile.HONOR_MAGICOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.hihonor.gamecenter",
+            title = "Honor CN Game Center",
+            description = "China domestic game hub & promotional alerts",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.HONOR_MAGICOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.hihonor.wallet",
+            title = "Honor Pay CN Wallet",
+            description = "China transit cards & financial services wallet",
+            category = DebloatCategory.CN_APPS,
+            romProfile = RomProfile.HONOR_MAGICOS_CN
+        ),
+        CatalogSeed(
+            packageName = "com.baidu.input_hihonor",
+            title = "Baidu Keyboard for Honor",
+            description = "Bundled Chinese Baidu IME for MagicOS",
+            category = DebloatCategory.KEYBOARDS,
+            romProfile = RomProfile.HONOR_MAGICOS_CN
         )
     )
 
-    val SAFE_DEBLOAT_ALLOWLIST: Set<String> = CATALOG.mapTo(LinkedHashSet()) { it.packageName }
+    val SAFE_DEBLOAT_ALLOWLIST: Set<String> = ALL_CATALOG_SEEDS.map { it.packageName }.toSet()
 
-    val KEYBOARD_PACKAGES: Set<String> = CATALOG
-        .filter { it.category == DebloatCategory.KEYBOARDS }
-        .mapTo(LinkedHashSet()) { it.packageName }
-
-    private val KNOWN_GLOBAL_KEYBOARDS = setOf(
-        "com.google.android.inputmethod.latin",
-        "com.touchtype.swiftkey",
-        "org.dslul.openboard.inputmethod.latin",
-        "helium314.keyboard",
-        "rkr.simplekeyboard.inputmethod",
-        "com.samsung.android.honeyboard",
-        "com.syntellia.fleksy.keyboard"
+    private val ALTERNATIVE_KEYBOARDS: List<String> = listOf(
+        "com.google.android.inputmethod.latin", // Gboard
+        "com.touchtype.swiftkey",              // Microsoft SwiftKey
+        "org.futo.inputmethod.latin",          // FUTO Keyboard
+        "dev.patrickgold.florisboard",         // FlorisBoard
+        "rkr.simplekeyboard.inputmethod",      // Simple Keyboard
+        "helium314.keyboard"                   // HeliBoard
     )
 
-    suspend fun scanDeviceBloatware(context: Context): DebloatScanResult = withContext(Dispatchers.IO) {
-        val pm = context.packageManager
-
-        val allKnownPkgs = LinkedHashSet<String>()
-        val enabledPkgs = LinkedHashSet<String>()
-        val disabledPkgs = LinkedHashSet<String>()
-
-        // 1. Inspect via PackageManager (includes uninstalled system apps on user 0)
-        runCatching {
-            val apps = pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES)
-            for (info in apps) {
-                allKnownPkgs.add(info.packageName)
-            }
+    fun catalogForProfile(profile: RomProfile): List<DebloatAppItem> {
+        val targetProfile = if (profile == RomProfile.GLOBAL_ANDROID) {
+            RomProfile.XIAOMI_HYPEROS_CN
+        } else {
+            profile
         }
-        runCatching {
-            val activeApps = pm.getInstalledApplications(0)
-            for (info in activeApps) {
-                allKnownPkgs.add(info.packageName)
-                if (info.enabled) {
-                    enabledPkgs.add(info.packageName)
-                } else {
-                    disabledPkgs.add(info.packageName)
-                }
-            }
-        }
-
-        // 2. Refine accurately with Shizuku pm queries if Shizuku is linked
-        if (ShizukuShellExecutor.isShizukuReady()) {
-            val allRes = ShizukuShellExecutor.exec("pm list packages -u", preferences = null, recordLog = false)
-            if (allRes.success && allRes.output.isNotBlank()) {
-                allRes.output.lineSequence()
-                    .map { it.trim().removePrefix("package:").trim() }
-                    .filter { it.isNotEmpty() }
-                    .forEach { allKnownPkgs.add(it) }
-            }
-
-            val enabledRes = ShizukuShellExecutor.exec("pm list packages -e", preferences = null, recordLog = false)
-            if (enabledRes.success && enabledRes.output.isNotBlank()) {
-                enabledPkgs.clear()
-                enabledRes.output.lineSequence()
-                    .map { it.trim().removePrefix("package:").trim() }
-                    .filter { it.isNotEmpty() }
-                    .forEach { enabledPkgs.add(it) }
-            }
-
-            val disabledRes = ShizukuShellExecutor.exec("pm list packages -d", preferences = null, recordLog = false)
-            if (disabledRes.success && disabledRes.output.isNotBlank()) {
-                disabledRes.output.lineSequence()
-                    .map { it.trim().removePrefix("package:").trim() }
-                    .filter { it.isNotEmpty() }
-                    .forEach { disabledPkgs.add(it) }
-            }
-        }
-
-        val detectedItems = CATALOG.mapNotNull { entry ->
-            if (entry.packageName !in allKnownPkgs) {
-                null
-            } else {
-                val isRemoved = entry.packageName in disabledPkgs || entry.packageName !in enabledPkgs
+        return ALL_CATALOG_SEEDS
+            .filter { it.romProfile == targetProfile }
+            .map { seed ->
                 DebloatAppItem(
-                    packageName = entry.packageName,
-                    title = entry.title,
-                    description = entry.description,
-                    category = entry.category,
-                    isRemoved = isRemoved
+                    packageName = seed.packageName,
+                    title = seed.title,
+                    description = seed.description,
+                    category = seed.category,
+                    isRemoved = false,
+                    romProfile = seed.romProfile
                 )
             }
+    }
+
+    suspend fun scanDeviceBloatware(context: Context): DebloatScanResult =
+        withContext(Dispatchers.IO) {
+            val detectedProfile = RomDetector.detect(context).profile
+            val baseCatalog = catalogForProfile(detectedProfile)
+
+            val hasAltKeyboard = ALTERNATIVE_KEYBOARDS.any { pkg ->
+                ShizukuShellExecutor.isPackageInstalledAndEnabled(context, pkg)
+            }
+
+            val scannedItems = baseCatalog.map { item ->
+                val isCurrentlyEnabled = ShizukuShellExecutor.isPackageInstalledAndEnabled(
+                    context = context,
+                    pkg = item.packageName
+                )
+                item.copy(isRemoved = !isCurrentlyEnabled)
+            }
+
+            DebloatScanResult(
+                items = scannedItems,
+                hasAlternativeKeyboard = hasAltKeyboard
+            )
         }
-
-        val hasAltKeyboard = detectAlternativeKeyboard(context, enabledPkgs)
-        DebloatScanResult(
-            items = detectedItems,
-            hasAlternativeKeyboard = hasAltKeyboard
-        )
-    }
-
-    private fun detectAlternativeKeyboard(
-        context: Context,
-        enabledPkgs: Set<String>
-    ): Boolean {
-        val imm = context.getSystemService(InputMethodManager::class.java)
-        val hasEnabledNonCnIme = runCatching {
-            imm?.enabledInputMethodList?.any { ime ->
-                val pkg = ime.packageName
-                pkg !in KEYBOARD_PACKAGES && pkg != "com.miui.securityinputmethod"
-            } ?: false
-        }.getOrDefault(false)
-        if (hasEnabledNonCnIme) return true
-
-        val hasInstalledNonCnIme = runCatching {
-            imm?.inputMethodList?.any { ime ->
-                val pkg = ime.packageName
-                pkg !in KEYBOARD_PACKAGES && pkg != "com.miui.securityinputmethod"
-            } ?: false
-        }.getOrDefault(false)
-        if (hasInstalledNonCnIme) return true
-
-        return KNOWN_GLOBAL_KEYBOARDS.any { it in enabledPkgs }
-    }
 }

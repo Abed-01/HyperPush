@@ -124,7 +124,6 @@ fun SetupCardShareSheet(
         val modeLabel = when (uiState.pushMode) {
             PushMode.SHIZUKU -> "Shizuku"
             PushMode.NORMAL -> "Normal"
-            PushMode.MAX_PK_OFF -> "Max (PK)"
         }
         val profileLabel = uiState.activeSmartProfile?.displayName ?: "Custom"
         val latencyMs = uiState.fcmLatencyMs
@@ -143,7 +142,7 @@ fun SetupCardShareSheet(
         val checks = uiState.readinessChecks
         SetupCardSnapshot(
             versionLabel = "HYPERPUSH v${BuildConfig.VERSION_NAME}",
-            romBadge = uiState.romType.badgeLabel,
+            romBadge = uiState.romProfile.badgeLabel,
             deviceModel = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android Device",
             readinessTitle = readinessTitle,
             readinessScore = uiState.readinessScorePercent,

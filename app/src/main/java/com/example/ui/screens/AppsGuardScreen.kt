@@ -513,6 +513,7 @@ private fun SuggestedAppBannerCard(
     }
 }
 
+// [DEMO 6] Crisp single-line AppGuardRowCard (package name hidden from row; still searchable in ViewModel)
 @Composable
 private fun AppGuardRowCard(
     app: InstalledAppInfo,
@@ -529,7 +530,7 @@ private fun AppGuardRowCard(
             .testTag("app_row_${app.uniqueKey}"),
         cornerRadius = 22.dp,
         style = SculptedStyle.COMPACT,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         onClick = onToggle
     ) {
         Row(
@@ -542,53 +543,38 @@ private fun AppGuardRowCard(
                 drawable = app.icon,
                 bitmap = app.iconBitmap,
                 contentDescription = app.label,
-                size = 44.dp,
-                cornerRadius = 12.dp
+                size = 40.dp,
+                cornerRadius = 11.dp
             )
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (app.isDualApp) {
-                        DualAppBadge()
-                    }
-                    if (isProtected && !bucketLabel.isNullOrBlank()) {
-                        LiveBucketPill(bucketLabel = bucketLabel)
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                val isExemptBucket = bucketLabel.equals("EXEMPT", ignoreCase = true)
-                Text(
-                    text = when {
-                        isProtected && app.isDualApp && isExemptBucket ->
-                            stringResource(R.string.apps_status_protected_exempt_dual)
-                        isProtected && app.isDualApp ->
-                            stringResource(R.string.apps_status_protected_dual)
-                        isProtected && isExemptBucket ->
-                            stringResource(R.string.apps_status_protected_exempt)
-                        isProtected ->
-                            stringResource(R.string.apps_status_protected)
-                        app.isDualApp ->
-                            "user ${app.userId} · ${app.packageName}"
-                        else ->
-                            app.packageName
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isProtected) colors.primaryText.copy(alpha = 0.78f) else colors.mutedText,
-                    fontWeight = if (isProtected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isProtected) androidx.compose.ui.graphics.Color(0xFF22C55E)
+                            else colors.mutedText.copy(alpha = 0.32f)
+                        )
                 )
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (app.isDualApp) {
+                    DualAppBadge()
+                }
+                if (isProtected && !bucketLabel.isNullOrBlank()) {
+                    LiveBucketPill(bucketLabel = bucketLabel)
+                }
             }
 
             MonochromeSwitch(

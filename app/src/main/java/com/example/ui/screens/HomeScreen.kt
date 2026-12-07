@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.PushMode
+import com.example.core.RomProfile
 import com.example.core.RomType
 import com.example.core.ShizukuState
 import com.example.core.SmartProfile
@@ -99,15 +100,13 @@ import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
+import com.example.ui.components.HyperIcons
 import com.example.ui.components.LiveConsoleCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingSegmentedControl
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.runtime.mutableStateOf
-import com.example.ui.components.bouncyPillPress
-import com.example.ui.components.dropDownReveal
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.mutableStateOf
 import com.example.ui.components.bouncyPillPress
 import com.example.ui.components.dropDownReveal
@@ -116,8 +115,6 @@ import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
 import com.example.ui.theme.HeroTextPrimary
 import com.example.ui.theme.HyperPushTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -132,8 +129,6 @@ fun HomeScreen(
     onShizukuAction: (ShizukuState) -> Unit,
     onToggleEngineActive: () -> Unit,
     onSelectPushMode: (PushMode) -> Unit,
-    onConfirmDisablePowerKeeper: () -> Unit,
-    onDismissPowerKeeperDialog: () -> Unit,
     onNavigateToApps: () -> Unit,
     onCheckFcmPort: () -> Unit,
     onProbeLatencyNow: () -> Unit,
@@ -160,6 +155,7 @@ fun HomeScreen(
         item(key = "home_header") {
             HomeHeader(
                 romType = uiState.romType,
+                romProfile = uiState.romProfile,
                 shizukuState = uiState.shizukuState,
                 isDarkTheme = uiState.isDarkTheme,
                 onToggleTheme = onToggleTheme,
@@ -243,34 +239,25 @@ fun HomeScreen(
             )
         }
     }
-
-    if (uiState.showPowerKeeperConfirmDialog) {
-        PowerKeeperConfirmDialog(
-            onConfirm = onConfirmDisablePowerKeeper,
-            onDismiss = onDismissPowerKeeperDialog
-        )
-    }
 }
 
+// [DEMO 6] Clean Header: HyperPush + compact sculpted ROM badge chip (no long descriptive subtitle)
 @Composable
 private fun HomeHeader(
-    romType: RomType,
+    @Suppress("UNUSED_PARAMETER") romType: RomType,
+    romProfile: RomProfile,
     shizukuState: ShizukuState,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val colors = HyperPushTheme.colors
-    val shizukuSubtitle = when (shizukuState) {
-        ShizukuState.LINKED -> stringResource(R.string.shizuku_status_linked)
-        ShizukuState.NOT_INSTALLED -> stringResource(R.string.shizuku_status_not_installed)
-        ShizukuState.STOPPED -> stringResource(R.string.shizuku_status_stopped)
-        ShizukuState.NO_PERMISSION -> stringResource(R.string.shizuku_status_permission)
-    }
-    val romPrefix = if (romType == RomType.CHINA) {
-        stringResource(R.string.header_region_prefix)
-    } else {
-        stringResource(R.string.header_region_global)
+    val romChipLabel = when (romProfile) {
+        RomProfile.XIAOMI_HYPEROS_CN -> "HyperOS"
+        RomProfile.VIVO_ORIGINOS_CN -> "OriginOS"
+        RomProfile.OPPO_COLOROS_CN -> "ColorOS"
+        RomProfile.HONOR_MAGICOS_CN -> "MagicOS"
+        RomProfile.GLOBAL_ANDROID -> "Global"
     }
 
     Row(
@@ -280,56 +267,53 @@ private fun HomeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineLarge,
+                color = colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Box(
+                modifier = Modifier
+                    .testTag("home_rom_badge")
+                    .sculptedCard(
+                        cornerRadius = 999.dp,
+                        isDark = colors.isDark,
+                        style = SculptedStyle.COMPACT
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.primaryText
-                )
-                Box(
-                    modifier = Modifier
-                        .testTag("home_rom_badge")
-                        .clip(CircleShape)
-                        .background(colors.subtleSurface)
-                        .border(1.dp, colors.cardBorder, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (shizukuState == ShizukuState.LINKED) HeroLiveDotGreen
+                                else colors.mutedText.copy(alpha = 0.55f)
+                            )
+                    )
                     Text(
-                        text = romType.badgeLabel,
+                        text = romChipLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.6.sp
+                            letterSpacing = 0.4.sp
                         ),
                         color = colors.primaryText,
                         maxLines = 1
                     )
                 }
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (shizukuState == ShizukuState.LINKED) colors.primaryText
-                            else colors.mutedText.copy(alpha = 0.6f)
-                        )
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "$romPrefix · $shizukuSubtitle",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
 
@@ -464,7 +448,6 @@ private fun ObsidianHeroCard(
 
     val statusPillLabel = when {
         !isEngineActive -> stringResource(R.string.hero_pill_standby)
-        pushMode == PushMode.MAX_PK_OFF -> stringResource(R.string.hero_pill_max)
         pushMode == PushMode.SHIZUKU -> stringResource(R.string.hero_pill_shizuku)
         else -> stringResource(R.string.hero_pill_normal)
     }
@@ -593,30 +576,24 @@ private fun ObsidianHeroCard(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Bottom 3-Mode High-Contrast Solid Sliding Pill: Shizuku | Normal | Max (PK)
+            // [DEMO 1] Bottom 2-Mode High-Contrast Solid Sliding Pill: Shizuku (Pro) | Normal
             val shizukuLabel = stringResource(R.string.hero_mode_shizuku_short)
             val normalLabel = stringResource(R.string.hero_mode_normal_short)
-            val maxLabel = stringResource(R.string.hero_mode_max_compact)
-            val modeLabels = remember(shizukuLabel, normalLabel, maxLabel) {
-                listOf(shizukuLabel, normalLabel, maxLabel)
+            val modeLabels = remember(shizukuLabel, normalLabel) {
+                listOf(shizukuLabel, normalLabel)
             }
             val modeTags = remember {
-                listOf("mode_segment_shizuku", "mode_segment_normal", "mode_segment_max_pk")
+                listOf("mode_segment_shizuku", "mode_segment_normal")
             }
             val selectedModeIndex = when (pushMode) {
                 PushMode.SHIZUKU -> 0
                 PushMode.NORMAL -> 1
-                PushMode.MAX_PK_OFF -> 2
             }
             SlidingSegmentedControl(
                 options = modeLabels,
                 selectedIndex = selectedModeIndex,
                 onSelect = { idx ->
-                    val chosen = when (idx) {
-                        0 -> PushMode.SHIZUKU
-                        1 -> PushMode.NORMAL
-                        else -> PushMode.MAX_PK_OFF
-                    }
+                    val chosen = if (idx == 0) PushMode.SHIZUKU else PushMode.NORMAL
                     onSelectPushMode(chosen)
                 },
                 isDarkTrack = true,
@@ -966,57 +943,6 @@ private fun SmartProfileSelectorStrip(
 }
 
 @Composable
-private fun PowerKeeperConfirmDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = HyperPushTheme.colors
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("powerkeeper_confirm_dialog"),
-        containerColor = colors.card,
-        titleContentColor = colors.primaryText,
-        textContentColor = colors.mutedText,
-        shape = RoundedCornerShape(26.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.pk_dialog_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.primaryText
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.pk_dialog_message),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.mutedText
-            )
-        },
-        dismissButton = {
-            MonochromePillButton(
-                text = stringResource(R.string.pk_dialog_cancel),
-                onClick = onDismiss,
-                modifier = Modifier.testTag("pk_dialog_cancel_button"),
-                containerColor = colors.subtleSurface,
-                contentColor = colors.primaryText,
-                horizontalPadding = 16.dp
-            )
-        },
-        confirmButton = {
-            MonochromePillButton(
-                text = stringResource(R.string.pk_dialog_confirm),
-                onClick = onConfirm,
-                modifier = Modifier.testTag("pk_dialog_confirm_button"),
-                containerColor = colors.pillSelectedBg,
-                contentColor = colors.pillSelectedText,
-                horizontalPadding = 16.dp
-            )
-        }
-    )
-}
-
-@Composable
 private fun BentoMetricsRow(
     fcmBars: List<Float>,
     heartbeatIntervalMinutes: Int,
@@ -1261,15 +1187,35 @@ private fun ProtectedAppsPreviewCard(
                 )
             }
 
-            MonochromePillButton(
-                text = stringResource(R.string.protected_apps_manage),
-                onClick = onManageClick,
-                modifier = Modifier.testTag("manage_protected_apps_button"),
-                containerColor = colors.subtleSurface,
-                contentColor = colors.primaryText,
-                trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                horizontalPadding = 14.dp
-            )
+            // [DEMO 6] 34dp circular sculpted ArrowRight icon button (replaces verbose "Manage" pill)
+            val manageInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .bouncyPillPress(manageInteraction)
+                    .size(34.dp)
+                    .testTag("manage_protected_apps_button")
+                    .sculptedCard(
+                        cornerRadius = 999.dp,
+                        isDark = colors.isDark,
+                        style = SculptedStyle.ELEVATED_CIRCLE
+                    )
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = manageInteraction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onManageClick
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = HyperIcons.ArrowRight,
+                    contentDescription = stringResource(R.string.cd_manage_protected_apps),
+                    tint = colors.primaryText,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

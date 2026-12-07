@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [DEMO 7] Sculpted Pill Button for 1-Tap Heal in Ceramic Light / Obsidian Dark -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_heal_pill_bg" />
+    <corners android:radius="999dp" />
+</shape>

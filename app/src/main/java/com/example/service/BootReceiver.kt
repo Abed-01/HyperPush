@@ -49,11 +49,11 @@ class BootReceiver : BroadcastReceiver() {
         val mode = prefs.getPushMode()
         val heartbeatEnabled = prefs.isHeartbeatPing4m()
 
-        if (mode == PushMode.NORMAL || mode == PushMode.MAX_PK_OFF || heartbeatEnabled) {
+        if (mode == PushMode.NORMAL || heartbeatEnabled) {
             HyperPushService.start(appContext)
         }
 
-        if (mode == PushMode.SHIZUKU || mode == PushMode.MAX_PK_OFF) {
+        if (mode == PushMode.SHIZUKU) {
             HyperPushService.postBootReminderNotification(appContext)
         }
     }

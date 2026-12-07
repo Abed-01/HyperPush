@@ -14,6 +14,7 @@ import com.example.core.PushLatencyProber
 import com.example.core.PushMode
 import com.example.core.ReleaseUpdateInfo
 import com.example.core.RomDetector
+import com.example.core.RomProfile
 import com.example.core.RomType
 import com.example.core.ShizukuHelper
 import com.example.core.ShizukuShellExecutor
@@ -32,6 +33,7 @@ import com.example.service.CallWakeReapplyWorker
 import com.example.service.PushNotificationListener
 import com.example.service.SleepScheduleReceiver
 import com.example.ui.components.FeaturePickerType
+import com.example.widget.HyperPushWidgetProvider
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -166,8 +168,6 @@ data class HyperPushUiState(
     val totalPingsToday: Int = 0,
     val lastPingTimestamp: Long = 0L,
     val dozeStatusLabel: String = "Unknown",
-    val isPowerKeeperDisabled: Boolean = false,
-    val showPowerKeeperConfirmDialog: Boolean = false,
     val fcmPortReachable: Boolean? = null,
     val pushDiagnostic: PushDiagnosticResult? = null,
     val isRunningDiagnostic: Boolean = false,
@@ -191,13 +191,19 @@ data class HyperPushUiState(
     val cloudBackupSyncEnabled: Boolean = false,
     val gboardInPasswordsEnabled: Boolean = true,
     val smsOtpAutoFillEnabled: Boolean = true,
-    val wifiAlwaysOnEnabled: Boolean = true,
-    val ramTuningEnabled: Boolean = false,
     val autoReapplyOnShizuku: Boolean = true,
     val contactsSyncGuardEnabled: Boolean = true,
+    // [DEMO 2] 120Hz App & Game Unlock state
+    val refreshUnlockEnabled: Boolean = false,
+    val refreshUnlockApps: Set<String> = emptySet(),
+    // [DEMO 4] Silence Chinese Spam state
+    val silenceCnSpamEnabled: Boolean = false,
+    // [DEMO 7] Fix Link Hijack state
+    val fixLinkHijackEnabled: Boolean = false,
     val downloadGuardApps: Set<String> = emptySet(),
     val callWakeApps: Set<String> = emptySet(),
     val callWakeBlockedApps: Set<String> = emptySet(),
+    val miuiLockScreenPermGranted: Boolean = true,
     val antiFreezeApps: Set<String> = emptySet(),
     val cloudBackupApps: Set<String> = emptySet(),
     val contactsGuardApps: Set<String> = emptySet(),
@@ -211,6 +217,8 @@ data class HyperPushUiState(
     val isNotificationListenerEnabled: Boolean = false,
     val savedCleanedBloatPackages: Set<String> = emptySet(),
     val romType: RomType = RomType.CHINA,
+    // [DEMO 1] Multi-brand ROM profile
+    val romProfile: RomProfile = RomProfile.XIAOMI_HYPEROS_CN,
     val fcmLatencyMs: Long? = null,
     val fcmPort: Int = PushLatencyProber.DEFAULT_PORT,
     val isProbingLatency: Boolean = false,
@@ -218,6 +226,9 @@ data class HyperPushUiState(
     val lowBatteryThreshold: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD,
     val dismissedSuggestedPackages: Set<String> = emptySet()
 ) {
+    val isCheckingUpdate: Boolean
+        get() = isCheckingForUpdate
+
     val suggestedNewApp: InstalledAppInfo?
         get() {
             if (installedApps.isEmpty()) return null
@@ -234,7 +245,7 @@ data class HyperPushUiState(
         }
 
     val activeSmartProfile: SmartProfile?
-        get() = SmartProfile.fromId(activeProfileId)
+        get() = SmartProfileManager.profileById(activeProfileId)
 
     val readinessChecks: List<ReadinessCheckItem>
         get() {
@@ -267,17 +278,16 @@ data class HyperPushUiState(
                 .roundToInt()
                 .coerceIn(0, 100)
         }
+
     val activeProtectedCount: Int
         get() = protectedPackages.size
 
     val pushHealthPercent: Int
         get() {
             if (!isEngineActive) return 0
-            if (pushMode == PushMode.MAX_PK_OFF) return 99
             var score = when (pushMode) {
                 PushMode.SHIZUKU -> if (shizukuState == ShizukuState.LINKED) 84 else 76
                 PushMode.NORMAL -> 68
-                PushMode.MAX_PK_OFF -> 99
             }
             if (disableDeepDoze) score += 6
             if (googleFcmLock) score += 6
@@ -318,6 +328,8 @@ data class HyperPushUiState(
         FeaturePickerType.ANTI_FREEZE -> antiFreezeApps
         FeaturePickerType.CLOUD_BACKUP -> cloudBackupApps
         FeaturePickerType.CONTACTS_GUARD -> contactsGuardApps
+        // [DEMO 2] 120Hz App & Game Unlock selection
+        FeaturePickerType.REFRESH_UNLOCK_120HZ -> refreshUnlockApps
     }
 }
 
@@ -326,12 +338,14 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private val appContext = application.applicationContext
     private val preferences = HyperPushPreferences(appContext)
     private val appRepository = InstalledAppRepository(appContext)
-    private val engineController = PushEngineController(appContext)
+    private val engineController = PushEngineController(appContext, preferences)
     private val engineMutex = Mutex()
     private var hasScannedDualAppsWithShizuku = false
     private var hasAutoReappliedThisBinderSession = false
     private var pendingManualUpdatePopup = false
     private var hasProbedFcmOnColdStart = false
+
+    private val detectedRomInfo = RomDetector.detect(appContext)
 
     private val _uiState = MutableStateFlow(
         HyperPushUiState(
@@ -346,7 +360,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             totalPingsToday = preferences.getTotalPingsToday(),
             lastPingTimestamp = preferences.getLastPingTimestamp(),
             dozeStatusLabel = preferences.getDozeStatusLabel(),
-            isPowerKeeperDisabled = preferences.isPowerKeeperDisabled(),
             recentCommandLogs = preferences.getRecentCommandLogs(),
             fcmPulseBars = preferences.getRecentPulseCycles(),
             weeklyDelivery = loadWeeklyDeliveryPoints(),
@@ -362,10 +375,15 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             cloudBackupSyncEnabled = preferences.isCloudBackupSyncEnabled(),
             gboardInPasswordsEnabled = preferences.isGboardInPasswordsEnabled(),
             smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
-            wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
-            ramTuningEnabled = preferences.isRamTuningEnabled(),
             autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
             contactsSyncGuardEnabled = preferences.isContactsSyncGuardEnabled(),
+            // [DEMO 2]
+            refreshUnlockEnabled = preferences.isRefreshUnlockEnabled(),
+            refreshUnlockApps = preferences.getRefreshUnlockApps(),
+            // [DEMO 4]
+            silenceCnSpamEnabled = preferences.isSilenceCnSpamEnabled(),
+            // [DEMO 7]
+            fixLinkHijackEnabled = preferences.isFixLinkHijackEnabled(),
             downloadGuardApps = preferences.getDownloadGuardApps(),
             callWakeApps = preferences.getCallWakeApps(),
             antiFreezeApps = preferences.getAntiFreezeApps(),
@@ -376,7 +394,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             screenOffPushCountToday = preferences.getScreenOffPushCountToday(),
             isNotificationListenerEnabled = PushNotificationListener.isNotificationAccessGranted(appContext),
             savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
-            romType = RomDetector.detect(appContext).type,
+            romType = detectedRomInfo.type,
+            // [DEMO 1]
+            romProfile = detectedRomInfo.profile,
             fcmLatencyMs = preferences.getLastFcmLatencyMs(),
             fcmPort = preferences.getLastFcmPort(),
             activeProfileId = preferences.getActiveProfileId(),
@@ -394,7 +414,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             key == HyperPushPreferences.KEY_TOTAL_PINGS_TODAY ||
             key == HyperPushPreferences.KEY_LAST_PING_TIMESTAMP ||
             key == HyperPushPreferences.KEY_DOZE_STATUS ||
-            key == HyperPushPreferences.KEY_POWERKEEPER_DISABLED ||
             key == HyperPushPreferences.KEY_COMMAND_LOGS ||
             key == HyperPushPreferences.KEY_PULSE_CYCLES ||
             key == HyperPushPreferences.KEY_TELEMETRY_UPDATED ||
@@ -514,18 +533,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun refreshPowerKeeperStatus() {
-        viewModelScope.launch {
-            val disabled = engineController.refreshPowerKeeperStatus()
-            _uiState.update {
-                it.copy(
-                    isPowerKeeperDisabled = disabled,
-                    recentCommandLogs = preferences.getRecentCommandLogs()
-                )
-            }
-        }
-    }
-
     fun checkFcmPortReachability() {
         val current = _uiState.value
         if (hasProbedFcmOnColdStart && current.fcmLatencyMs != null) {
@@ -564,6 +571,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                         )
                     )
                 }
+                // [DEMO 7] Update home-screen widget with latest probe latency
+                HyperPushWidgetProvider.requestUpdate(appContext)
                 _uiState.update {
                     it.copy(
                         fcmPortReachable = res.reachable,
@@ -584,7 +593,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun selectSmartProfile(profile: SmartProfile) {
         val currentMode = _uiState.value.pushMode
-        SmartProfileManager.applyProfile(profile, preferences, currentMode)
+        SmartProfileManager.applyPresetToPreferences(profile, preferences, currentMode)
+        preferences.setActiveProfileId(profile.id)
         if (preferences.isSleepScheduleEnabled()) {
             SleepScheduleReceiver.scheduleNextAlarms(appContext)
         } else {
@@ -603,8 +613,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 lowBatteryThreshold = preferences.getLowBatteryThreshold(),
                 heartbeatIntervalMinutes = preferences.getHeartbeatIntervalMinutes(),
                 heartbeatPing4m = preferences.isHeartbeatPing4m(),
-                wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
-                ramTuningEnabled = preferences.isRamTuningEnabled(),
                 callWakeFixEnabled = preferences.isCallWakeFixEnabled()
             )
         }
@@ -612,13 +620,11 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         runEngineTask {
             if (state.isEngineActive) {
                 engineController.applyEngineConfig(currentConfig())
-            } else {
-                engineController.applyRamTuningToggle(state.ramTuningEnabled)
             }
             refreshStandbyBuckets()
             EngineActionResult(
                 success = true,
-                message = "Applied ${profile.displayName} profile"
+                message = "Applied ${profile.title} profile"
             )
         }
     }
@@ -628,9 +634,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun markCustomProfile() {
-        if (_uiState.value.activeProfileId != SmartProfile.CUSTOM_ID) {
-            preferences.setActiveProfileId(SmartProfile.CUSTOM_ID)
-            _uiState.update { it.copy(activeProfileId = SmartProfile.CUSTOM_ID) }
+        if (_uiState.value.activeProfileId != SmartProfileManager.CUSTOM_ID) {
+            preferences.setActiveProfileId(SmartProfileManager.CUSTOM_ID)
+            _uiState.update { it.copy(activeProfileId = SmartProfileManager.CUSTOM_ID) }
         }
     }
 
@@ -691,7 +697,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 totalPingsToday = preferences.getTotalPingsToday(),
                 lastPingTimestamp = preferences.getLastPingTimestamp(),
                 dozeStatusLabel = preferences.getDozeStatusLabel(),
-                isPowerKeeperDisabled = preferences.isPowerKeeperDisabled(),
                 recentCommandLogs = preferences.getRecentCommandLogs(),
                 fcmPulseBars = preferences.getRecentPulseCycles(),
                 weeklyDelivery = loadWeeklyDeliveryPoints(),
@@ -707,11 +712,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     private fun refreshSystemStatuses() {
         viewModelScope.launch {
             val doze = engineController.refreshDozeStatusIfLinked()
-            val pkDisabled = engineController.refreshPowerKeeperStatus()
             _uiState.update {
                 it.copy(
                     dozeStatusLabel = doze,
-                    isPowerKeeperDisabled = pkDisabled,
                     recentCommandLogs = preferences.getRecentCommandLogs()
                 )
             }
@@ -962,7 +965,12 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                             enabled = true,
                             selectedAppKeys = selectedKeys
                         )
-                        _uiState.update { it.copy(callWakeBlockedApps = result.blockedAppKeys) }
+                        _uiState.update {
+                            it.copy(
+                                callWakeBlockedApps = result.blockedAppKeys,
+                                miuiLockScreenPermGranted = result.miuiLockScreenGranted
+                            )
+                        }
                         onCallWakeResult?.invoke(result.miuiLockScreenGranted)
                         result.actionResult
                     }
@@ -997,6 +1005,21 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
             }
+            // [DEMO 2] 120Hz App & Game Unlock per-app/game selection
+            FeaturePickerType.REFRESH_UNLOCK_120HZ -> {
+                val previousKeys = _uiState.value.refreshUnlockApps
+                preferences.setRefreshUnlockApps(selectedKeys)
+                _uiState.update { it.copy(refreshUnlockApps = selectedKeys) }
+                if (_uiState.value.refreshUnlockEnabled) {
+                    runEngineTask {
+                        engineController.applyRefreshUnlock120Hz(
+                            enabled = true,
+                            selectedAppKeys = selectedKeys,
+                            previousAppKeys = previousKeys
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -1009,17 +1032,14 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
     fun toggleEngineActive() {
         val currentState = _uiState.value
         val nextActive = !currentState.isEngineActive
-        val wasPkMode = currentState.pushMode == PushMode.MAX_PK_OFF || currentState.isPowerKeeperDisabled
 
         preferences.setEngineActive(nextActive)
         CallWakeReapplyWorker.syncSchedule(appContext)
+        HyperPushWidgetProvider.requestUpdate(appContext)
         _uiState.update { it.copy(isEngineActive = nextActive) }
 
         runEngineTask {
-            engineController.applyEngineConfig(
-                config = currentConfig(),
-                wasPowerKeeperMode = wasPkMode
-            )
+            engineController.applyEngineConfig(config = currentConfig())
         }
     }
 
@@ -1027,73 +1047,11 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         val currentState = _uiState.value
         if (currentState.pushMode == mode) return
 
-        if (mode == PushMode.MAX_PK_OFF) {
-            val shizukuDetected = ShizukuHelper.detectState(appContext)
-            _uiState.update { it.copy(shizukuState = shizukuDetected) }
-            if (shizukuDetected != ShizukuState.LINKED || !ShizukuShellExecutor.isShizukuReady()) {
-                _toastEvents.tryEmit(appContext.getString(R.string.toast_connect_shizuku_max))
-                return
-            }
-
-            if (!currentState.isPowerKeeperDisabled) {
-                _uiState.update { it.copy(showPowerKeeperConfirmDialog = true) }
-                return
-            }
-
-            applyMaxPowerKeeperMode()
-            return
-        }
-
-        val wasPkMode = currentState.pushMode == PushMode.MAX_PK_OFF || currentState.isPowerKeeperDisabled
         preferences.setPushMode(mode)
         _uiState.update { it.copy(pushMode = mode) }
 
         runEngineTask {
-            engineController.applyEngineConfig(
-                config = currentConfig(),
-                wasPowerKeeperMode = wasPkMode
-            )
-        }
-    }
-
-    fun confirmDisablePowerKeeper() {
-        _uiState.update { it.copy(showPowerKeeperConfirmDialog = false) }
-        val shizukuDetected = ShizukuHelper.detectState(appContext)
-        _uiState.update { it.copy(shizukuState = shizukuDetected) }
-        if (shizukuDetected != ShizukuState.LINKED || !ShizukuShellExecutor.isShizukuReady()) {
-            _toastEvents.tryEmit(appContext.getString(R.string.toast_connect_shizuku_max))
-            return
-        }
-        applyMaxPowerKeeperMode()
-    }
-
-    fun dismissPowerKeeperDialog() {
-        _uiState.update { it.copy(showPowerKeeperConfirmDialog = false) }
-    }
-
-    private fun applyMaxPowerKeeperMode() {
-        preferences.setPushMode(PushMode.MAX_PK_OFF)
-        preferences.setEngineActive(true)
-        CallWakeReapplyWorker.syncSchedule(appContext)
-        _uiState.update {
-            it.copy(
-                pushMode = PushMode.MAX_PK_OFF,
-                isEngineActive = true
-            )
-        }
-        runEngineTask {
-            engineController.applyEngineConfig(currentConfig())
-        }
-    }
-
-    fun restorePowerKeeperNow() {
-        runEngineTask {
-            val result = engineController.restorePowerKeeperNow()
-            if (result.success && _uiState.value.pushMode == PushMode.MAX_PK_OFF) {
-                preferences.setPushMode(PushMode.SHIZUKU)
-                _uiState.update { it.copy(pushMode = PushMode.SHIZUKU) }
-            }
-            result
+            engineController.applyEngineConfig(config = currentConfig())
         }
     }
 
@@ -1211,6 +1169,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         val updated = if (willProtect) current + normalizedKey else current - normalizedKey
         preferences.setProtectedPackages(updated)
         CallWakeReapplyWorker.syncSchedule(appContext)
+        HyperPushWidgetProvider.requestUpdate(appContext)
         _uiState.update { it.copy(protectedPackages = updated) }
         val state = _uiState.value
         runEngineTask {
@@ -1257,6 +1216,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         val updated = state.protectedPackages + matchedKeys
         preferences.setProtectedPackages(updated)
         CallWakeReapplyWorker.syncSchedule(appContext)
+        HyperPushWidgetProvider.requestUpdate(appContext)
         _uiState.update { it.copy(protectedPackages = updated) }
 
         val count = matchedKeys.size
@@ -1321,7 +1281,12 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 enabled = enabled,
                 selectedAppKeys = _uiState.value.callWakeApps
             )
-            _uiState.update { it.copy(callWakeBlockedApps = result.blockedAppKeys) }
+            _uiState.update {
+                it.copy(
+                    callWakeBlockedApps = result.blockedAppKeys,
+                    miuiLockScreenPermGranted = result.miuiLockScreenGranted
+                )
+            }
             result.actionResult
         }
     }
@@ -1368,26 +1333,36 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun setWifiAlwaysOnEnabled(enabled: Boolean) {
+    // [DEMO 2] 120Hz App & Game Unlock toggle handler
+    fun setRefreshUnlockEnabled(enabled: Boolean) {
         markCustomProfile()
-        preferences.setWifiAlwaysOnEnabled(enabled)
-        _uiState.update { it.copy(wifiAlwaysOnEnabled = enabled) }
-        val state = _uiState.value
+        preferences.setRefreshUnlockEnabled(enabled)
+        _uiState.update { it.copy(refreshUnlockEnabled = enabled) }
         runEngineTask {
-            engineController.applyWifiAlwaysOnToggle(
+            engineController.applyRefreshUnlock120Hz(
                 enabled = enabled,
-                isEngineActive = state.isEngineActive,
-                mode = state.pushMode
+                selectedAppKeys = _uiState.value.refreshUnlockApps
             )
         }
     }
 
-    fun setRamTuningEnabled(enabled: Boolean) {
+    // [DEMO 4] Silence Chinese Spam toggle handler
+    fun setSilenceCnSpamEnabled(enabled: Boolean) {
         markCustomProfile()
-        preferences.setRamTuningEnabled(enabled)
-        _uiState.update { it.copy(ramTuningEnabled = enabled) }
+        preferences.setSilenceCnSpamEnabled(enabled)
+        _uiState.update { it.copy(silenceCnSpamEnabled = enabled) }
         runEngineTask {
-            engineController.applyRamTuningToggle(enabled)
+            engineController.applySilenceChineseSpam(enabled)
+        }
+    }
+
+    // [DEMO 7] Fix Link Hijack toggle handler
+    fun setFixLinkHijackEnabled(enabled: Boolean) {
+        markCustomProfile()
+        preferences.setFixLinkHijackEnabled(enabled)
+        _uiState.update { it.copy(fixLinkHijackEnabled = enabled) }
+        runEngineTask {
+            engineController.applyFixLinkHijack(enabled)
         }
     }
 
@@ -1476,10 +1451,12 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 cloudBackupSyncEnabled = preferences.isCloudBackupSyncEnabled(),
                 gboardInPasswordsEnabled = preferences.isGboardInPasswordsEnabled(),
                 smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
-                wifiAlwaysOnEnabled = preferences.isWifiAlwaysOnEnabled(),
-                ramTuningEnabled = preferences.isRamTuningEnabled(),
                 autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
                 contactsSyncGuardEnabled = preferences.isContactsSyncGuardEnabled(),
+                refreshUnlockEnabled = preferences.isRefreshUnlockEnabled(),
+                refreshUnlockApps = preferences.getRefreshUnlockApps(),
+                silenceCnSpamEnabled = preferences.isSilenceCnSpamEnabled(),
+                fixLinkHijackEnabled = preferences.isFixLinkHijackEnabled(),
                 downloadGuardApps = preferences.getDownloadGuardApps(),
                 callWakeApps = preferences.getCallWakeApps(),
                 antiFreezeApps = preferences.getAntiFreezeApps(),
@@ -1492,6 +1469,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 lowBatteryThreshold = preferences.getLowBatteryThreshold()
             )
         }
+        HyperPushWidgetProvider.requestUpdate(appContext)
         _toastEvents.tryEmit(appContext.getString(R.string.toast_backup_imported))
         if (preferences.isEngineActive()) {
             runEngineTask {
