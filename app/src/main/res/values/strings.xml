@@ -320,16 +320,6 @@
     <string name="settings_config_backup_sub">Export or import JSON profile</string>
     <string name="settings_version_label_fmt">Version %1$s</string>
 
-    <!-- [DEMO 2] 120Hz App & Game Unlock -->
-    <string name="settings_refresh_unlock_title">120Hz App &amp; Game Unlock</string>
-    <string name="settings_refresh_unlock_sub">Force 120Hz peak + Game Performance Mode</string>
-    <string name="refresh_unlock_dialog_title">120Hz App &amp; Game Unlock</string>
-    <string name="refresh_unlock_dialog_body">Unlocks system 120Hz refresh rate and Android Game Performance Mode via Shizuku. Note: Some games enforce server-side FPS caps for Chinese device models—bypassing those server-side caps requires Root.</string>
-    <string name="refresh_unlock_dialog_cancel">Cancel</string>
-    <string name="refresh_unlock_dialog_confirm">Enable 120Hz</string>
-    <string name="picker_refresh_unlock_title">120Hz App &amp; Game Unlock</string>
-    <string name="picker_refresh_unlock_subtitle">Choose games &amp; apps for Android Game Performance Mode (120fps overlay)</string>
-
     <!-- [DEMO 4] Silence Chinese Spam -->
     <string name="settings_silence_cn_spam_title">Silence Chinese Spam</string>
     <string name="settings_silence_cn_spam_sub">Mute OEM store, browser &amp; ad alerts safely</string>
@@ -350,7 +340,7 @@
     <string name="heartbeat_minutes_value_fmt">%1$d min</string>
     <string name="heartbeat_profile_fast">Fast Push</string>
     <string name="heartbeat_profile_balanced">Balanced</string>
-    <string name="heartbeat_profile_eco">Battery Eco</string>
+    <string name="heartbeat_profile_eco">Eco Saver</string>
     <string name="heartbeat_automatic">Automatic</string>
     <string name="heartbeat_night_doze_title">Night Doze</string>
     <string name="heartbeat_low_pause_title">Low Pause</string>
@@ -427,7 +417,7 @@
     <string name="settings_group_hyperos_toolkit">HyperOS Toolkit</string>
     <string name="settings_low_battery_threshold_fmt">Auto-pause below %1$d%%</string>
     <string name="settings_group_system_support">System &amp; Support</string>
-    <string name="settings_group_china_global_sub_fmt">%1$d of 10 active · 120Hz, Calls, Spam</string>
+    <string name="settings_group_china_global_sub_fmt">%1$d of 9 active · Calls, Spam, Links</string>
     <string name="settings_group_battery_engine_sub_fmt">%1$s · Standby &amp; Shizuku</string>
     <string name="settings_group_system_support_sub_fmt">v%1$s · Backup &amp; Telegram</string>
 
@@ -461,9 +451,7 @@
     <string name="cd_manage_protected_apps">Manage protected apps</string>
     <string name="cd_refresh_push_diagnostic">Refresh push stack diagnostic</string>
     <string name="cd_sync_contacts_now">Sync contacts now</string>
-    <string name="settings_badge_120hz">120Hz</string>
     <string name="settings_call_wake_compact">Call &amp; Alarm Wake</string>
-    <string name="settings_refresh_unlock_compact">120Hz Unlock</string>
     <string name="settings_cn_debloater_compact">CN Bloat Cleaner</string>
     <string name="settings_fcm_lock_compact">FCM Stack Lock</string>
     <string name="settings_auto_reapply_compact">Auto-Reapply</string>
@@ -493,7 +481,6 @@
     <string name="settings_desc_silence_spam">Mute CN store &amp; browser alerts</string>
     <string name="settings_desc_fix_links">Open links in Chrome &amp; Play</string>
     <string name="settings_desc_call_wake">Wake screen for calls &amp; alarms</string>
-    <string name="settings_desc_120hz_unlock">Force 120Hz &amp; Game Performance</string>
     <string name="settings_desc_prevent_freeze">Keep selected apps unfrozen</string>
     <string name="settings_desc_download_guard">Keep browser downloads alive</string>
     <string name="settings_desc_contacts_sync">Sync contacts with zero drain</string>
@@ -505,6 +492,8 @@
     <string name="settings_desc_doze_level">Deep Only saves standby battery</string>
     <string name="settings_desc_standby_off">Disable background standby buckets</string>
     <string name="settings_desc_phantom_killer">Stop killing background processes</string>
+    <string name="settings_idle_scan_guard_title">Idle Scan Guard</string>
+    <string name="settings_desc_idle_scan_guard">Stop background Wi-Fi &amp; BLE scans</string>
     <string name="settings_desc_dark_theme">Ceramic Light &amp; Obsidian Dark</string>
     <string name="settings_desc_config_backup">Export or import JSON profile</string>
     <string name="settings_desc_check_updates">Check latest GitHub release</string>

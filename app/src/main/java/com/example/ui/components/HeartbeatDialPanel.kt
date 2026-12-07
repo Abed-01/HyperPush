@@ -1,6 +1,12 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,6 +41,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -62,6 +70,12 @@ private const val DIAL_TICK_COUNT = 31
 private const val DIAL_START_ANGLE_DEG = 135f
 private const val DIAL_SWEEP_ANGLE_DEG = 270f
 
+private val DialEmerald = Color(0xFF10B981)
+private val DialLightCoreObsidian = Color(0xFF0D0F14)
+private val DialDarkCoreCeramic = Color(0xFFF4F6FA)
+private val DialDarkCoreInk = Color(0xFF0B0D12)
+private val DialLightHaloInk = Color(0xFF111318)
+
 @Composable
 fun HeartbeatDialPanel(
     intervalMinutes: Int,
@@ -76,6 +90,8 @@ fun HeartbeatDialPanel(
     onNightDozeToggle: (Boolean) -> Unit,
     onLowBatteryPauseToggle: (Boolean) -> Unit,
     onNightDozeCardClick: () -> Unit = { onNightDozeToggle(!sleepScheduleEnabled) },
+    parallaxDirection: Int = 1,
+    parallaxTriggerKey: Any = Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
@@ -88,7 +104,13 @@ fun HeartbeatDialPanel(
     ) {
         // Precision 31-tick Heartbeat Dial Card
         HyperCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .parallaxDeckItem(
+                    index = 0,
+                    direction = parallaxDirection,
+                    triggerKey = parallaxTriggerKey
+                ),
             cornerRadius = 28.dp,
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp)
         ) {
@@ -121,17 +143,18 @@ fun HeartbeatDialPanel(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 PrecisionTickDial(
                     intervalMinutes = clamped,
+                    heartbeatEnabled = heartbeatEnabled,
                     onIntervalChange = onIntervalChange,
                     modifier = Modifier
-                        .size(230.dp)
+                        .size(238.dp)
                         .testTag("heartbeat_precision_dial")
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Bottom stepper row: Automatic | - | +
                 Row(
@@ -204,7 +227,13 @@ fun HeartbeatDialPanel(
 
         // Side-by-side sculpted Night Doze & Low Pause cards
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .parallaxDeckItem(
+                    index = 1,
+                    direction = parallaxDirection,
+                    triggerKey = parallaxTriggerKey
+                ),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             HyperCard(
@@ -299,6 +328,7 @@ fun HeartbeatDialPanel(
 @Composable
 private fun PrecisionTickDial(
     intervalMinutes: Int,
+    heartbeatEnabled: Boolean,
     onIntervalChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -310,11 +340,45 @@ private fun PrecisionTickDial(
         (DIAL_MAX_MINUTES - DIAL_MIN_MINUTES).toFloat()).coerceIn(0f, 1f)
     val activeTicks = (fraction * (DIAL_TICK_COUNT - 1)).roundToInt()
 
+    val activeDimAlpha by animateFloatAsState(
+        targetValue = if (heartbeatEnabled) 1f else 0.34f,
+        animationSpec = tween(durationMillis = 240),
+        label = "dial_enabled_alpha"
+    )
+
+    val orbitAngle: Float = if (heartbeatEnabled) {
+        val orbitTransition = rememberInfiniteTransition(label = "heartbeat_emerald_orbit")
+        val angle by orbitTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 7_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "heartbeat_emerald_orbit_angle"
+        )
+        angle
+    } else {
+        0f
+    }
+
     val primaryColor = colors.primaryText
+    val activePrimaryColor = primaryColor.copy(alpha = activeDimAlpha)
     val trackColor = colors.primaryText.copy(alpha = if (colors.isDark) 0.16f else 0.14f)
-    val knobFill = colors.card
-    val recessedDialSurface = if (colors.isDark) Color(0xFF0A0C10) else Color(0xFFEAEEF5)
-    val orbHaloColor = if (colors.isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.65f)
+    val orbHaloColor = if (colors.isDark) {
+        Color.White.copy(alpha = 0.06f)
+    } else {
+        DialLightHaloInk.copy(alpha = 0.05f)
+    }
+    val coreBgColor = if (colors.isDark) DialDarkCoreCeramic else DialLightCoreObsidian
+    val corePrimaryTextColor = if (colors.isDark) DialDarkCoreInk else Color.White
+    val coreSubtextColor = if (colors.isDark) {
+        DialDarkCoreInk.copy(alpha = 0.68f)
+    } else {
+        Color.White.copy(alpha = 0.72f)
+    }
+    val thumbOuterColor = if (heartbeatEnabled) primaryColor else trackColor.copy(alpha = 0.75f)
+    val thumbInnerColor = if (heartbeatEnabled) DialEmerald else colors.card
 
     Box(
         modifier = modifier
@@ -341,29 +405,50 @@ private fun PrecisionTickDial(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val outerRadius = size.minDimension * 0.45f
-            val innerArcRadius = size.minDimension * 0.345f
+            val outerRadius = size.minDimension * 0.455f
+            val innerArcRadius = size.minDimension * 0.355f
 
-            // Soft borderless 360-degree recessed dial well so the floating center orb pops cleanly
-            drawCircle(
-                color = recessedDialSurface,
-                radius = size.minDimension * 0.485f,
-                center = center
-            )
+            // Soft ambient halo ring tightly framing the 112dp Hero Twin center orb
             drawCircle(
                 color = orbHaloColor,
-                radius = 62.dp.toPx(),
+                radius = 61.dp.toPx(),
                 center = center
             )
 
-            // 31 precision radial tick marks
+            // Slow-rotating dual-arc Emerald micro-ring orbiting 9dp outside the 112dp core orb
+            if (heartbeatEnabled) {
+                val orbitRadius = 56.dp.toPx() + 9.dp.toPx()
+                val orbitTopLeft = Offset(center.x - orbitRadius, center.y - orbitRadius)
+                val orbitSize = Size(orbitRadius * 2f, orbitRadius * 2f)
+                val orbitStroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                drawArc(
+                    color = DialEmerald.copy(alpha = 0.75f),
+                    startAngle = -90f + orbitAngle,
+                    sweepAngle = 68f,
+                    useCenter = false,
+                    topLeft = orbitTopLeft,
+                    size = orbitSize,
+                    style = orbitStroke
+                )
+                drawArc(
+                    color = DialEmerald.copy(alpha = 0.35f),
+                    startAngle = 90f + orbitAngle,
+                    sweepAngle = 68f,
+                    useCenter = false,
+                    topLeft = orbitTopLeft,
+                    size = orbitSize,
+                    style = orbitStroke
+                )
+            }
+
+            // 31 precision radial tick marks sitting directly on the clean card canvas
             for (i in 0 until DIAL_TICK_COUNT) {
                 val tickFraction = i.toFloat() / (DIAL_TICK_COUNT - 1).toFloat()
                 val angleDeg = DIAL_START_ANGLE_DEG + tickFraction * DIAL_SWEEP_ANGLE_DEG
                 val angleRad = angleDeg * PI.toFloat() / 180f
                 val isMajor = i % 5 == 0
                 val isActive = i <= activeTicks
-                val tickLength = if (isMajor) 14.dp.toPx() else 8.dp.toPx()
+                val tickLength = if (isMajor) 13.dp.toPx() else 7.5.dp.toPx()
                 val startR = outerRadius - tickLength
                 val endR = outerRadius
 
@@ -376,15 +461,16 @@ private fun PrecisionTickDial(
                     y = center.y + endR * sin(angleRad)
                 )
                 drawLine(
-                    color = if (isActive) primaryColor else trackColor,
+                    color = if (isActive) activePrimaryColor else trackColor,
                     start = start,
                     end = end,
-                    strokeWidth = if (isMajor) 2.4.dp.toPx() else 1.5.dp.toPx(),
+                    strokeWidth = if (isMajor) 2.6.dp.toPx() else 1.5.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
 
-            // Inner track arc
+            // Inner track arc (5.5dp bold round stroke)
+            val arcStrokeWidth = 5.5.dp.toPx()
             val arcTopLeft = Offset(center.x - innerArcRadius, center.y - innerArcRadius)
             val arcSize = Size(innerArcRadius * 2f, innerArcRadius * 2f)
             drawArc(
@@ -394,50 +480,53 @@ private fun PrecisionTickDial(
                 useCenter = false,
                 topLeft = arcTopLeft,
                 size = arcSize,
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = arcStrokeWidth, cap = StrokeCap.Round)
             )
 
             // Active progress arc
             val sweep = DIAL_SWEEP_ANGLE_DEG * fraction
             if (sweep > 0.5f) {
                 drawArc(
-                    color = primaryColor,
+                    color = activePrimaryColor,
                     startAngle = DIAL_START_ANGLE_DEG,
                     sweepAngle = sweep,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = arcStrokeWidth, cap = StrokeCap.Round)
                 )
             }
 
-            // Indicator thumb dot on active arc end
+            // Active thumb knob (8.5dp outer + 3.5dp Emerald tip dot)
             val thumbAngleRad = (DIAL_START_ANGLE_DEG + sweep) * PI.toFloat() / 180f
             val thumbCenter = Offset(
                 x = center.x + innerArcRadius * cos(thumbAngleRad),
                 y = center.y + innerArcRadius * sin(thumbAngleRad)
             )
             drawCircle(
-                color = primaryColor,
-                radius = 7.dp.toPx(),
+                color = thumbOuterColor,
+                radius = 8.5.dp.toPx(),
                 center = thumbCenter
             )
             drawCircle(
-                color = knobFill,
-                radius = 3.dp.toPx(),
+                color = thumbInnerColor,
+                radius = 3.5.dp.toPx(),
                 center = thumbCenter
             )
         }
 
-        // Center floating 116dp circular dial-core orb with native GPU shadow + Watch-Crown odometer digit roll
+        // Center 112dp Hero Twin Core Orb (Obsidian in Light, Ceramic White in Dark)
         Box(
             modifier = Modifier
-                .size(116.dp)
-                .sculptedCard(
-                    cornerRadius = 999.dp,
-                    isDark = colors.isDark,
-                    style = SculptedStyle.DIAL_CORE
-                ),
+                .size(112.dp)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = if (colors.isDark) Color.Black else DialLightCoreObsidian.copy(alpha = 0.28f),
+                    spotColor = if (colors.isDark) Color.Black else DialLightCoreObsidian.copy(alpha = 0.34f)
+                )
+                .background(coreBgColor, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -458,38 +547,60 @@ private fun PrecisionTickDial(
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = colors.primaryText
+                        color = corePrimaryTextColor
                     )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = when {
-                        intervalMinutes <= 6 -> stringResource(R.string.heartbeat_profile_fast)
-                        intervalMinutes <= 10 -> stringResource(R.string.heartbeat_profile_balanced)
-                        else -> stringResource(R.string.heartbeat_profile_eco)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.mutedText
-                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (heartbeatEnabled) DialEmerald
+                                else coreSubtextColor.copy(alpha = 0.45f)
+                            )
+                    )
+                    Text(
+                        text = when {
+                            intervalMinutes <= 6 -> stringResource(R.string.heartbeat_profile_fast)
+                            intervalMinutes <= 10 -> stringResource(R.string.heartbeat_profile_balanced)
+                            else -> stringResource(R.string.heartbeat_profile_eco)
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = coreSubtextColor,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
-        // Bottom range markers (4m / 16m)
+        // Bottom range markers (4m / 16m) cleanly below arc endpoints
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth(0.58f)
-                .padding(bottom = 8.dp),
+                .fillMaxWidth(0.64f)
+                .padding(bottom = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = "${DIAL_MIN_MINUTES}m",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium
+                ),
                 color = colors.mutedText
             )
             Text(
                 text = "${DIAL_MAX_MINUTES}m",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium
+                ),
                 color = colors.mutedText
             )
         }

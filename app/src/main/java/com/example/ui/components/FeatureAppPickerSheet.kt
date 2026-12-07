@@ -80,11 +80,6 @@ enum class FeaturePickerType(
     CONTACTS_GUARD(
         titleRes = R.string.picker_contacts_guard_title,
         subtitleRes = R.string.picker_contacts_guard_subtitle
-    ),
-    // [DEMO 2] 120Hz App & Game Unlock per-app/game picker
-    REFRESH_UNLOCK_120HZ(
-        titleRes = R.string.picker_refresh_unlock_title,
-        subtitleRes = R.string.picker_refresh_unlock_subtitle
     )
 }
 

@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -43,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,7 +79,7 @@ import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.components.bouncyPillPress
-import com.example.ui.components.dropDownReveal
+import com.example.ui.components.parallaxDeckItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 import java.util.Locale
@@ -108,8 +112,6 @@ fun SettingsScreen(
     onCloudBackupSyncChange: (Boolean) -> Unit,
     onGboardInPasswordsChange: (Boolean) -> Unit,
     onSmsOtpAutoFillChange: (Boolean) -> Unit,
-    // [DEMO 2] 120Hz App & Game Unlock callback
-    onRefreshUnlockChange: (Boolean) -> Unit,
     // [DEMO 4] Silence Chinese Spam callback
     onSilenceCnSpamChange: (Boolean) -> Unit,
     // [DEMO 7] Fix Link Hijack callback
@@ -123,6 +125,7 @@ fun SettingsScreen(
     onDozeModeTypeChange: (String) -> Unit,
     onDisableAppStandbyChange: (Boolean) -> Unit,
     onBypassPhantomKillerChange: (Boolean) -> Unit,
+    onIdleScanGuardChange: (Boolean) -> Unit,
     onHeartbeatPingChange: (Boolean) -> Unit,
     onHeartbeatIntervalChange: (Int) -> Unit,
     onToggleTheme: () -> Unit,
@@ -135,14 +138,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     var hourPickerTarget by remember { mutableStateOf(HourPickerTarget.NONE) }
     var activeSubTab by rememberSaveable { mutableStateOf(SettingsSubTab.TWEAKS) }
-    // [DEMO 2] Confirmation dialog state when enabling 120Hz App & Game Unlock
-    var showRefreshUnlockConfirmDialog by remember { mutableStateOf(false) }
+    var subTabDirection by remember { mutableIntStateOf(1) }
+    var subTabTriggerKey by remember { mutableIntStateOf(0) }
 
     val activeChinaRomCount = listOf(
         uiState.silenceCnSpamEnabled,
         uiState.fixLinkHijackEnabled,
         uiState.callWakeFixEnabled,
-        uiState.refreshUnlockEnabled,
         uiState.preventAppFreezeEnabled
     ).count { it }
 
@@ -183,51 +185,55 @@ fun SettingsScreen(
         }
 
         item {
-            Box(modifier = Modifier.dropDownReveal(0)) {
-                // Sculpted 2-Tab Pill: Controls | Heartbeat (pure text, smooth bouncy gliding capsule)
-                SlidingSegmentedControl(
-                    options = subTabLabels,
-                    selectedIndex = if (activeSubTab == SettingsSubTab.TWEAKS) 0 else 1,
-                    onSelect = { idx ->
-                        activeSubTab = if (idx == 0) SettingsSubTab.TWEAKS else SettingsSubTab.HEARTBEAT
-                    },
-                    isDarkTrack = false,
-                    optionTestTags = subTabTags,
-                    height = 48.dp,
-                    cornerRadius = 999.dp,
-                    innerPadding = 4.dp,
-                    fontSize = 13.sp
-                )
-            }
+            // Sculpted 2-Tab Pill: Controls | Heartbeat (pure text, smooth bouncy gliding capsule)
+            SlidingSegmentedControl(
+                options = subTabLabels,
+                selectedIndex = if (activeSubTab == SettingsSubTab.TWEAKS) 0 else 1,
+                onSelect = { idx ->
+                    val target = if (idx == 0) SettingsSubTab.TWEAKS else SettingsSubTab.HEARTBEAT
+                    if (target != activeSubTab) {
+                        subTabDirection = if (target.ordinal > activeSubTab.ordinal) 1 else -1
+                        subTabTriggerKey += 1
+                        activeSubTab = target
+                    }
+                },
+                isDarkTrack = false,
+                optionTestTags = subTabTags,
+                height = 48.dp,
+                cornerRadius = 999.dp,
+                innerPadding = 4.dp,
+                fontSize = 13.sp
+            )
         }
 
         item {
             AnimatedContent(
                 targetState = activeSubTab,
                 transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    (EnterTransition.None togetherWith ExitTransition.None)
+                        .using(SizeTransform(clip = false))
                 },
                 label = "settings_subtab_transition"
             ) { tab ->
                 when (tab) {
                     SettingsSubTab.HEARTBEAT -> {
-                        Box(modifier = Modifier.dropDownReveal(1)) {
-                            HeartbeatDialPanel(
-                                intervalMinutes = uiState.heartbeatIntervalMinutes,
-                                heartbeatEnabled = uiState.heartbeatPing4m,
-                                sleepScheduleEnabled = uiState.sleepScheduleEnabled,
-                                sleepStartHour = uiState.sleepStartHour,
-                                sleepEndHour = uiState.sleepEndHour,
-                                lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
-                                onIntervalChange = onHeartbeatIntervalChange,
-                                onHeartbeatToggle = onHeartbeatPingChange,
-                                onNightDozeToggle = onSleepScheduleEnabledChange,
-                                onLowBatteryPauseToggle = onLowBatteryPauseChange,
-                                onNightDozeCardClick = {
-                                    hourPickerTarget = HourPickerTarget.START
-                                }
-                            )
-                        }
+                        HeartbeatDialPanel(
+                            intervalMinutes = uiState.heartbeatIntervalMinutes,
+                            heartbeatEnabled = uiState.heartbeatPing4m,
+                            sleepScheduleEnabled = uiState.sleepScheduleEnabled,
+                            sleepStartHour = uiState.sleepStartHour,
+                            sleepEndHour = uiState.sleepEndHour,
+                            lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
+                            onIntervalChange = onHeartbeatIntervalChange,
+                            onHeartbeatToggle = onHeartbeatPingChange,
+                            onNightDozeToggle = onSleepScheduleEnabledChange,
+                            onLowBatteryPauseToggle = onLowBatteryPauseChange,
+                            onNightDozeCardClick = {
+                                hourPickerTarget = HourPickerTarget.START
+                            },
+                            parallaxDirection = subTabDirection,
+                            parallaxTriggerKey = subTabTriggerKey
+                        )
                     }
 
                     SettingsSubTab.TWEAKS -> {
@@ -235,12 +241,18 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            // Accordion 1: China ROM Fixes (collapsed by default, 6 items)
-                            Box(modifier = Modifier.dropDownReveal(1)) {
+                            // Accordion 1: China ROM Fixes (collapsed by default, 5 items)
+                            Box(
+                                modifier = Modifier.parallaxDeckItem(
+                                    index = 0,
+                                    direction = subTabDirection,
+                                    triggerKey = subTabTriggerKey
+                                )
+                            ) {
                                 SettingsSectionCard(
                                     groupIcon = HyperIcons.GroupChinaGlobal,
                                     title = stringResource(R.string.settings_group_china_rom_fixes),
-                                    badge = "$activeChinaRomCount/5",
+                                    badge = "$activeChinaRomCount/4",
                                     initiallyExpanded = false
                                 ) {
                                     SettingsActionRow(
@@ -297,34 +309,6 @@ fun SettingsScreen(
 
                                     SectionRowDivider()
 
-                                    // [DEMO 2] 120Hz Unlock
-                                    SettingsFeatureToggleRow(
-                                        icon = HyperIcons.RefreshUnlock120Hz,
-                                        title = stringResource(R.string.settings_refresh_unlock_compact),
-                                        description = stringResource(R.string.settings_desc_120hz_unlock),
-                                        appCount = uiState.refreshUnlockApps.size,
-                                        activeBadge = if (uiState.refreshUnlockEnabled) {
-                                            stringResource(R.string.settings_badge_120hz)
-                                        } else {
-                                            null
-                                        },
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.REFRESH_UNLOCK_120HZ)
-                                        },
-                                        pickButtonTag = "btn_pick_120hz_unlock_apps",
-                                        checked = uiState.refreshUnlockEnabled,
-                                        testTag = "switch_120hz_unlock",
-                                        onCheckedChange = { nextChecked ->
-                                            if (nextChecked) {
-                                                showRefreshUnlockConfirmDialog = true
-                                            } else {
-                                                onRefreshUnlockChange(false)
-                                            }
-                                        }
-                                    )
-
-                                    SectionRowDivider()
-
                                     SettingsFeatureToggleRow(
                                         icon = HyperIcons.PreventAppFreeze,
                                         title = stringResource(R.string.settings_prevent_freeze_title),
@@ -342,7 +326,13 @@ fun SettingsScreen(
                             }
 
                             // Accordion 2: Google & Sync Tools (collapsed by default, 5 items)
-                            Box(modifier = Modifier.dropDownReveal(2)) {
+                            Box(
+                                modifier = Modifier.parallaxDeckItem(
+                                    index = 1,
+                                    direction = subTabDirection,
+                                    triggerKey = subTabTriggerKey
+                                )
+                            ) {
                                 SettingsSectionCard(
                                     groupIcon = HyperIcons.PhotosDriveSync,
                                     title = stringResource(R.string.settings_group_google_sync_tools),
@@ -422,8 +412,14 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // Accordion 3: Battery & Engine (collapsed by default, 5 items)
-                            Box(modifier = Modifier.dropDownReveal(3)) {
+                            // Accordion 3: Battery & Engine (collapsed by default, 6 items)
+                            Box(
+                                modifier = Modifier.parallaxDeckItem(
+                                    index = 2,
+                                    direction = subTabDirection,
+                                    triggerKey = subTabTriggerKey
+                                )
+                            ) {
                                 SettingsSectionCard(
                                     groupIcon = HyperIcons.GroupBatteryEngine,
                                     title = stringResource(R.string.settings_group_battery_engine),
@@ -482,11 +478,28 @@ fun SettingsScreen(
                                         testTag = "switch_bypass_phantom_killer",
                                         onCheckedChange = onBypassPhantomKillerChange
                                     )
+
+                                    SectionRowDivider()
+
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.WifiAlwaysOn,
+                                        title = stringResource(R.string.settings_idle_scan_guard_title),
+                                        description = stringResource(R.string.settings_desc_idle_scan_guard),
+                                        checked = uiState.idleScanGuardEnabled,
+                                        testTag = "switch_idle_scan_guard",
+                                        onCheckedChange = onIdleScanGuardChange
+                                    )
                                 }
                             }
 
                             // Accordion 4: System & Support (expanded by default)
-                            Box(modifier = Modifier.dropDownReveal(4)) {
+                            Box(
+                                modifier = Modifier.parallaxDeckItem(
+                                    index = 3,
+                                    direction = subTabDirection,
+                                    triggerKey = subTabTriggerKey
+                                )
+                            ) {
                                 SettingsSectionCard(
                                     groupIcon = HyperIcons.GroupSystemSupport,
                                     title = stringResource(R.string.settings_group_system_support),
@@ -577,19 +590,6 @@ fun SettingsScreen(
             onDismiss = { hourPickerTarget = HourPickerTarget.NONE }
         )
     }
-
-    // [DEMO 2] Mandatory confirmation dialog explaining server-side game FPS caps require Root
-    if (showRefreshUnlockConfirmDialog) {
-        RefreshUnlockConfirmDialog(
-            onConfirm = {
-                showRefreshUnlockConfirmDialog = false
-                onRefreshUnlockChange(true)
-            },
-            onDismiss = {
-                showRefreshUnlockConfirmDialog = false
-            }
-        )
-    }
 }
 
 private fun openExternalUrl(context: Context, url: String) {
@@ -598,99 +598,6 @@ private fun openExternalUrl(context: Context, url: String) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-    }
-}
-
-// [DEMO 2] Sculpted Ceramic confirmation dialog for 120Hz App & Game Unlock
-@Composable
-private fun RefreshUnlockConfirmDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = HyperPushTheme.colors
-    Dialog(onDismissRequest = onDismiss) {
-        HyperCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("dialog_120hz_confirm"),
-            cornerRadius = 26.dp,
-            contentPadding = PaddingValues(22.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SculptedIconWell(
-                    icon = HyperIcons.RefreshUnlock120Hz,
-                    active = true,
-                    size = 38.dp,
-                    iconSize = 18.dp
-                )
-                Text(
-                    text = stringResource(R.string.refresh_unlock_dialog_title),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.primaryText
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = stringResource(R.string.refresh_unlock_dialog_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.mutedText
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.subtleSurface)
-                        .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .testTag("btn_120hz_cancel"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.refresh_unlock_dialog_cancel),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = colors.primaryText
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.pillSelectedBg)
-                        .clickable(onClick = onConfirm)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .testTag("btn_120hz_enable"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.refresh_unlock_dialog_confirm),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = colors.pillSelectedText
-                    )
-                }
-            }
-        }
     }
 }
 

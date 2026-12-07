@@ -79,6 +79,8 @@ class HeartbeatReceiver : BroadcastReceiver() {
             prefs.setLowBatteryPaused(false)
         }
 
+        if (!isDeviceOnline(appContext)) return
+
         val pendingResult = goAsync()
         val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val wakeLock = powerManager?.newWakeLock(
@@ -107,6 +109,13 @@ class HeartbeatReceiver : BroadcastReceiver() {
         const val ACTION_HEARTBEAT_TICK = "com.hyperpush.app.action.HEARTBEAT_TICK"
         const val ACTION_HEARTBEAT_ALARM = "com.example.hyperpush.ACTION_HEARTBEAT_ALARM"
         private const val REQUEST_CODE_HEARTBEAT = 4204
+
+        fun isDeviceOnline(context: Context): Boolean {
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+            val active = cm.activeNetwork ?: return false
+            val caps = runCatching { cm.getNetworkCapabilities(active) }.getOrNull() ?: return false
+            return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
 
         fun isLowBatteryUnplugged(
             context: Context,

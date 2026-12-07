@@ -3,8 +3,10 @@ package com.example.ui.components
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,7 +37,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlin.math.min
 
 enum class SculptedStyle {
@@ -317,25 +318,35 @@ fun Modifier.sculptedCard(
     }
 }
 
+private val ParallaxDeckEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
 /**
- * Up-to-down staggered drop-down reveal animation using translationY ONLY (never alpha < 1f)
- * so sculpted BlurMaskFilter shadows stay 100% crisp with zero square clipping at 120fps.
+ * 0ms-Delay True Parallax Deck transition modifier using pure translationX with clip = false
+ * and zero alpha animation so sculpted BlurMaskFilter shadows stay 100% intact with zero
+ * square clipping at 120fps.
  */
-fun Modifier.dropDownReveal(index: Int): Modifier = composed {
-    val offsetDp = remember { Animatable(-18f) }
-    LaunchedEffect(Unit) {
-        val staggerMs = index.coerceIn(0, 5) * 30L
-        if (staggerMs > 0L) delay(staggerMs)
+fun Modifier.parallaxDeckItem(
+    index: Int,
+    direction: Int = 1,
+    triggerKey: Any = Unit
+): Modifier = composed {
+    val clampedIndex = index.coerceIn(0, 6)
+    val startOffsetDp = (22f + clampedIndex * 16f) * if (direction >= 0) 1f else -1f
+    val offsetDp = remember(triggerKey) { Animatable(startOffsetDp) }
+    LaunchedEffect(triggerKey) {
+        offsetDp.snapTo(startOffsetDp)
         offsetDp.animateTo(
             targetValue = 0f,
-            animationSpec = spring(
-                dampingRatio = 0.78f,
-                stiffness = 340f
+            animationSpec = tween(
+                durationMillis = 260,
+                delayMillis = 0,
+                easing = ParallaxDeckEasing
             )
         )
     }
     this.graphicsLayer {
-        translationY = offsetDp.value.dp.toPx()
+        translationX = offsetDp.value.dp.toPx()
+        clip = false
     }
 }
 

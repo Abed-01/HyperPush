@@ -193,9 +193,6 @@ data class HyperPushUiState(
     val smsOtpAutoFillEnabled: Boolean = true,
     val autoReapplyOnShizuku: Boolean = true,
     val contactsSyncGuardEnabled: Boolean = true,
-    // [DEMO 2] 120Hz App & Game Unlock state
-    val refreshUnlockEnabled: Boolean = false,
-    val refreshUnlockApps: Set<String> = emptySet(),
     // [DEMO 4] Silence Chinese Spam state
     val silenceCnSpamEnabled: Boolean = false,
     // [DEMO 7] Fix Link Hijack state
@@ -213,6 +210,7 @@ data class HyperPushUiState(
     val hasAlternativeKeyboard: Boolean = false,
     val disableAppStandbyEnabled: Boolean = true,
     val bypassPhantomKillerEnabled: Boolean = true,
+    val idleScanGuardEnabled: Boolean = false,
     val screenOffPushCountToday: Int = 0,
     val isNotificationListenerEnabled: Boolean = false,
     val savedCleanedBloatPackages: Set<String> = emptySet(),
@@ -328,8 +326,6 @@ data class HyperPushUiState(
         FeaturePickerType.ANTI_FREEZE -> antiFreezeApps
         FeaturePickerType.CLOUD_BACKUP -> cloudBackupApps
         FeaturePickerType.CONTACTS_GUARD -> contactsGuardApps
-        // [DEMO 2] 120Hz App & Game Unlock selection
-        FeaturePickerType.REFRESH_UNLOCK_120HZ -> refreshUnlockApps
     }
 }
 
@@ -377,9 +373,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
             autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
             contactsSyncGuardEnabled = preferences.isContactsSyncGuardEnabled(),
-            // [DEMO 2]
-            refreshUnlockEnabled = preferences.isRefreshUnlockEnabled(),
-            refreshUnlockApps = preferences.getRefreshUnlockApps(),
             // [DEMO 4]
             silenceCnSpamEnabled = preferences.isSilenceCnSpamEnabled(),
             // [DEMO 7]
@@ -391,6 +384,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             contactsGuardApps = preferences.getContactsGuardApps(),
             disableAppStandbyEnabled = preferences.isDisableAppStandbyEnabled(),
             bypassPhantomKillerEnabled = preferences.isBypassPhantomKillerEnabled(),
+            idleScanGuardEnabled = preferences.isIdleScanGuardEnabled(),
             screenOffPushCountToday = preferences.getScreenOffPushCountToday(),
             isNotificationListenerEnabled = PushNotificationListener.isNotificationAccessGranted(appContext),
             savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
@@ -1005,21 +999,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
             }
-            // [DEMO 2] 120Hz App & Game Unlock per-app/game selection
-            FeaturePickerType.REFRESH_UNLOCK_120HZ -> {
-                val previousKeys = _uiState.value.refreshUnlockApps
-                preferences.setRefreshUnlockApps(selectedKeys)
-                _uiState.update { it.copy(refreshUnlockApps = selectedKeys) }
-                if (_uiState.value.refreshUnlockEnabled) {
-                    runEngineTask {
-                        engineController.applyRefreshUnlock120Hz(
-                            enabled = true,
-                            selectedAppKeys = selectedKeys,
-                            previousAppKeys = previousKeys
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -1333,19 +1312,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // [DEMO 2] 120Hz App & Game Unlock toggle handler
-    fun setRefreshUnlockEnabled(enabled: Boolean) {
-        markCustomProfile()
-        preferences.setRefreshUnlockEnabled(enabled)
-        _uiState.update { it.copy(refreshUnlockEnabled = enabled) }
-        runEngineTask {
-            engineController.applyRefreshUnlock120Hz(
-                enabled = enabled,
-                selectedAppKeys = _uiState.value.refreshUnlockApps
-            )
-        }
-    }
-
     // [DEMO 4] Silence Chinese Spam toggle handler
     fun setSilenceCnSpamEnabled(enabled: Boolean) {
         markCustomProfile()
@@ -1381,6 +1347,15 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(bypassPhantomKillerEnabled = enabled) }
         runEngineTask {
             engineController.applyBypassPhantomKillerToggle(enabled)
+        }
+    }
+
+    fun setIdleScanGuardEnabled(enabled: Boolean) {
+        markCustomProfile()
+        preferences.setIdleScanGuardEnabled(enabled)
+        _uiState.update { it.copy(idleScanGuardEnabled = enabled) }
+        runEngineTask {
+            engineController.applyIdleScanGuardToggle(enabled)
         }
     }
 
@@ -1453,8 +1428,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 smsOtpAutoFillEnabled = preferences.isSmsOtpAutoFillEnabled(),
                 autoReapplyOnShizuku = preferences.isAutoReapplyOnShizuku(),
                 contactsSyncGuardEnabled = preferences.isContactsSyncGuardEnabled(),
-                refreshUnlockEnabled = preferences.isRefreshUnlockEnabled(),
-                refreshUnlockApps = preferences.getRefreshUnlockApps(),
                 silenceCnSpamEnabled = preferences.isSilenceCnSpamEnabled(),
                 fixLinkHijackEnabled = preferences.isFixLinkHijackEnabled(),
                 downloadGuardApps = preferences.getDownloadGuardApps(),
@@ -1464,6 +1437,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 contactsGuardApps = preferences.getContactsGuardApps(),
                 disableAppStandbyEnabled = preferences.isDisableAppStandbyEnabled(),
                 bypassPhantomKillerEnabled = preferences.isBypassPhantomKillerEnabled(),
+                idleScanGuardEnabled = preferences.isIdleScanGuardEnabled(),
                 savedCleanedBloatPackages = preferences.getSavedCleanedBloatPackages(),
                 activeProfileId = preferences.getActiveProfileId(),
                 lowBatteryThreshold = preferences.getLowBatteryThreshold()

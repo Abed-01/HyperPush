@@ -65,7 +65,7 @@ import com.example.ui.components.MonochromeSwitch
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.components.bouncyPillPress
-import com.example.ui.components.dropDownReveal
+import com.example.ui.components.parallaxDeckItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 
@@ -80,6 +80,8 @@ fun AppsGuardScreen(
     onAcceptSuggestedApp: (String) -> Unit,
     onDismissSuggestedApp: (String) -> Unit,
     contentPadding: PaddingValues,
+    parallaxDirection: Int = 1,
+    parallaxTriggerKey: Any = Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
@@ -134,7 +136,11 @@ fun AppsGuardScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .dropDownReveal(0)
+                    .parallaxDeckItem(
+                        index = 0,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
                     .padding(top = 4.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -235,7 +241,11 @@ fun AppsGuardScreen(
                 HyperCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .dropDownReveal(1),
+                        .parallaxDeckItem(
+                            index = 1,
+                            direction = parallaxDirection,
+                            triggerKey = parallaxTriggerKey
+                        ),
                     contentPadding = PaddingValues(vertical = 40.dp, horizontal = 20.dp)
                 ) {
                     Column(
@@ -262,7 +272,11 @@ fun AppsGuardScreen(
                 HyperCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .dropDownReveal(1),
+                        .parallaxDeckItem(
+                            index = 1,
+                            direction = parallaxDirection,
+                            triggerKey = parallaxTriggerKey
+                        ),
                     contentPadding = PaddingValues(vertical = 36.dp, horizontal = 20.dp)
                 ) {
                     Column(
@@ -310,7 +324,11 @@ fun AppsGuardScreen(
                     null
                 }
                 val revealModifier = if (index < 6) {
-                    Modifier.dropDownReveal((index + 1).coerceAtMost(5))
+                    Modifier.parallaxDeckItem(
+                        index = (index + 1).coerceAtMost(5),
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
                 } else {
                     Modifier
                 }

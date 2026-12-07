@@ -14,12 +14,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -153,10 +157,20 @@ private fun HyperPushAppShell(
     val context = LocalContext.current
 
     var selectedTab by rememberSaveable { mutableStateOf(HyperTab.HOME) }
+    var navDirection by remember { mutableIntStateOf(1) }
+    var navTriggerKey by remember { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDebloaterSheet by remember { mutableStateOf(false) }
     var activeFeaturePicker by remember { mutableStateOf<FeaturePickerType?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun selectTab(target: HyperTab) {
+        if (target != selectedTab) {
+            navDirection = if (target.ordinal > selectedTab.ordinal) 1 else -1
+            navTriggerKey += 1
+            selectedTab = target
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -219,7 +233,7 @@ private fun HyperPushAppShell(
     }
 
     BackHandler(enabled = !showSettings && selectedTab != HyperTab.HOME) {
-        selectedTab = HyperTab.HOME
+        selectTab(HyperTab.HOME)
     }
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -261,8 +275,6 @@ private fun HyperPushAppShell(
                         onCloudBackupSyncChange = viewModel::setCloudBackupSyncEnabled,
                         onGboardInPasswordsChange = viewModel::setGboardInPasswordsEnabled,
                         onSmsOtpAutoFillChange = viewModel::setSmsOtpAutoFillEnabled,
-                        // [DEMO 2]
-                        onRefreshUnlockChange = viewModel::setRefreshUnlockEnabled,
                         // [DEMO 4]
                         onSilenceCnSpamChange = viewModel::setSilenceCnSpamEnabled,
                         // [DEMO 7]
@@ -276,6 +288,7 @@ private fun HyperPushAppShell(
                         onDozeModeTypeChange = viewModel::setDozeModeType,
                         onDisableAppStandbyChange = viewModel::setDisableAppStandbyEnabled,
                         onBypassPhantomKillerChange = viewModel::setBypassPhantomKillerEnabled,
+                        onIdleScanGuardChange = viewModel::setIdleScanGuardEnabled,
                         onHeartbeatPingChange = { enabled ->
                             if (enabled && uiState.isEngineActive) {
                                 runWithNotificationPermissionCheck {
@@ -297,101 +310,116 @@ private fun HyperPushAppShell(
                         contentPadding = screenContentPadding
                     )
                 } else {
-                    when (selectedTab) {
-                        HyperTab.HOME -> {
-                            HomeScreen(
-                                uiState = uiState,
-                                onToggleTheme = viewModel::toggleTheme,
-                                onOpenSettings = { showSettings = true },
-                                onShizukuAction = { state ->
-                                    when (state) {
-                                        ShizukuState.NOT_INSTALLED ->
-                                            ShizukuHelper.openDownloadShizuku(context)
-                                        ShizukuState.STOPPED ->
-                                            ShizukuHelper.openShizukuApp(context)
-                                        ShizukuState.NO_PERMISSION ->
-                                            ShizukuHelper.requestShizukuPermission()
-                                        ShizukuState.LINKED -> Unit
-                                    }
-                                },
-                                onToggleEngineActive = {
-                                    val willActivate = !uiState.isEngineActive
-                                    val needsNotif = willActivate &&
-                                        (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m)
-                                    if (needsNotif) {
-                                        runWithNotificationPermissionCheck {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            (EnterTransition.None togetherWith ExitTransition.None)
+                                .using(SizeTransform(clip = false))
+                        },
+                        label = "main_tab_parallax_swap"
+                    ) { tab ->
+                        when (tab) {
+                            HyperTab.HOME -> {
+                                HomeScreen(
+                                    uiState = uiState,
+                                    onToggleTheme = viewModel::toggleTheme,
+                                    onOpenSettings = { showSettings = true },
+                                    onShizukuAction = { state ->
+                                        when (state) {
+                                            ShizukuState.NOT_INSTALLED ->
+                                                ShizukuHelper.openDownloadShizuku(context)
+                                            ShizukuState.STOPPED ->
+                                                ShizukuHelper.openShizukuApp(context)
+                                            ShizukuState.NO_PERMISSION ->
+                                                ShizukuHelper.requestShizukuPermission()
+                                            ShizukuState.LINKED -> Unit
+                                        }
+                                    },
+                                    onToggleEngineActive = {
+                                        val willActivate = !uiState.isEngineActive
+                                        val needsNotif = willActivate &&
+                                            (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m)
+                                        if (needsNotif) {
+                                            runWithNotificationPermissionCheck {
+                                                viewModel.toggleEngineActive()
+                                            }
+                                        } else {
                                             viewModel.toggleEngineActive()
                                         }
-                                    } else {
-                                        viewModel.toggleEngineActive()
-                                    }
-                                },
-                                onSelectPushMode = { mode ->
-                                    val needsNotif = mode == PushMode.NORMAL && uiState.isEngineActive
-                                    if (needsNotif) {
-                                        runWithNotificationPermissionCheck {
+                                    },
+                                    onSelectPushMode = { mode ->
+                                        val needsNotif = mode == PushMode.NORMAL && uiState.isEngineActive
+                                        if (needsNotif) {
+                                            runWithNotificationPermissionCheck {
+                                                viewModel.selectPushMode(mode)
+                                            }
+                                        } else {
                                             viewModel.selectPushMode(mode)
                                         }
-                                    } else {
-                                        viewModel.selectPushMode(mode)
-                                    }
-                                },
-                                onNavigateToApps = { selectedTab = HyperTab.APPS },
-                                onCheckFcmPort = viewModel::checkFcmPortReachability,
-                                onProbeLatencyNow = { viewModel.probeFcmLatencyNow(logToConsole = true) },
-                                onSelectSmartProfile = viewModel::selectSmartProfile,
-                                onSelectCustomProfile = viewModel::selectCustomProfile,
-                                onRunEngineNow = {
-                                    if (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m) {
-                                        runWithNotificationPermissionCheck {
+                                    },
+                                    onNavigateToApps = { selectTab(HyperTab.APPS) },
+                                    onCheckFcmPort = viewModel::checkFcmPortReachability,
+                                    onProbeLatencyNow = { viewModel.probeFcmLatencyNow(logToConsole = true) },
+                                    onSelectSmartProfile = viewModel::selectSmartProfile,
+                                    onSelectCustomProfile = viewModel::selectCustomProfile,
+                                    onRunEngineNow = {
+                                        if (uiState.pushMode == PushMode.NORMAL || uiState.heartbeatPing4m) {
+                                            runWithNotificationPermissionCheck {
+                                                viewModel.runDiagnosticsNow()
+                                            }
+                                        } else {
                                             viewModel.runDiagnosticsNow()
                                         }
-                                    } else {
-                                        viewModel.runDiagnosticsNow()
-                                    }
-                                },
-                                contentPadding = screenContentPadding
-                            )
-                        }
+                                    },
+                                    contentPadding = screenContentPadding,
+                                    parallaxDirection = navDirection,
+                                    parallaxTriggerKey = navTriggerKey
+                                )
+                            }
 
-                        HyperTab.APPS -> {
-                            AppsGuardScreen(
-                                uiState = uiState,
-                                onSearchQueryChange = viewModel::updateSearchQuery,
-                                onFilterChange = viewModel::selectAppsFilter,
-                                onToggleAppProtected = viewModel::toggleAppProtected,
-                                onApplyPreset = viewModel::applyPresetCategory,
-                                onApplyAllClick = viewModel::applyAllProtectedApps,
-                                onAcceptSuggestedApp = viewModel::acceptSuggestedApp,
-                                onDismissSuggestedApp = viewModel::dismissSuggestedApp,
-                                contentPadding = screenContentPadding
-                            )
-                        }
+                            HyperTab.APPS -> {
+                                AppsGuardScreen(
+                                    uiState = uiState,
+                                    onSearchQueryChange = viewModel::updateSearchQuery,
+                                    onFilterChange = viewModel::selectAppsFilter,
+                                    onToggleAppProtected = viewModel::toggleAppProtected,
+                                    onApplyPreset = viewModel::applyPresetCategory,
+                                    onApplyAllClick = viewModel::applyAllProtectedApps,
+                                    onAcceptSuggestedApp = viewModel::acceptSuggestedApp,
+                                    onDismissSuggestedApp = viewModel::dismissSuggestedApp,
+                                    contentPadding = screenContentPadding,
+                                    parallaxDirection = navDirection,
+                                    parallaxTriggerKey = navTriggerKey
+                                )
+                            }
 
-                        HyperTab.MONITOR -> {
-                            MonitorScreen(
-                                uiState = uiState,
-                                onToggleTheme = viewModel::toggleTheme,
-                                onOpenSettings = { showSettings = true },
-                                onOptimizeGlobalReadiness = viewModel::optimizeGlobalReadiness,
-                                onOpenAutostart = {
-                                    HyperOsIntentHelper.openAutostartSettings(context)
-                                },
-                                onOpenBatteryNoRestrictions = {
-                                    HyperOsIntentHelper.openBatteryNoRestrictions(context)
-                                },
-                                onOpenSleepStandby = {
-                                    HyperOsIntentHelper.openSleepStandbySettings(context)
-                                },
-                                onOpenNotificationHistory = {
-                                    HyperOsIntentHelper.openNotificationListenerSettings(context)
-                                },
-                                onOpenDefaultApps = {
-                                    HyperOsIntentHelper.openDefaultAppsSettings(context)
-                                },
-                                onRunPushDiagnostic = viewModel::runPushStackDiagnostic,
-                                contentPadding = screenContentPadding
-                            )
+                            HyperTab.MONITOR -> {
+                                MonitorScreen(
+                                    uiState = uiState,
+                                    onToggleTheme = viewModel::toggleTheme,
+                                    onOpenSettings = { showSettings = true },
+                                    onOptimizeGlobalReadiness = viewModel::optimizeGlobalReadiness,
+                                    onOpenAutostart = {
+                                        HyperOsIntentHelper.openAutostartSettings(context)
+                                    },
+                                    onOpenBatteryNoRestrictions = {
+                                        HyperOsIntentHelper.openBatteryNoRestrictions(context)
+                                    },
+                                    onOpenSleepStandby = {
+                                        HyperOsIntentHelper.openSleepStandbySettings(context)
+                                    },
+                                    onOpenNotificationHistory = {
+                                        HyperOsIntentHelper.openNotificationListenerSettings(context)
+                                    },
+                                    onOpenDefaultApps = {
+                                        HyperOsIntentHelper.openDefaultAppsSettings(context)
+                                    },
+                                    onRunPushDiagnostic = viewModel::runPushStackDiagnostic,
+                                    contentPadding = screenContentPadding,
+                                    parallaxDirection = navDirection,
+                                    parallaxTriggerKey = navTriggerKey
+                                )
+                            }
                         }
                     }
                 }
@@ -401,13 +429,13 @@ private fun HyperPushAppShell(
         // Sculpted Ceramic White / Obsidian Black Floating Dock with Icon + Text Labels
         AnimatedVisibility(
             visible = !showSettings,
-            enter = fadeIn(tween(150)) + slideInVertically { it / 2 },
-            exit = fadeOut(tween(120)) + slideOutVertically { it / 2 },
+            enter = slideInVertically(tween(220)) { it },
+            exit = slideOutVertically(tween(180)) { it },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             HyperBottomNavBar(
                 selectedTab = selectedTab,
-                onTabSelected = { selectedTab = it }
+                onTabSelected = ::selectTab
             )
         }
     }

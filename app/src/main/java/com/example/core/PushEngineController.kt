@@ -197,13 +197,10 @@ class PushEngineController(
             ShizukuShellExecutor.applyBypassPhantomKiller(true, preferences)
         }
 
-        // [DEMO 2] Re-apply 120Hz App & Game Unlock on Shizuku start
-        if (preferences.isRefreshUnlockEnabled()) {
-            applyRefreshUnlock120Hz(
-                enabled = true,
-                selectedAppKeys = preferences.getRefreshUnlockApps()
-            )
+        if (preferences.isIdleScanGuardEnabled()) {
+            applyIdleScanGuardToggle(enabled = true)
         }
+
         // [DEMO 4] Re-apply Silence Chinese Spam on Shizuku start
         if (preferences.isSilenceCnSpamEnabled()) {
             applySilenceChineseSpam(enabled = true)
@@ -563,85 +560,25 @@ class PushEngineController(
             )
         }
 
-    // [DEMO 2] Dedicated modular method for 120Hz App & Game Unlock via Shizuku
-    suspend fun applyRefreshUnlock120Hz(
-        enabled: Boolean,
-        selectedAppKeys: Set<String>,
-        previousAppKeys: Set<String> = emptySet()
-    ): EngineActionResult = withContext(Dispatchers.IO) {
-        if (!ShizukuShellExecutor.isShizukuReady()) {
-            return@withContext EngineActionResult(
-                success = false,
-                summary = "Shizuku not linked • Cannot apply 120Hz unlock",
-                dozeStatusLabel = preferences.getDozeStatusLabel()
-            )
-        }
-
-        if (enabled) {
-            val peakRes = ShizukuShellExecutor.exec("settings put system peak_refresh_rate 120", preferences)
-            val userRes = ShizukuShellExecutor.exec("settings put system user_refresh_rate 120", preferences)
-            val minRes = ShizukuShellExecutor.exec("settings put system min_refresh_rate 120", preferences)
-            val sysOk = peakRes.success || userRes.success || minRes.success
-
-            // Reset removed apps back to standard mode & remove game_overlay override
-            val removedKeys = previousAppKeys - selectedAppKeys
-            for (rawKey in removedKeys) {
-                val (_, pkg) = AppTargetKey.parse(rawKey)
-                ShizukuShellExecutor.exec("cmd game mode standard $pkg", preferences)
-                ShizukuShellExecutor.exec("device_config delete game_overlay $pkg", preferences)
-            }
-
-            // Force Android Game Mode Performance + 120fps game_overlay for every selected app
-            var appliedApps = 0
-            for (rawKey in selectedAppKeys) {
-                val (_, pkg) = AppTargetKey.parse(rawKey)
-                val gameModeRes = ShizukuShellExecutor.exec("cmd game mode performance $pkg", preferences)
-                val overlayRes = ShizukuShellExecutor.exec(
-                    "device_config put game_overlay $pkg mode=2,fps=120:mode=3,fps=60",
-                    preferences
+    suspend fun applyIdleScanGuardToggle(enabled: Boolean): EngineActionResult =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShellExecutor.isShizukuReady()) {
+                return@withContext EngineActionResult(
+                    success = false,
+                    summary = "Shizuku not linked • Cannot update Idle Scan Guard",
+                    dozeStatusLabel = preferences.getDozeStatusLabel()
                 )
-                if (gameModeRes.success || overlayRes.success) {
-                    appliedApps++
-                }
             }
-
-            val overallSuccess = sysOk || appliedApps > 0
-            val summaryText = when {
-                !overallSuccess -> "120Hz unlock command failed on this ROM"
-                selectedAppKeys.isEmpty() -> "120Hz system refresh rate active"
-                else -> "120Hz Unlock active ($appliedApps/${selectedAppKeys.size} apps in Performance mode)"
-            }
-
+            val value = if (enabled) "0" else "1"
+            val wifiRes = ShizukuShellExecutor.exec("settings put global wifi_scan_always_enabled $value", preferences)
+            val bleRes = ShizukuShellExecutor.exec("settings put global ble_scan_always_enabled $value", preferences)
+            val ok = wifiRes.success || bleRes.success
             EngineActionResult(
-                success = overallSuccess,
-                summary = summaryText,
-                dozeStatusLabel = refreshDozeStatusIfLinked()
-            )
-        } else {
-            // Clean adaptive restore
-            val delMinRes = ShizukuShellExecutor.exec("settings delete system min_refresh_rate", preferences)
-            val peakRes = ShizukuShellExecutor.exec("settings put system peak_refresh_rate 120", preferences)
-            val userRes = ShizukuShellExecutor.exec("settings put system user_refresh_rate 120", preferences)
-
-            val allToReset = selectedAppKeys + previousAppKeys
-            var resetApps = 0
-            for (rawKey in allToReset) {
-                val (_, pkg) = AppTargetKey.parse(rawKey)
-                val modeRes = ShizukuShellExecutor.exec("cmd game mode standard $pkg", preferences)
-                val overlayRes = ShizukuShellExecutor.exec("device_config delete game_overlay $pkg", preferences)
-                if (modeRes.success || overlayRes.success) {
-                    resetApps++
-                }
-            }
-
-            val restoreOk = delMinRes.success || peakRes.success || userRes.success || resetApps > 0
-            EngineActionResult(
-                success = restoreOk,
-                summary = "120Hz Unlock disabled • Adaptive refresh rate restored",
+                success = ok,
+                summary = if (enabled) "Idle Scan Guard enabled (Wi-Fi & BLE background scans off)" else "Idle Scan Guard restored to default",
                 dozeStatusLabel = refreshDozeStatusIfLinked()
             )
         }
-    }
 
     // [DEMO 4] Dedicated modular method for Silencing Chinese ROM System Spam Notifications via Shizuku
     suspend fun applySilenceChineseSpam(enabled: Boolean): EngineActionResult =

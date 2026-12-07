@@ -109,7 +109,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.mutableStateOf
 import com.example.ui.components.bouncyPillPress
-import com.example.ui.components.dropDownReveal
+import com.example.ui.components.parallaxDeckItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HeroPillSurface
 import com.example.ui.theme.HeroTextMuted
@@ -136,6 +136,8 @@ fun HomeScreen(
     onSelectCustomProfile: () -> Unit,
     onRunEngineNow: () -> Unit,
     contentPadding: PaddingValues,
+    parallaxDirection: Int = 1,
+    parallaxTriggerKey: Any = Unit,
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(Unit) {
@@ -177,7 +179,15 @@ fun HomeScreen(
         }
 
         item(key = "hero_card") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(0)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 0,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 ObsidianHeroCard(
                     isEngineActive = uiState.isEngineActive,
                     pushMode = uiState.pushMode,
@@ -193,7 +203,15 @@ fun HomeScreen(
         }
 
         item(key = "smart_profiles_strip") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 1,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 SmartProfileSelectorStrip(
                     activeProfile = uiState.activeSmartProfile,
                     onSelectProfile = onSelectSmartProfile,
@@ -203,7 +221,15 @@ fun HomeScreen(
         }
 
         item(key = "bento_row") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(2)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 2,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 BentoMetricsRow(
                     fcmBars = uiState.fcmPulseBars,
                     heartbeatIntervalMinutes = uiState.heartbeatIntervalMinutes,
@@ -215,7 +241,15 @@ fun HomeScreen(
         }
 
         item(key = "protected_apps_preview") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(3)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 3,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 ProtectedAppsPreviewCard(
                     previewApps = uiState.protectedPreviewApps,
                     totalProtectedCount = uiState.activeProtectedCount,
@@ -235,7 +269,11 @@ fun HomeScreen(
                 logs = uiState.recentCommandLogs,
                 isExecuting = uiState.isExecutingEngine,
                 onRunNowClick = onRunEngineNow,
-                modifier = Modifier.dropDownReveal(4)
+                modifier = Modifier.parallaxDeckItem(
+                    index = 4,
+                    direction = parallaxDirection,
+                    triggerKey = parallaxTriggerKey
+                )
             )
         }
     }

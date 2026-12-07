@@ -137,21 +137,6 @@ class HyperPushPreferences(context: Context) {
     fun setContactsSyncGuardEnabled(enabled: Boolean) =
         prefs.edit().putBoolean(KEY_CONTACTS_SYNC_GUARD, enabled).apply()
 
-    // [DEMO 2] 120Hz App & Game Unlock
-    fun isRefreshUnlockEnabled(): Boolean = prefs.getBoolean(KEY_REFRESH_UNLOCK_120HZ, false)
-    fun setRefreshUnlockEnabled(enabled: Boolean) =
-        prefs.edit().putBoolean(KEY_REFRESH_UNLOCK_120HZ, enabled).apply()
-
-    fun getRefreshUnlockApps(): Set<String> {
-        val raw = prefs.getStringSet(KEY_REFRESH_UNLOCK_APPS, emptySet()) ?: emptySet()
-        return raw.map { AppTargetKey.normalize(it) }.toSet()
-    }
-
-    fun setRefreshUnlockApps(keys: Set<String>) {
-        val normalized = keys.map { AppTargetKey.normalize(it) }.toSet()
-        prefs.edit().putStringSet(KEY_REFRESH_UNLOCK_APPS, normalized).apply()
-    }
-
     // [DEMO 4] Silence Chinese Spam
     fun isSilenceCnSpamEnabled(): Boolean = prefs.getBoolean(KEY_SILENCE_CN_SPAM, false)
     fun setSilenceCnSpamEnabled(enabled: Boolean) =
@@ -182,6 +167,10 @@ class HyperPushPreferences(context: Context) {
     fun isBypassPhantomKillerEnabled(): Boolean = prefs.getBoolean(KEY_BYPASS_PHANTOM_KILLER, false)
     fun setBypassPhantomKillerEnabled(enabled: Boolean) =
         prefs.edit().putBoolean(KEY_BYPASS_PHANTOM_KILLER, enabled).apply()
+
+    fun isIdleScanGuardEnabled(): Boolean = prefs.getBoolean(KEY_IDLE_SCAN_GUARD, false)
+    fun setIdleScanGuardEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean(KEY_IDLE_SCAN_GUARD, enabled).apply()
 
     // Night Doze Sleep Schedule & Low-Battery Guard
     fun isSleepScheduleEnabled(): Boolean = prefs.getBoolean(KEY_SLEEP_SCHEDULE_ENABLED, false)
@@ -520,13 +509,12 @@ class HyperPushPreferences(context: Context) {
             put(KEY_GBOARD_IN_PASSWORDS, isGboardInPasswordsEnabled())
             put(KEY_SMS_OTP_AUTOFILL, isSmsOtpAutoFillEnabled())
             put(KEY_CONTACTS_SYNC_GUARD, isContactsSyncGuardEnabled())
-            put(KEY_REFRESH_UNLOCK_120HZ, isRefreshUnlockEnabled())
-            put(KEY_REFRESH_UNLOCK_APPS, JSONArray(getRefreshUnlockApps().toList()))
             put(KEY_SILENCE_CN_SPAM, isSilenceCnSpamEnabled())
             put(KEY_FIX_LINK_HIJACK, isFixLinkHijackEnabled())
             put(KEY_AUTO_REAPPLY_SHIZUKU, isAutoReapplyOnShizuku())
             put(KEY_DISABLE_APP_STANDBY, isDisableAppStandbyEnabled())
             put(KEY_BYPASS_PHANTOM_KILLER, isBypassPhantomKillerEnabled())
+            put(KEY_IDLE_SCAN_GUARD, isIdleScanGuardEnabled())
             put(KEY_SLEEP_SCHEDULE_ENABLED, isSleepScheduleEnabled())
             put(KEY_SLEEP_START_HOUR, getSleepStartHour())
             put(KEY_SLEEP_END_HOUR, getSleepEndHour())
@@ -564,20 +552,12 @@ class HyperPushPreferences(context: Context) {
             setGboardInPasswordsEnabled(root.optBoolean(KEY_GBOARD_IN_PASSWORDS, isGboardInPasswordsEnabled()))
             setSmsOtpAutoFillEnabled(root.optBoolean(KEY_SMS_OTP_AUTOFILL, isSmsOtpAutoFillEnabled()))
             setContactsSyncGuardEnabled(root.optBoolean(KEY_CONTACTS_SYNC_GUARD, isContactsSyncGuardEnabled()))
-            setRefreshUnlockEnabled(root.optBoolean(KEY_REFRESH_UNLOCK_120HZ, isRefreshUnlockEnabled()))
-            root.optJSONArray(KEY_REFRESH_UNLOCK_APPS)?.let { arr ->
-                val set = mutableSetOf<String>()
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i)
-                    if (v.isNotBlank()) set.add(AppTargetKey.normalize(v))
-                }
-                setRefreshUnlockApps(set)
-            }
             setSilenceCnSpamEnabled(root.optBoolean(KEY_SILENCE_CN_SPAM, isSilenceCnSpamEnabled()))
             setFixLinkHijackEnabled(root.optBoolean(KEY_FIX_LINK_HIJACK, isFixLinkHijackEnabled()))
             setAutoReapplyOnShizuku(root.optBoolean(KEY_AUTO_REAPPLY_SHIZUKU, isAutoReapplyOnShizuku()))
             setDisableAppStandbyEnabled(root.optBoolean(KEY_DISABLE_APP_STANDBY, isDisableAppStandbyEnabled()))
             setBypassPhantomKillerEnabled(root.optBoolean(KEY_BYPASS_PHANTOM_KILLER, isBypassPhantomKillerEnabled()))
+            setIdleScanGuardEnabled(root.optBoolean(KEY_IDLE_SCAN_GUARD, isIdleScanGuardEnabled()))
             setSleepScheduleEnabled(root.optBoolean(KEY_SLEEP_SCHEDULE_ENABLED, isSleepScheduleEnabled()))
             setSleepStartHour(root.optInt(KEY_SLEEP_START_HOUR, getSleepStartHour()))
             setSleepEndHour(root.optInt(KEY_SLEEP_END_HOUR, getSleepEndHour()))
@@ -621,10 +601,6 @@ class HyperPushPreferences(context: Context) {
         const val KEY_SMS_OTP_AUTOFILL = "sms_otp_autofill_enabled"
         const val KEY_CONTACTS_SYNC_GUARD = "contacts_sync_guard_enabled"
 
-        // [DEMO 2] 120Hz App & Game Unlock preference keys
-        const val KEY_REFRESH_UNLOCK_120HZ = "refresh_unlock_120hz_enabled"
-        const val KEY_REFRESH_UNLOCK_APPS = "refresh_unlock_120hz_apps"
-
         // [DEMO 4] Silence Chinese Spam preference key
         const val KEY_SILENCE_CN_SPAM = "silence_cn_spam_enabled"
 
@@ -636,6 +612,7 @@ class HyperPushPreferences(context: Context) {
         const val KEY_AUTO_REAPPLY_SHIZUKU = "auto_reapply_shizuku"
         const val KEY_DISABLE_APP_STANDBY = "disable_app_standby_enabled"
         const val KEY_BYPASS_PHANTOM_KILLER = "bypass_phantom_killer_enabled"
+        const val KEY_IDLE_SCAN_GUARD = "idle_scan_guard_enabled"
 
         const val KEY_SLEEP_SCHEDULE_ENABLED = "sleep_schedule_enabled"
         const val KEY_SLEEP_START_HOUR = "sleep_start_hour"

@@ -85,7 +85,7 @@ import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
 import com.example.ui.components.SetupCardShareSheet
 import com.example.ui.components.bouncyPillPress
-import com.example.ui.components.dropDownReveal
+import com.example.ui.components.parallaxDeckItem
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 import kotlin.math.roundToInt
@@ -109,6 +109,8 @@ fun MonitorScreen(
     onOpenDefaultApps: () -> Unit,
     onRunPushDiagnostic: () -> Unit,
     contentPadding: PaddingValues,
+    parallaxDirection: Int = 1,
+    parallaxTriggerKey: Any = Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
@@ -189,7 +191,15 @@ fun MonitorScreen(
         }
 
         item(key = "global_readiness_score") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(0)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 0,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 GlobalReadinessScoreCard(
                     scorePercent = uiState.readinessScorePercent,
                     checks = uiState.readinessChecks,
@@ -202,7 +212,15 @@ fun MonitorScreen(
         }
 
         item(key = "push_stack_diagnostic") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(1)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 1,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 PushStackDiagnosticCard(
                     diagnostic = uiState.pushDiagnostic,
                     fcmPort = uiState.fcmPort,
@@ -213,7 +231,15 @@ fun MonitorScreen(
         }
 
         item(key = "weekly_delivery_chart") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(2)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 2,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 WeeklyDeliveryChartCard(
                     points = uiState.weeklyDelivery,
                     isEngineActive = uiState.isEngineActive
@@ -222,7 +248,15 @@ fun MonitorScreen(
         }
 
         item(key = "hyperos_checklist") {
-            Box(modifier = Modifier.fillMaxWidth().dropDownReveal(3)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .parallaxDeckItem(
+                        index = 3,
+                        direction = parallaxDirection,
+                        triggerKey = parallaxTriggerKey
+                    )
+            ) {
                 SystemShortcutsCard(
                     romProfile = uiState.romProfile,
                     onOpenAutostart = onOpenAutostart,

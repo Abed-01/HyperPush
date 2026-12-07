@@ -23,6 +23,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.core.PushMode
 import com.example.data.HyperPushPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,8 @@ class HyperPushService : Service() {
     private var networkCallbackRegistered = false
     @Volatile
     private var lastTransport: ActiveTransport? = null
+    @Volatile
+    private var wasOffline: Boolean = false
     private var handoverHealJob: Job? = null
 
     private val handoverNetworkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -57,6 +60,15 @@ class HyperPushService : Service() {
             val cm = getSystemService(ConnectivityManager::class.java) ?: return
             val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: return
             handleNetworkTransportChange(caps)
+        }
+
+        override fun onLost(network: Network) {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            val activeCaps = cm.activeNetwork?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
+            if (activeCaps == null || !activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                wasOffline = true
+                lastTransport = null
+            }
         }
     }
 
@@ -138,6 +150,26 @@ class HyperPushService : Service() {
 
     private fun handleNetworkTransportChange(caps: NetworkCapabilities) {
         val current = detectTransport(caps) ?: return
+        if (wasOffline) {
+            wasOffline = false
+            lastTransport = current
+            val prefs = HyperPushPreferences(applicationContext)
+            if (!prefs.isEngineActive()) return
+            if (prefs.isSleepScheduleEnabled() && prefs.isSleepingNow()) return
+            if (prefs.isLowBatteryPauseEnabled() && prefs.isLowBatteryPaused()) return
+            if (prefs.getPushMode() == PushMode.NORMAL || prefs.isHeartbeatPing4m()) {
+                HeartbeatReceiver.scheduleNextHeartbeat(applicationContext)
+            }
+            handoverHealJob?.cancel()
+            handoverHealJob = serviceScope.launch {
+                delay(HANDOVER_HEAL_DELAY_MS)
+                HeartbeatReceiver.runSmart5228Watchdog(
+                    context = applicationContext,
+                    handoverDetail = "Online-Resume"
+                )
+            }
+            return
+        }
         val previous = lastTransport
         if (previous == null) {
             lastTransport = current

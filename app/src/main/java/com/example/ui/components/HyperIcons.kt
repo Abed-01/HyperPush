@@ -408,18 +408,6 @@ object HyperIcons {
         }
     }
 
-    // [DEMO 2] 120Hz App & Game Unlock icon — bold rounded speedometer / boost
-    val RefreshUnlock120Hz: ImageVector by lazy {
-        roundedStrokeIcon("RefreshUnlock120Hz", strokeWidth = 2.5f) {
-            moveTo(4.2f, 16.2f)
-            arcTo(8.2f, 8.2f, 0f, true, true, 19.8f, 16.2f)
-            moveTo(12f, 15.2f)
-            lineTo(16.4f, 10.2f)
-            moveTo(12f, 15.2f)
-            lineTo(12.1f, 15.2f)
-        }
-    }
-
     // [DEMO 4] Silence Chinese Spam icon — bold rounded mute / block circle
     val SilenceCnSpam: ImageVector by lazy {
         roundedStrokeIcon("SilenceCnSpam", strokeWidth = 2.5f) {
