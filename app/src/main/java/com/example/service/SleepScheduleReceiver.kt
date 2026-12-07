@@ -37,7 +37,7 @@ class SleepScheduleReceiver : BroadcastReceiver() {
                     ACTION_SLEEP_START -> {
                         if (prefs.isEngineActive()) {
                             prefs.setSleepingNow(true)
-                            HyperPushService.cancelHeartbeatAlarm(appContext)
+                            HeartbeatReceiver.cancelNextHeartbeat(appContext)
                             if (ShizukuShellExecutor.isShizukuReady()) {
                                 ShizukuShellExecutor.enableDoze(prefs)
                             }

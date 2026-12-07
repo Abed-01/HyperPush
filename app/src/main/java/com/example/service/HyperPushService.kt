@@ -64,7 +64,8 @@ class HyperPushService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            cancelHeartbeatAlarm(this)
+            HeartbeatReceiver.cancelNextHeartbeat(this)
+            cancelLegacyAlarm(this)
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
@@ -90,15 +91,20 @@ class HyperPushService : Service() {
         }
 
         registerHandoverCallback()
-        scheduleNextHeartbeatAlarm(this)
         return START_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopForegroundCompat()
+        stopSelf()
     }
 
     override fun onDestroy() {
         unregisterHandoverCallback()
         handoverHealJob?.cancel()
         serviceScope.cancel()
-        cancelHeartbeatAlarm(this)
+        HeartbeatReceiver.cancelNextHeartbeat(this)
+        cancelLegacyAlarm(this)
         super.onDestroy()
     }
 
@@ -280,7 +286,8 @@ class HyperPushService : Service() {
         }
 
         fun stop(context: Context) {
-            cancelHeartbeatAlarm(context)
+            HeartbeatReceiver.cancelNextHeartbeat(context)
+            cancelLegacyAlarm(context)
             runCatching {
                 val intent = Intent(context, HyperPushService::class.java).apply {
                     action = ACTION_STOP
@@ -289,53 +296,14 @@ class HyperPushService : Service() {
             }
         }
 
-        fun scheduleNextHeartbeatAlarm(context: Context) {
-            val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-            val intervalMinutes = HyperPushPreferences(context).getHeartbeatIntervalMinutes()
-            val triggerAt = SystemClock.elapsedRealtime() + intervalMinutes * 60_000L
-            val pendingIntent = heartbeatPendingIntent(context)
-
-            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
-            } else {
-                true
-            }
-
-            try {
-                if (canExact) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                        triggerAt,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                        triggerAt,
-                        pendingIntent
-                    )
-                }
-            } catch (_: SecurityException) {
-                runCatching {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                        triggerAt,
-                        pendingIntent
-                    )
-                }
-            } catch (_: Throwable) {
-                // Ignore alarm scheduling failures on restricted ROMs
-            }
-        }
-
-        fun cancelHeartbeatAlarm(context: Context) {
+        private fun cancelLegacyAlarm(context: Context) {
             val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
             runCatching {
-                alarmManager.cancel(heartbeatPendingIntent(context))
+                alarmManager.cancel(legacyHeartbeatPendingIntent(context))
             }
         }
 
-        private fun heartbeatPendingIntent(context: Context): PendingIntent {
+        private fun legacyHeartbeatPendingIntent(context: Context): PendingIntent {
             val intent = Intent(context, HeartbeatReceiver::class.java).apply {
                 action = HeartbeatReceiver.ACTION_HEARTBEAT_TICK
             }

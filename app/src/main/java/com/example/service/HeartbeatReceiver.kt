@@ -52,9 +52,8 @@ class HeartbeatReceiver : BroadcastReceiver() {
             return
         }
 
-        // Schedule next heartbeat cycle first
+        // Schedule next heartbeat cycle exclusively via HeartbeatReceiver
         scheduleNextHeartbeat(appContext)
-        HyperPushService.scheduleNextHeartbeatAlarm(appContext)
 
         // Respect Night Doze sleep window if enabled
         if (prefs.isSleepScheduleEnabled()) {

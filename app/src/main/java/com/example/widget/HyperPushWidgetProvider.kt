@@ -9,7 +9,6 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
-import com.example.core.PushEngineController
 import com.example.core.ShizukuShellExecutor
 import com.example.data.HyperPushPreferences
 import com.example.service.HeartbeatReceiver
@@ -17,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * [DEMO 7] 4x1 Ceramic / Obsidian Home-Screen Widget.
@@ -52,15 +52,16 @@ class HyperPushWidgetProvider : AppWidgetProvider() {
             val pendingResult = goAsync()
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 try {
-                    val prefs = HyperPushPreferences(appContext)
-                    HeartbeatReceiver.probeMtglSocketNow(appContext, prefs)
-                    if (prefs.isEngineActive() && ShizukuShellExecutor.isShizukuReady()) {
-                        ShizukuShellExecutor.healDriftedProtectedApps(
-                            context = appContext,
-                            protectedKeys = prefs.getProtectedApps(),
-                            preferences = prefs
-                        )
-                        PushEngineController(appContext, prefs).reapplyAllAfterBootOrToggle()
+                    withTimeoutOrNull(7_000L) {
+                        val prefs = HyperPushPreferences(appContext)
+                        HeartbeatReceiver.probeMtglSocketNow(appContext, prefs)
+                        if (prefs.isEngineActive() && ShizukuShellExecutor.isShizukuReady()) {
+                            ShizukuShellExecutor.healDriftedProtectedApps(
+                                context = appContext,
+                                protectedKeys = prefs.getProtectedApps(),
+                                preferences = prefs
+                            )
+                        }
                     }
                 } catch (_: Throwable) {
                     // Best-effort background heal & probe

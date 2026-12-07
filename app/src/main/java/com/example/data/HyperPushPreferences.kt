@@ -432,22 +432,22 @@ class HyperPushPreferences(context: Context) {
 
     // Pulse Cycles & 7-Day Delivery Telemetry
     fun getRecentPulseCycles(): List<Float> {
-        val raw = prefs.getString(KEY_PULSE_CYCLES, null) ?: return List(16) { 0.94f }
+        val raw = prefs.getString(KEY_PULSE_CYCLES, null) ?: return List(7) { 0.94f }
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
                     add(arr.optDouble(i, 0.94).toFloat().coerceIn(0.15f, 1.0f))
                 }
-            }.ifEmpty { List(16) { 0.94f } }
-        }.getOrDefault(List(16) { 0.94f })
+            }.takeLast(7).ifEmpty { List(7) { 0.94f } }
+        }.getOrDefault(List(7) { 0.94f })
     }
 
     fun recordTelemetryCycle(success: Boolean, nowMs: Long = System.currentTimeMillis()) {
         ensureTodayCounterReset()
         val currentPulses = getRecentPulseCycles().toMutableList()
         currentPulses.add(if (success) 0.98f else 0.35f)
-        val trimmedPulses = currentPulses.takeLast(24)
+        val trimmedPulses = currentPulses.takeLast(7)
         val pulseArr = JSONArray()
         trimmedPulses.forEach { pulseArr.put(it.toDouble()) }
 
@@ -666,7 +666,7 @@ class HyperPushPreferences(context: Context) {
         const val DEFAULT_SLEEP_START_HOUR = 0
         const val DEFAULT_SLEEP_END_HOUR = 7
 
-        const val MIN_HEARTBEAT_INTERVAL_MINUTES = 1
+        const val MIN_HEARTBEAT_INTERVAL_MINUTES = 4
         const val MAX_HEARTBEAT_INTERVAL_MINUTES = 16
         const val DEFAULT_HEARTBEAT_INTERVAL_MINUTES = 5
 

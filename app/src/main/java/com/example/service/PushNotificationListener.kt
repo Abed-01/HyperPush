@@ -51,7 +51,7 @@ class PushNotificationListener : NotificationListenerService() {
                     val isIncomingCall = notif.category == Notification.CATEGORY_CALL ||
                         notif.fullScreenIntent != null
                     val isAlarmAlert = notif.category == Notification.CATEGORY_ALARM ||
-                        (isAlarmPackage && (notif.fullScreenIntent != null || notif.priority >= Notification.PRIORITY_HIGH))
+                        (isAlarmPackage && notif.fullScreenIntent != null)
 
                     if (isIncomingCall || isAlarmAlert) {
                         @Suppress("DEPRECATION")

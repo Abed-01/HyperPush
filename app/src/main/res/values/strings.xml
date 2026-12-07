@@ -471,4 +471,43 @@
     <string name="settings_phantom_killer_compact">Phantom Killer</string>
     <string name="settings_doze_deep_compact">Deep</string>
     <string name="settings_doze_all_compact">All</string>
+
+    <!-- v4.0.0 Final Polish: Brand-Aware Monitor Shortcuts & 4-Card Settings Descriptions -->
+    <string name="monitor_shortcuts_hyperos">HyperOS Shortcuts</string>
+    <string name="monitor_shortcuts_originos">OriginOS Shortcuts</string>
+    <string name="monitor_shortcuts_coloros">ColorOS Shortcuts</string>
+    <string name="monitor_shortcuts_magicos">MagicOS Shortcuts</string>
+    <string name="monitor_shortcuts_system">System Shortcuts</string>
+    <string name="shortcut_autostart_title">Background Autostart</string>
+    <string name="shortcut_autostart_desc">Allow auto-launch after reboot</string>
+    <string name="shortcut_battery_title">Battery Optimization</string>
+    <string name="shortcut_battery_desc">Set apps to No Restrictions</string>
+    <string name="shortcut_notif_access_title">Notification Access</string>
+    <string name="shortcut_notif_access_desc">Required for Call &amp; Alarm Wake</string>
+    <string name="shortcut_default_apps_title">Default Apps</string>
+    <string name="shortcut_default_apps_desc">Set Chrome &amp; Gboard defaults</string>
+
+    <string name="settings_group_china_rom_fixes">China ROM Fixes</string>
+    <string name="settings_group_google_sync_tools">Google &amp; Sync Tools</string>
+    <string name="settings_desc_cn_bloat">Safely disable CN ads &amp; apps</string>
+    <string name="settings_desc_silence_spam">Mute CN store &amp; browser alerts</string>
+    <string name="settings_desc_fix_links">Open links in Chrome &amp; Play</string>
+    <string name="settings_desc_call_wake">Wake screen for calls &amp; alarms</string>
+    <string name="settings_desc_120hz_unlock">Force 120Hz &amp; Game Performance</string>
+    <string name="settings_desc_prevent_freeze">Keep selected apps unfrozen</string>
+    <string name="settings_desc_download_guard">Keep browser downloads alive</string>
+    <string name="settings_desc_contacts_sync">Sync contacts with zero drain</string>
+    <string name="settings_desc_photos_drive">Allow screen-off cloud uploads</string>
+    <string name="settings_desc_gboard_pass">Disable CN secure keyboard</string>
+    <string name="settings_desc_sms_otp">Fix banking &amp; login OTP autofill</string>
+    <string name="settings_desc_auto_reapply">Re-lock rules on Shizuku start</string>
+    <string name="settings_desc_fcm_lock">Pin GMS, GSF &amp; Play Store</string>
+    <string name="settings_desc_doze_level">Deep Only saves standby battery</string>
+    <string name="settings_desc_standby_off">Disable background standby buckets</string>
+    <string name="settings_desc_phantom_killer">Stop killing background processes</string>
+    <string name="settings_desc_dark_theme">Ceramic Light &amp; Obsidian Dark</string>
+    <string name="settings_desc_config_backup">Export or import JSON profile</string>
+    <string name="settings_desc_check_updates">Check latest GitHub release</string>
+    <string name="settings_desc_support_channel">Updates &amp; release announcements</string>
+    <string name="settings_desc_discussion_group">Ask questions &amp; report bugs</string>
 </resources>

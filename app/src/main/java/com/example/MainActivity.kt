@@ -384,7 +384,7 @@ private fun HyperPushAppShell(
                                     HyperOsIntentHelper.openSleepStandbySettings(context)
                                 },
                                 onOpenNotificationHistory = {
-                                    HyperOsIntentHelper.openNotificationHistory(context)
+                                    HyperOsIntentHelper.openNotificationListenerSettings(context)
                                 },
                                 onOpenDefaultApps = {
                                     HyperOsIntentHelper.openDefaultAppsSettings(context)
@@ -398,7 +398,7 @@ private fun HyperPushAppShell(
             }
         }
 
-        // [DEMO 5] I1 Icon-Only Ceramic Pill Floating Dock centered above navigation bar insets
+        // Sculpted Ceramic White / Obsidian Black Floating Dock with Icon + Text Labels
         AnimatedVisibility(
             visible = !showSettings,
             enter = fadeIn(tween(150)) + slideInVertically { it / 2 },

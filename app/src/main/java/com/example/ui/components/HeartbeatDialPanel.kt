@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -176,8 +174,8 @@ fun HeartbeatDialPanel(
                             filled = isAutoActive,
                             containerColor = autoContainerColor,
                             contentColor = autoContentColor,
-                            borderColor = if (isAutoActive) null else androidx.compose.ui.graphics.Color.Transparent,
-                            leadingIcon = Icons.Rounded.AutoAwesome,
+                            borderColor = if (isAutoActive) null else Color.Transparent,
+                            leadingIcon = null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("heartbeat_automatic_button"),
@@ -313,9 +311,10 @@ private fun PrecisionTickDial(
     val activeTicks = (fraction * (DIAL_TICK_COUNT - 1)).roundToInt()
 
     val primaryColor = colors.primaryText
-    val trackColor = colors.primaryText.copy(alpha = 0.14f)
+    val trackColor = colors.primaryText.copy(alpha = if (colors.isDark) 0.16f else 0.14f)
     val knobFill = colors.card
-    val recessedDialSurface = if (colors.isDark) Color(0xFF101015) else Color(0xFFF0F2F7)
+    val recessedDialSurface = if (colors.isDark) Color(0xFF0A0C10) else Color(0xFFEAEEF5)
+    val orbHaloColor = if (colors.isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.65f)
 
     Box(
         modifier = modifier
@@ -343,12 +342,17 @@ private fun PrecisionTickDial(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.45f
-            val innerArcRadius = size.minDimension * 0.34f
+            val innerArcRadius = size.minDimension * 0.345f
 
-            // Very soft circular recessed dial surface behind the 31-tick dial so center white orb pops 360°
+            // Soft borderless 360-degree recessed dial well so the floating center orb pops cleanly
             drawCircle(
                 color = recessedDialSurface,
                 radius = size.minDimension * 0.485f,
+                center = center
+            )
+            drawCircle(
+                color = orbHaloColor,
+                radius = 62.dp.toPx(),
                 center = center
             )
 

@@ -50,6 +50,7 @@ class BootReceiver : BroadcastReceiver() {
         val heartbeatEnabled = prefs.isHeartbeatPing4m()
 
         if (mode == PushMode.NORMAL || heartbeatEnabled) {
+            HeartbeatReceiver.scheduleNextHeartbeat(appContext)
             HyperPushService.start(appContext)
         }
 

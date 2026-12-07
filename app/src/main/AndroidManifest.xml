@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -22,9 +22,15 @@
         <package android:name="com.google.android.gsf" />
         <package android:name="com.android.vending" />
         <package android:name="com.xiaomi.market" />
+        <package android:name="com.miui.systemAdSolution" />
+        <package android:name="com.miui.analytics" />
+        <package android:name="com.android.browser" />
         <package android:name="com.bbk.appstore" />
+        <package android:name="com.vivo.browser" />
         <package android:name="com.heytap.market" />
+        <package android:name="com.heytap.browser" />
         <package android:name="com.hihonor.appmarket" />
+        <package android:name="com.hihonor.browser" />
         <package android:name="com.google.android.deskclock" />
         <package android:name="com.android.deskclock" />
         <package android:name="com.miui.deskclock" />
@@ -76,7 +82,11 @@
             android:name=".service.HyperPushService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="FCM keep-alive and Wi-Fi/Cellular network handover watchdog" />
+        </service>
 
         <service
             android:name=".service.HyperPushTileService"

@@ -300,7 +300,6 @@ class PushEngineController(
     ): EngineActionResult = withContext(Dispatchers.IO) {
         if (isEngineActive && (mode == PushMode.NORMAL || heartbeatEnabled)) {
             HeartbeatReceiver.scheduleNextHeartbeat(appContext)
-            HyperPushService.scheduleNextHeartbeatAlarm(appContext)
         }
         val dozeLabel = refreshDozeStatusIfLinked()
         EngineActionResult(
@@ -579,9 +578,10 @@ class PushEngineController(
         }
 
         if (enabled) {
-            ShizukuShellExecutor.exec("settings put system peak_refresh_rate 120.0", preferences)
-            ShizukuShellExecutor.exec("settings put system user_refresh_rate 120.0", preferences)
-            ShizukuShellExecutor.exec("settings put system min_refresh_rate 120.0", preferences)
+            val peakRes = ShizukuShellExecutor.exec("settings put system peak_refresh_rate 120", preferences)
+            val userRes = ShizukuShellExecutor.exec("settings put system user_refresh_rate 120", preferences)
+            val minRes = ShizukuShellExecutor.exec("settings put system min_refresh_rate 120", preferences)
+            val sysOk = peakRes.success || userRes.success || minRes.success
 
             // Reset removed apps back to standard mode & remove game_overlay override
             val removedKeys = previousAppKeys - selectedAppKeys
@@ -592,36 +592,52 @@ class PushEngineController(
             }
 
             // Force Android Game Mode Performance + 120fps game_overlay for every selected app
+            var appliedApps = 0
             for (rawKey in selectedAppKeys) {
                 val (_, pkg) = AppTargetKey.parse(rawKey)
-                ShizukuShellExecutor.exec("cmd game mode performance $pkg", preferences)
-                ShizukuShellExecutor.exec(
+                val gameModeRes = ShizukuShellExecutor.exec("cmd game mode performance $pkg", preferences)
+                val overlayRes = ShizukuShellExecutor.exec(
                     "device_config put game_overlay $pkg mode=2,fps=120:mode=3,fps=60",
                     preferences
                 )
+                if (gameModeRes.success || overlayRes.success) {
+                    appliedApps++
+                }
+            }
+
+            val overallSuccess = sysOk || appliedApps > 0
+            val summaryText = when {
+                !overallSuccess -> "120Hz unlock command failed on this ROM"
+                selectedAppKeys.isEmpty() -> "120Hz system refresh rate active"
+                else -> "120Hz Unlock active ($appliedApps/${selectedAppKeys.size} apps in Performance mode)"
             }
 
             EngineActionResult(
-                success = true,
-                summary = "120Hz App & Game Unlock active (${selectedAppKeys.size} apps in Performance mode)",
+                success = overallSuccess,
+                summary = summaryText,
                 dozeStatusLabel = refreshDozeStatusIfLinked()
             )
         } else {
             // Clean adaptive restore
-            ShizukuShellExecutor.exec("settings delete system min_refresh_rate", preferences)
-            ShizukuShellExecutor.exec("settings put system peak_refresh_rate 120.0", preferences)
-            ShizukuShellExecutor.exec("settings put system user_refresh_rate 120.0", preferences)
+            val delMinRes = ShizukuShellExecutor.exec("settings delete system min_refresh_rate", preferences)
+            val peakRes = ShizukuShellExecutor.exec("settings put system peak_refresh_rate 120", preferences)
+            val userRes = ShizukuShellExecutor.exec("settings put system user_refresh_rate 120", preferences)
 
             val allToReset = selectedAppKeys + previousAppKeys
+            var resetApps = 0
             for (rawKey in allToReset) {
                 val (_, pkg) = AppTargetKey.parse(rawKey)
-                ShizukuShellExecutor.exec("cmd game mode standard $pkg", preferences)
-                ShizukuShellExecutor.exec("device_config delete game_overlay $pkg", preferences)
+                val modeRes = ShizukuShellExecutor.exec("cmd game mode standard $pkg", preferences)
+                val overlayRes = ShizukuShellExecutor.exec("device_config delete game_overlay $pkg", preferences)
+                if (modeRes.success || overlayRes.success) {
+                    resetApps++
+                }
             }
 
+            val restoreOk = delMinRes.success || peakRes.success || userRes.success || resetApps > 0
             EngineActionResult(
-                success = true,
-                summary = "120Hz App & Game Unlock disabled • Adaptive refresh rate restored",
+                success = restoreOk,
+                summary = "120Hz Unlock disabled • Adaptive refresh rate restored",
                 dozeStatusLabel = refreshDozeStatusIfLinked()
             )
         }
@@ -717,15 +733,24 @@ class PushEngineController(
                 "com.hihonor.browser"
             )
 
+            val allowedArg = if (enabled) "false" else "true"
             val linkState = if (enabled) "0" else "1"
             var affected = 0
             for (pkg in hijackPackages) {
                 if (RomDetector.isPackageInstalled(appContext, pkg)) {
-                    val res = ShizukuShellExecutor.exec(
+                    val r1 = ShizukuShellExecutor.exec(
+                        "pm set-app-links-allowed --user 0 --package $pkg $allowedArg",
+                        preferences
+                    )
+                    val r2 = ShizukuShellExecutor.exec(
+                        "pm set-app-links-user-selection --user 0 --package $pkg $allowedArg all",
+                        preferences
+                    )
+                    val r3 = ShizukuShellExecutor.exec(
                         "pm set-app-links --package $pkg $linkState all",
                         preferences
                     )
-                    if (res.success) affected++
+                    if (r1.success || r2.success || r3.success) affected++
                 }
             }
 

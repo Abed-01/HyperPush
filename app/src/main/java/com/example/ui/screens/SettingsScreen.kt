@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,7 +41,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,10 +73,15 @@ import com.example.ui.components.ObsidianGroupIconWell
 import com.example.ui.components.SculptedChevronWell
 import com.example.ui.components.SculptedIconWell
 import com.example.ui.components.SculptedStyle
+import com.example.ui.components.SlidingSegmentedControl
+import com.example.ui.components.bouncyPillPress
 import com.example.ui.components.dropDownReveal
 import com.example.ui.components.sculptedCard
 import com.example.ui.theme.HyperPushTheme
 import java.util.Locale
+
+private const val SUPPORT_CHANNEL_URL = "https://t.me/hyperpush_support"
+private const val DISCUSSION_GROUP_URL = "https://t.me/hyperpush_support_chat"
 
 private enum class HourPickerTarget {
     NONE,
@@ -124,23 +132,36 @@ fun SettingsScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val colors = HyperPushTheme.colors
+    val context = LocalContext.current
     var hourPickerTarget by remember { mutableStateOf(HourPickerTarget.NONE) }
     var activeSubTab by rememberSaveable { mutableStateOf(SettingsSubTab.TWEAKS) }
     // [DEMO 2] Confirmation dialog state when enabling 120Hz App & Game Unlock
     var showRefreshUnlockConfirmDialog by remember { mutableStateOf(false) }
 
-    val activeGlobalCount = listOf(
-        uiState.downloadGuardEnabled,
+    val activeChinaRomCount = listOf(
+        uiState.silenceCnSpamEnabled,
+        uiState.fixLinkHijackEnabled,
         uiState.callWakeFixEnabled,
-        uiState.preventAppFreezeEnabled,
+        uiState.refreshUnlockEnabled,
+        uiState.preventAppFreezeEnabled
+    ).count { it }
+
+    val activeGoogleSyncCount = listOf(
+        uiState.downloadGuardEnabled,
         uiState.contactsSyncGuardEnabled,
         uiState.cloudBackupSyncEnabled,
         uiState.gboardInPasswordsEnabled,
-        uiState.smsOtpAutoFillEnabled,
-        uiState.refreshUnlockEnabled,
-        uiState.silenceCnSpamEnabled,
-        uiState.fixLinkHijackEnabled
+        uiState.smsOtpAutoFillEnabled
     ).count { it }
+
+    val controlsTabLabel = stringResource(R.string.settings_tab_controls)
+    val heartbeatTabLabel = stringResource(R.string.settings_tab_heartbeat)
+    val subTabLabels = remember(controlsTabLabel, heartbeatTabLabel) {
+        listOf(controlsTabLabel, heartbeatTabLabel)
+    }
+    val subTabTags = remember {
+        listOf("tab_settings_tweaks", "tab_settings_heartbeat")
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -148,8 +169,8 @@ fun SettingsScreen(
             .background(colors.canvas)
             .testTag("settings_screen_list"),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = 18.dp,
+            end = 18.dp,
             top = 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 48.dp
         ),
@@ -163,9 +184,19 @@ fun SettingsScreen(
 
         item {
             Box(modifier = Modifier.dropDownReveal(0)) {
-                SettingsSubTabSwitcher(
-                    selectedTab = activeSubTab,
-                    onSelectTab = { activeSubTab = it }
+                // Sculpted 2-Tab Pill: Controls | Heartbeat (pure text, smooth bouncy gliding capsule)
+                SlidingSegmentedControl(
+                    options = subTabLabels,
+                    selectedIndex = if (activeSubTab == SettingsSubTab.TWEAKS) 0 else 1,
+                    onSelect = { idx ->
+                        activeSubTab = if (idx == 0) SettingsSubTab.TWEAKS else SettingsSubTab.HEARTBEAT
+                    },
+                    isDarkTrack = false,
+                    optionTestTags = subTabTags,
+                    height = 48.dp,
+                    cornerRadius = 999.dp,
+                    innerPadding = 4.dp,
+                    fontSize = 13.sp
                 )
             }
         }
@@ -192,7 +223,6 @@ fun SettingsScreen(
                                 onHeartbeatToggle = onHeartbeatPingChange,
                                 onNightDozeToggle = onSleepScheduleEnabledChange,
                                 onLowBatteryPauseToggle = onLowBatteryPauseChange,
-                                // [DEMO 1] Tapping the Night Doze card body opens Start -> End hour picker
                                 onNightDozeCardClick = {
                                     hourPickerTarget = HourPickerTarget.START
                                 }
@@ -203,19 +233,20 @@ fun SettingsScreen(
                     SettingsSubTab.TWEAKS -> {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            // [DEMO 1] + [DEMO 6] Group 1: China to Global (collapsed by default)
+                            // Accordion 1: China ROM Fixes (collapsed by default, 6 items)
                             Box(modifier = Modifier.dropDownReveal(1)) {
                                 SettingsSectionCard(
                                     groupIcon = HyperIcons.GroupChinaGlobal,
-                                    title = stringResource(R.string.settings_group_china_global),
-                                    badge = "$activeGlobalCount/10",
+                                    title = stringResource(R.string.settings_group_china_rom_fixes),
+                                    badge = "$activeChinaRomCount/5",
                                     initiallyExpanded = false
                                 ) {
                                     SettingsActionRow(
                                         icon = HyperIcons.CnBloatCleaner,
                                         title = stringResource(R.string.settings_cn_debloater_compact),
+                                        description = stringResource(R.string.settings_desc_cn_bloat),
                                         statusPill = null,
                                         testTag = "row_open_cn_debloater",
                                         onClick = onOpenDebloater
@@ -223,25 +254,35 @@ fun SettingsScreen(
 
                                     SectionRowDivider()
 
-                                    SettingsFeatureToggleRow(
-                                        icon = HyperIcons.DownloadGuard,
-                                        title = stringResource(R.string.settings_download_guard_short),
-                                        appCount = uiState.downloadGuardApps.size,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.DOWNLOAD_GUARD)
-                                        },
-                                        pickButtonTag = "btn_pick_download_guard_apps",
-                                        checked = uiState.downloadGuardEnabled,
-                                        testTag = "switch_download_guard",
-                                        onCheckedChange = onDownloadGuardChange
+                                    // [DEMO 4] Silence Chinese Spam
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.SilenceCnSpam,
+                                        title = stringResource(R.string.settings_silence_cn_spam_title),
+                                        description = stringResource(R.string.settings_desc_silence_spam),
+                                        checked = uiState.silenceCnSpamEnabled,
+                                        testTag = "switch_silence_cn_spam",
+                                        onCheckedChange = onSilenceCnSpamChange
                                     )
 
                                     SectionRowDivider()
 
-                                    // [DEMO 4] Call & Alarm Lock Wake
+                                    // [DEMO 7] Fix Link Hijack
+                                    SettingsSimpleToggleRow(
+                                        icon = HyperIcons.FixLinkHijack,
+                                        title = stringResource(R.string.settings_fix_link_hijack_title),
+                                        description = stringResource(R.string.settings_desc_fix_links),
+                                        checked = uiState.fixLinkHijackEnabled,
+                                        testTag = "switch_fix_link_hijack",
+                                        onCheckedChange = onFixLinkHijackChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    // [DEMO 4] Call & Alarm Wake
                                     SettingsFeatureToggleRow(
                                         icon = HyperIcons.IncomingCallWake,
                                         title = stringResource(R.string.settings_call_wake_compact),
+                                        description = stringResource(R.string.settings_desc_call_wake),
                                         appCount = uiState.callWakeApps.size,
                                         hasWarning = uiState.callWakeBlockedApps.isNotEmpty() ||
                                             !uiState.miuiLockScreenPermGranted,
@@ -256,58 +297,11 @@ fun SettingsScreen(
 
                                     SectionRowDivider()
 
-                                    SettingsFeatureToggleRow(
-                                        icon = HyperIcons.PreventAppFreeze,
-                                        title = stringResource(R.string.settings_prevent_freeze_title),
-                                        appCount = uiState.antiFreezeApps.size,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.ANTI_FREEZE)
-                                        },
-                                        pickButtonTag = "btn_pick_anti_freeze_apps",
-                                        checked = uiState.preventAppFreezeEnabled,
-                                        testTag = "switch_prevent_app_freeze",
-                                        onCheckedChange = onPreventAppFreezeChange
-                                    )
-
-                                    SectionRowDivider()
-
-                                    SettingsFeatureToggleRow(
-                                        icon = HyperIcons.OnDemandContacts,
-                                        title = stringResource(R.string.settings_contacts_short),
-                                        appCount = uiState.contactsGuardApps.size,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.CONTACTS_GUARD)
-                                        },
-                                        pickButtonTag = "btn_pick_contacts_sync_apps",
-                                        onQuickAction = onTriggerContactsSyncNow,
-                                        quickActionTag = "btn_trigger_contacts_sync_now",
-                                        quickActionCd = stringResource(R.string.cd_sync_contacts_now),
-                                        checked = uiState.contactsSyncGuardEnabled,
-                                        testTag = "switch_contacts_sync_guard",
-                                        onCheckedChange = onContactsSyncGuardChange
-                                    )
-
-                                    SectionRowDivider()
-
-                                    SettingsFeatureToggleRow(
-                                        icon = HyperIcons.PhotosDriveSync,
-                                        title = stringResource(R.string.settings_cloud_backup_title),
-                                        appCount = uiState.cloudBackupApps.size,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.CLOUD_BACKUP)
-                                        },
-                                        pickButtonTag = "btn_pick_cloud_backup_apps",
-                                        checked = uiState.cloudBackupSyncEnabled,
-                                        testTag = "switch_cloud_backup_sync",
-                                        onCheckedChange = onCloudBackupSyncChange
-                                    )
-
-                                    SectionRowDivider()
-
-                                    // [DEMO 2] 120Hz App & Game Unlock with active "120Hz" status pill + confirmation dialog
+                                    // [DEMO 2] 120Hz Unlock
                                     SettingsFeatureToggleRow(
                                         icon = HyperIcons.RefreshUnlock120Hz,
                                         title = stringResource(R.string.settings_refresh_unlock_compact),
+                                        description = stringResource(R.string.settings_desc_120hz_unlock),
                                         appCount = uiState.refreshUnlockApps.size,
                                         activeBadge = if (uiState.refreshUnlockEnabled) {
                                             stringResource(R.string.settings_badge_120hz)
@@ -331,24 +325,77 @@ fun SettingsScreen(
 
                                     SectionRowDivider()
 
-                                    // [DEMO 4] Silence Chinese Spam
-                                    SettingsSimpleToggleRow(
-                                        icon = HyperIcons.SilenceCnSpam,
-                                        title = stringResource(R.string.settings_silence_cn_spam_title),
-                                        checked = uiState.silenceCnSpamEnabled,
-                                        testTag = "switch_silence_cn_spam",
-                                        onCheckedChange = onSilenceCnSpamChange
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.PreventAppFreeze,
+                                        title = stringResource(R.string.settings_prevent_freeze_title),
+                                        description = stringResource(R.string.settings_desc_prevent_freeze),
+                                        appCount = uiState.antiFreezeApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.ANTI_FREEZE)
+                                        },
+                                        pickButtonTag = "btn_pick_anti_freeze_apps",
+                                        checked = uiState.preventAppFreezeEnabled,
+                                        testTag = "switch_prevent_app_freeze",
+                                        onCheckedChange = onPreventAppFreezeChange
+                                    )
+                                }
+                            }
+
+                            // Accordion 2: Google & Sync Tools (collapsed by default, 5 items)
+                            Box(modifier = Modifier.dropDownReveal(2)) {
+                                SettingsSectionCard(
+                                    groupIcon = HyperIcons.PhotosDriveSync,
+                                    title = stringResource(R.string.settings_group_google_sync_tools),
+                                    badge = "$activeGoogleSyncCount/5",
+                                    initiallyExpanded = false
+                                ) {
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.DownloadGuard,
+                                        title = stringResource(R.string.settings_download_guard_short),
+                                        description = stringResource(R.string.settings_desc_download_guard),
+                                        appCount = uiState.downloadGuardApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.DOWNLOAD_GUARD)
+                                        },
+                                        pickButtonTag = "btn_pick_download_guard_apps",
+                                        checked = uiState.downloadGuardEnabled,
+                                        testTag = "switch_download_guard",
+                                        onCheckedChange = onDownloadGuardChange
                                     )
 
                                     SectionRowDivider()
 
-                                    // [DEMO 7] Fix Link Hijack
-                                    SettingsSimpleToggleRow(
-                                        icon = HyperIcons.FixLinkHijack,
-                                        title = stringResource(R.string.settings_fix_link_hijack_title),
-                                        checked = uiState.fixLinkHijackEnabled,
-                                        testTag = "switch_fix_link_hijack",
-                                        onCheckedChange = onFixLinkHijackChange
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.OnDemandContacts,
+                                        title = stringResource(R.string.settings_contacts_short),
+                                        description = stringResource(R.string.settings_desc_contacts_sync),
+                                        appCount = uiState.contactsGuardApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.CONTACTS_GUARD)
+                                        },
+                                        pickButtonTag = "btn_pick_contacts_sync_apps",
+                                        onQuickAction = onTriggerContactsSyncNow,
+                                        quickActionTag = "btn_trigger_contacts_sync_now",
+                                        quickActionCd = stringResource(R.string.cd_sync_contacts_now),
+                                        checked = uiState.contactsSyncGuardEnabled,
+                                        testTag = "switch_contacts_sync_guard",
+                                        onCheckedChange = onContactsSyncGuardChange
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsFeatureToggleRow(
+                                        icon = HyperIcons.PhotosDriveSync,
+                                        title = stringResource(R.string.settings_cloud_backup_title),
+                                        description = stringResource(R.string.settings_desc_photos_drive),
+                                        appCount = uiState.cloudBackupApps.size,
+                                        onPickApps = {
+                                            onOpenFeatureAppPicker(FeaturePickerType.CLOUD_BACKUP)
+                                        },
+                                        pickButtonTag = "btn_pick_cloud_backup_apps",
+                                        checked = uiState.cloudBackupSyncEnabled,
+                                        testTag = "switch_cloud_backup_sync",
+                                        onCheckedChange = onCloudBackupSyncChange
                                     )
 
                                     SectionRowDivider()
@@ -356,6 +403,7 @@ fun SettingsScreen(
                                     SettingsSimpleToggleRow(
                                         icon = HyperIcons.GboardPasswords,
                                         title = stringResource(R.string.settings_gboard_passwords_title),
+                                        description = stringResource(R.string.settings_desc_gboard_pass),
                                         checked = uiState.gboardInPasswordsEnabled,
                                         testTag = "switch_gboard_in_passwords",
                                         onCheckedChange = onGboardInPasswordsChange
@@ -366,6 +414,7 @@ fun SettingsScreen(
                                     SettingsSimpleToggleRow(
                                         icon = HyperIcons.SmsOtpAutoFill,
                                         title = stringResource(R.string.settings_sms_otp_title),
+                                        description = stringResource(R.string.settings_desc_sms_otp),
                                         checked = uiState.smsOtpAutoFillEnabled,
                                         testTag = "switch_sms_otp_autofill",
                                         onCheckedChange = onSmsOtpAutoFillChange
@@ -373,8 +422,8 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // [DEMO 1] + [DEMO 6] Group 2: Battery & Engine (collapsed by default)
-                            Box(modifier = Modifier.dropDownReveal(2)) {
+                            // Accordion 3: Battery & Engine (collapsed by default, 5 items)
+                            Box(modifier = Modifier.dropDownReveal(3)) {
                                 SettingsSectionCard(
                                     groupIcon = HyperIcons.GroupBatteryEngine,
                                     title = stringResource(R.string.settings_group_battery_engine),
@@ -388,6 +437,7 @@ fun SettingsScreen(
                                     SettingsSimpleToggleRow(
                                         icon = HyperIcons.AutoReapplyShizuku,
                                         title = stringResource(R.string.settings_auto_reapply_compact),
+                                        description = stringResource(R.string.settings_desc_auto_reapply),
                                         checked = uiState.autoReapplyOnShizuku,
                                         testTag = "switch_auto_reapply_shizuku",
                                         onCheckedChange = onAutoReapplyChange
@@ -398,6 +448,7 @@ fun SettingsScreen(
                                     SettingsSimpleToggleRow(
                                         icon = HyperIcons.FcmStackLock,
                                         title = stringResource(R.string.settings_fcm_lock_compact),
+                                        description = stringResource(R.string.settings_desc_fcm_lock),
                                         checked = uiState.googleFcmLock,
                                         testTag = "switch_settings_google_fcm",
                                         onCheckedChange = onGoogleFcmLockChange
@@ -415,6 +466,7 @@ fun SettingsScreen(
                                     SettingsSimpleToggleRow(
                                         icon = HyperIcons.DisableAppStandby,
                                         title = stringResource(R.string.settings_disable_standby_compact),
+                                        description = stringResource(R.string.settings_desc_standby_off),
                                         checked = uiState.disableAppStandbyEnabled,
                                         testTag = "switch_disable_app_standby",
                                         onCheckedChange = onDisableAppStandbyChange
@@ -425,6 +477,7 @@ fun SettingsScreen(
                                     SettingsSimpleToggleRow(
                                         icon = HyperIcons.BypassPhantomKiller,
                                         title = stringResource(R.string.settings_phantom_killer_compact),
+                                        description = stringResource(R.string.settings_desc_phantom_killer),
                                         checked = uiState.bypassPhantomKillerEnabled,
                                         testTag = "switch_bypass_phantom_killer",
                                         onCheckedChange = onBypassPhantomKillerChange
@@ -432,8 +485,8 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // [DEMO 1] + [DEMO 6] Group 3: System & Support (expanded by default)
-                            Box(modifier = Modifier.dropDownReveal(3)) {
+                            // Accordion 4: System & Support (expanded by default)
+                            Box(modifier = Modifier.dropDownReveal(4)) {
                                 SettingsSectionCard(
                                     groupIcon = HyperIcons.GroupSystemSupport,
                                     title = stringResource(R.string.settings_group_system_support),
@@ -443,6 +496,7 @@ fun SettingsScreen(
                                     SettingsSimpleToggleRow(
                                         icon = HyperIcons.DarkTheme,
                                         title = stringResource(R.string.settings_dark_theme_title),
+                                        description = stringResource(R.string.settings_desc_dark_theme),
                                         checked = uiState.isDarkTheme,
                                         testTag = "switch_settings_dark_theme",
                                         onCheckedChange = { onToggleTheme() }
@@ -460,6 +514,7 @@ fun SettingsScreen(
                                     SettingsActionRow(
                                         icon = HyperIcons.CheckUpdates,
                                         title = stringResource(R.string.settings_check_updates_title),
+                                        description = stringResource(R.string.settings_desc_check_updates),
                                         statusPill = if (uiState.isCheckingUpdate) {
                                             stringResource(R.string.monitor_checking_updates_btn)
                                         } else {
@@ -468,6 +523,28 @@ fun SettingsScreen(
                                         testTag = "btn_check_for_updates",
                                         enabled = !uiState.isCheckingUpdate,
                                         onClick = onCheckUpdates
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsActionRow(
+                                        icon = HyperIcons.SupportChannel,
+                                        title = stringResource(R.string.settings_support_channel_title),
+                                        description = stringResource(R.string.settings_desc_support_channel),
+                                        statusPill = null,
+                                        testTag = "row_support_channel",
+                                        onClick = { openExternalUrl(context, SUPPORT_CHANNEL_URL) }
+                                    )
+
+                                    SectionRowDivider()
+
+                                    SettingsActionRow(
+                                        icon = HyperIcons.DiscussionGroup,
+                                        title = stringResource(R.string.settings_discussion_group_title),
+                                        description = stringResource(R.string.settings_desc_discussion_group),
+                                        statusPill = null,
+                                        testTag = "row_discussion_group",
+                                        onClick = { openExternalUrl(context, DISCUSSION_GROUP_URL) }
                                     )
                                 }
                             }
@@ -478,7 +555,7 @@ fun SettingsScreen(
         }
     }
 
-    // [DEMO 1] Night Doze Start -> End time picker dialog triggered directly from Heartbeat tab card
+    // Night Doze Start -> End time picker dialog triggered directly from Heartbeat tab card
     if (hourPickerTarget != HourPickerTarget.NONE) {
         val isPickingStart = hourPickerTarget == HourPickerTarget.START
         HourPickerDialog(
@@ -512,6 +589,15 @@ fun SettingsScreen(
                 showRefreshUnlockConfirmDialog = false
             }
         )
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 }
 
@@ -618,7 +704,7 @@ private fun SettingsHeaderBar(
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Box(
             modifier = Modifier
@@ -641,87 +727,26 @@ private fun SettingsHeaderBar(
             )
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.End
+        ) {
             Text(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = colors.primaryText
+                color = colors.primaryText,
+                maxLines = 1
             )
             Text(
-                text = stringResource(R.string.settings_version_edition),
+                text = stringResource(R.string.settings_version_edition_fmt, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.mutedText
+                color = colors.mutedText,
+                maxLines = 1
             )
         }
     }
 }
 
-@Composable
-private fun SettingsSubTabSwitcher(
-    selectedTab: SettingsSubTab,
-    onSelectTab: (SettingsSubTab) -> Unit
-) {
-    val colors = HyperPushTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.subtleSurface)
-            .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        val tabs = listOf(
-            Triple(
-                SettingsSubTab.TWEAKS,
-                stringResource(R.string.settings_tab_controls),
-                HyperIcons.GroupSystemSupport
-            ),
-            Triple(
-                SettingsSubTab.HEARTBEAT,
-                stringResource(R.string.settings_tab_heartbeat),
-                HyperIcons.GroupBatteryEngine
-            )
-        )
-
-        tabs.forEach { (tab, label, icon) ->
-            val selected = selectedTab == tab
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(if (selected) colors.pillSelectedBg else Color.Transparent)
-                    .clickable { onSelectTab(tab) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .testTag("tab_settings_${tab.name.lowercase()}"),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) colors.pillSelectedText else colors.mutedText,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        ),
-                        color = if (selected) colors.pillSelectedText else colors.mutedText
-                    )
-                }
-            }
-        }
-    }
-}
-
-// [DEMO 1] Collapsible SettingsSectionCard: System & Support expanded by default; China to Global & Battery/Engine collapsed by default
 @Composable
 private fun SettingsSectionCard(
     groupIcon: ImageVector,
@@ -740,8 +765,8 @@ private fun SettingsSectionCard(
 
     HyperCard(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 28.dp,
-        contentPadding = PaddingValues(18.dp)
+        cornerRadius = 26.dp,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Row(
             modifier = Modifier
@@ -765,7 +790,7 @@ private fun SettingsSectionCard(
                 Text(
                     text = title.uppercase(Locale.US),
                     style = MaterialTheme.typography.labelMedium.copy(
-                        letterSpacing = 1.0.sp,
+                        letterSpacing = 0.9.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = colors.primaryText,
@@ -783,14 +808,16 @@ private fun SettingsSectionCard(
                             .clip(CircleShape)
                             .background(colors.subtleSurface)
                             .border(1.dp, colors.cardBorder, CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.5.sp
                             ),
-                            color = colors.primaryText
+                            color = colors.primaryText,
+                            maxLines = 1
                         )
                     }
                 }
@@ -804,7 +831,7 @@ private fun SettingsSectionCard(
             exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 content()
             }
         }
@@ -821,11 +848,11 @@ private fun SectionRowDivider() {
     )
 }
 
-// [DEMO 6] Single-Line Icon-Led Settings Toggle Row (34dp badge + concise title + iOS Jelly switch)
 @Composable
 private fun SettingsSimpleToggleRow(
     icon: ImageVector,
     title: String,
+    description: String,
     checked: Boolean,
     testTag: String,
     statusPill: String? = null,
@@ -835,9 +862,9 @@ private fun SettingsSimpleToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 52.dp)
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -851,21 +878,38 @@ private fun SettingsSimpleToggleRow(
             SculptedIconWell(
                 icon = icon,
                 active = checked,
-                size = 34.dp,
+                size = 36.dp,
                 iconSize = 18.dp
             )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (!statusPill.isNullOrBlank()) {
-                CompactStatusPill(label = statusPill)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!statusPill.isNullOrBlank()) {
+                        CompactStatusPill(label = statusPill)
+                    }
+                }
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
@@ -878,11 +922,11 @@ private fun SettingsSimpleToggleRow(
     }
 }
 
-// [DEMO 6] Single-Line Icon-Led Feature Row with inline tappable app-picker chip & Jelly toggle
 @Composable
 private fun SettingsFeatureToggleRow(
     icon: ImageVector,
     title: String,
+    description: String,
     appCount: Int,
     hasWarning: Boolean = false,
     activeBadge: String? = null,
@@ -896,72 +940,83 @@ private fun SettingsFeatureToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = HyperPushTheme.colors
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
             .clickable(onClick = onPickApps)
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(vertical = 3.dp)
     ) {
         Row(
             modifier = Modifier
-                .weight(1f)
-                .padding(end = 6.dp),
+                .fillMaxWidth()
+                .heightIn(min = 50.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            SculptedIconWell(
-                icon = icon,
-                active = checked,
-                size = 34.dp,
-                iconSize = 18.dp
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (!activeBadge.isNullOrBlank()) {
-                CompactStatusPill(label = activeBadge, emphasized = true)
-            }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (onQuickAction != null) {
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(colors.subtleSurface)
-                        .border(1.dp, colors.cardBorder, CircleShape)
-                        .clickable(onClick = onQuickAction)
-                        .then(if (quickActionTag != null) Modifier.testTag(quickActionTag) else Modifier),
-                    contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SculptedIconWell(
+                    icon = icon,
+                    active = checked,
+                    size = 36.dp,
+                    iconSize = 18.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
-                    Icon(
-                        imageVector = HyperIcons.RefreshBold,
-                        contentDescription = quickActionCd,
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(14.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colors.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!activeBadge.isNullOrBlank()) {
+                            CompactStatusPill(label = activeBadge, emphasized = true)
+                        }
+                    }
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // Inline compact app-count picker chip
+            MonochromeSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                contentDescriptionText = title,
+                testTag = testTag
+            )
+        }
+
+        // Clean secondary action chip strip aligned under title (keeps titles like "On-Demand Contacts" unobstructed)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 48.dp, top = 4.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
+                    .bouncyPillPress()
                     .clip(CircleShape)
                     .background(
                         if (hasWarning) Color(0xFFF59E0B).copy(alpha = 0.14f)
@@ -973,7 +1028,7 @@ private fun SettingsFeatureToggleRow(
                         shape = CircleShape
                     )
                     .clickable(onClick = onPickApps)
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag(pickButtonTag),
                 contentAlignment = Alignment.Center
             ) {
@@ -990,9 +1045,9 @@ private fun SettingsFeatureToggleRow(
                         )
                     }
                     Text(
-                        text = appCount.toString(),
+                        text = stringResource(R.string.settings_apps_count_pill_fmt, appCount),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp
                         ),
                         color = if (hasWarning) Color(0xFFD97706) else colors.primaryText,
@@ -1007,21 +1062,49 @@ private fun SettingsFeatureToggleRow(
                 }
             }
 
-            MonochromeSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                contentDescriptionText = title,
-                testTag = testTag
-            )
+            if (onQuickAction != null) {
+                Box(
+                    modifier = Modifier
+                        .bouncyPillPress()
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable(onClick = onQuickAction)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .then(if (quickActionTag != null) Modifier.testTag(quickActionTag) else Modifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = HyperIcons.RefreshBold,
+                            contentDescription = quickActionCd,
+                            tint = colors.primaryText,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_sync_pill),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp
+                            ),
+                            color = colors.primaryText,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
-// [DEMO 6] Single-Line Icon-Led Action Row (34dp badge + concise title + optional pill + compact chevron)
 @Composable
 private fun SettingsActionRow(
     icon: ImageVector,
     title: String,
+    description: String,
     statusPill: String?,
     testTag: String,
     enabled: Boolean = true,
@@ -1031,9 +1114,9 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 52.dp)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 2.dp)
+            .padding(vertical = 3.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -1048,29 +1131,46 @@ private fun SettingsActionRow(
             SculptedIconWell(
                 icon = icon,
                 active = true,
-                size = 34.dp,
+                size = 36.dp,
                 iconSize = 18.dp
             )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (!statusPill.isNullOrBlank()) {
-                CompactStatusPill(label = statusPill)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!statusPill.isNullOrBlank()) {
+                        CompactStatusPill(label = statusPill)
+                    }
+                }
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
         Icon(
             imageVector = HyperIcons.ChevronRightBold,
             contentDescription = null,
-            tint = colors.mutedText,
-            modifier = Modifier.size(18.dp)
+            tint = colors.mutedText.copy(alpha = 0.78f),
+            modifier = Modifier.size(16.dp)
         )
     }
 }
@@ -1105,7 +1205,6 @@ private fun CompactStatusPill(
     }
 }
 
-// [DEMO 6] Single-Line Doze Level Selector Row
 @Composable
 private fun DozeModeLevelRow(
     dozeModeType: String,
@@ -1117,8 +1216,8 @@ private fun DozeModeLevelRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(vertical = 2.dp),
+            .heightIn(min = 52.dp)
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1132,18 +1231,30 @@ private fun DozeModeLevelRow(
             SculptedIconWell(
                 icon = HyperIcons.DozeLevel,
                 active = true,
-                size = 34.dp,
+                size = 36.dp,
                 iconSize = 18.dp
             )
-            Text(
-                text = stringResource(R.string.settings_doze_level_title),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_doze_level_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.settings_desc_doze_level),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Row(
@@ -1167,7 +1278,7 @@ private fun DozeModeLevelRow(
                         .clip(CircleShape)
                         .background(if (selected) colors.pillSelectedBg else Color.Transparent)
                         .clickable { onDozeModeTypeChange(key) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
                         .testTag("chip_doze_mode_${key.lowercase()}"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1186,7 +1297,6 @@ private fun DozeModeLevelRow(
     }
 }
 
-// [DEMO 6] Single-Line Config Backup Row (Export / Import inline pills)
 @Composable
 private fun BackupImportExportRow(
     onExportClick: () -> Unit,
@@ -1196,8 +1306,8 @@ private fun BackupImportExportRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(vertical = 2.dp),
+            .heightIn(min = 52.dp)
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1211,18 +1321,30 @@ private fun BackupImportExportRow(
             SculptedIconWell(
                 icon = HyperIcons.ConfigBackup,
                 active = true,
-                size = 34.dp,
+                size = 36.dp,
                 iconSize = 18.dp
             )
-            Text(
-                text = stringResource(R.string.settings_config_backup_short),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_config_backup_short),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.settings_desc_config_backup),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Row(
@@ -1231,10 +1353,11 @@ private fun BackupImportExportRow(
         ) {
             Box(
                 modifier = Modifier
+                    .bouncyPillPress()
                     .clip(CircleShape)
                     .background(colors.pillSelectedBg)
                     .clickable(onClick = onExportClick)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .padding(horizontal = 11.dp, vertical = 7.dp)
                     .testTag("btn_export_config"),
                 contentAlignment = Alignment.Center
             ) {
@@ -1251,11 +1374,12 @@ private fun BackupImportExportRow(
 
             Box(
                 modifier = Modifier
+                    .bouncyPillPress()
                     .clip(CircleShape)
                     .background(colors.subtleSurface)
                     .border(1.dp, colors.cardBorder, CircleShape)
                     .clickable(onClick = onImportClick)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .padding(horizontal = 11.dp, vertical = 7.dp)
                     .testTag("btn_import_config"),
                 contentAlignment = Alignment.Center
             ) {

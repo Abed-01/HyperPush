@@ -951,22 +951,39 @@ private fun BentoMetricsRow(
     isEngineActive: Boolean
 ) {
     val colors = HyperPushTheme.colors
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        entered = true
+    val displayBars = remember(fcmBars) {
+        fcmBars.takeLast(7).ifEmpty { List(7) { 0.94f } }
     }
-    val animatedRing by animateFloatAsState(
-        targetValue = if (entered) (pushHealthPercent / 100f).coerceIn(0f, 1f) else 0f,
-        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-        label = "bento_guard_ring"
-    )
-    val barScaleAnims = remember(fcmBars.size) {
-        List(fcmBars.size) { Animatable(0f) }
+
+    // Smooth Guard circle ring sweep from 0f -> target on every Home enter
+    val ringAnim = remember { Animatable(0f) }
+    var ringEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(pushHealthPercent) {
+        val target = (pushHealthPercent / 100f).coerceIn(0f, 1f)
+        if (!ringEntered) {
+            ringEntered = true
+            ringAnim.snapTo(0f)
+            ringAnim.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
+            )
+        } else {
+            ringAnim.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
+            )
+        }
     }
-    LaunchedEffect(fcmBars.size) {
+
+    // Staggered upward wave for the 7 chunky FCM Pulse bars on every Home enter
+    val barScaleAnims = remember(displayBars.size) {
+        List(displayBars.size) { Animatable(0f) }
+    }
+    LaunchedEffect(displayBars.size) {
+        barScaleAnims.forEach { it.snapTo(0f) }
         barScaleAnims.forEachIndexed { index, anim ->
             launch {
-                delay(index * 40L)
+                delay(index * 45L)
                 anim.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
@@ -981,7 +998,7 @@ private fun BentoMetricsRow(
             .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Left Card: FCM Pulse (real last 7 cycles + current interval badge)
+        // Left Card: FCM Pulse (7 chunky rounded bars for last 7 cycles + current interval badge)
         HyperCard(
             modifier = Modifier
                 .weight(1f)
@@ -1031,12 +1048,12 @@ private fun BentoMetricsRow(
                     .fillMaxWidth()
                     .height(78.dp)
             ) {
-                val count = fcmBars.size.coerceAtLeast(1)
+                val count = displayBars.size.coerceAtLeast(1)
                 val slotWidth = size.width / count
-                val barWidth = (slotWidth * 0.48f).coerceAtMost(12.dp.toPx())
+                val barWidth = (slotWidth * 0.56f).coerceAtMost(14.dp.toPx())
                 val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
 
-                fcmBars.forEachIndexed { index, value ->
+                displayBars.forEachIndexed { index, value ->
                     val left = index * slotWidth + (slotWidth - barWidth) / 2f
                     drawRoundRect(
                         color = colors.chartTrack,
@@ -1122,7 +1139,7 @@ private fun BentoMetricsRow(
                     drawArc(
                         color = if (isEngineActive) colors.chartBarActive else colors.chartBarMuted,
                         startAngle = -90f,
-                        sweepAngle = 360f * animatedRing,
+                        sweepAngle = 360f * ringAnim.value,
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -222,11 +223,11 @@ fun MonitorScreen(
 
         item(key = "hyperos_checklist") {
             Box(modifier = Modifier.fillMaxWidth().dropDownReveal(3)) {
-                // [DEMO 6] Balanced 2x2 Ceramic Sculpted Icon-Tile Shortcuts Grid
-                SystemShortcutsGrid(
+                SystemShortcutsCard(
+                    romProfile = uiState.romProfile,
                     onOpenAutostart = onOpenAutostart,
                     onOpenBatteryNoRestrictions = onOpenBatteryNoRestrictions,
-                    onOpenNotificationHistory = onOpenNotificationHistory,
+                    onOpenNotificationAccess = onOpenNotificationHistory,
                     onOpenDefaultApps = onOpenDefaultApps
                 )
             }
@@ -783,104 +784,151 @@ private fun DiagnosticStatusPill(
     }
 }
 
-// [DEMO 6] Balanced 2x2 Ceramic Sculpted Icon-Tile Shortcuts Grid (Autostart, Battery, Alerts, Apps)
 @Composable
-private fun SystemShortcutsGrid(
+private fun SystemShortcutsCard(
+    romProfile: RomProfile,
     onOpenAutostart: () -> Unit,
     onOpenBatteryNoRestrictions: () -> Unit,
-    onOpenNotificationHistory: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
     onOpenDefaultApps: () -> Unit
 ) {
-    Column(
+    val colors = HyperPushTheme.colors
+    val cardTitle = when (romProfile) {
+        RomProfile.XIAOMI_HYPEROS_CN -> stringResource(R.string.monitor_shortcuts_hyperos)
+        RomProfile.VIVO_ORIGINOS_CN -> stringResource(R.string.monitor_shortcuts_originos)
+        RomProfile.OPPO_COLOROS_CN -> stringResource(R.string.monitor_shortcuts_coloros)
+        RomProfile.HONOR_MAGICOS_CN -> stringResource(R.string.monitor_shortcuts_magicos)
+        RomProfile.GLOBAL_ANDROID -> stringResource(R.string.monitor_shortcuts_system)
+    }
+
+    HyperCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hyperos_checklist_card"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        style = SculptedStyle.MAJOR,
+        contentPadding = PaddingValues(18.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            ShortcutIconTile(
-                icon = HyperIcons.TileAutostart,
-                label = stringResource(R.string.tile_autostart),
-                onClick = onOpenAutostart,
-                testTag = "fix_row_autostart",
+            Text(
+                text = cardTitle,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            ShortcutIconTile(
-                icon = HyperIcons.TileBattery,
-                label = stringResource(R.string.tile_battery),
-                onClick = onOpenBatteryNoRestrictions,
-                testTag = "fix_row_battery",
-                modifier = Modifier.weight(1f)
-            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.subtleSurface)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = romProfile.badgeLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.4.sp
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1
+                )
+            }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ShortcutIconTile(
-                icon = HyperIcons.TileAlerts,
-                label = stringResource(R.string.tile_alerts),
-                onClick = onOpenNotificationHistory,
-                testTag = "fix_row_notification_history",
-                modifier = Modifier.weight(1f)
-            )
-            ShortcutIconTile(
-                icon = HyperIcons.TileApps,
-                label = stringResource(R.string.tile_apps),
-                onClick = onOpenDefaultApps,
-                testTag = "fix_row_default_apps",
-                modifier = Modifier.weight(1f)
-            )
-        }
+        Spacer(modifier = Modifier.height(12.dp))
+
+        SystemShortcutRow(
+            icon = HyperIcons.TileAutostart,
+            title = stringResource(R.string.shortcut_autostart_title),
+            description = stringResource(R.string.shortcut_autostart_desc),
+            onClick = onOpenAutostart,
+            testTag = "fix_row_autostart"
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            thickness = 0.75.dp,
+            color = colors.divider
+        )
+        SystemShortcutRow(
+            icon = HyperIcons.TileBattery,
+            title = stringResource(R.string.shortcut_battery_title),
+            description = stringResource(R.string.shortcut_battery_desc),
+            onClick = onOpenBatteryNoRestrictions,
+            testTag = "fix_row_battery"
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            thickness = 0.75.dp,
+            color = colors.divider
+        )
+        SystemShortcutRow(
+            icon = HyperIcons.TileAlerts,
+            title = stringResource(R.string.shortcut_notif_access_title),
+            description = stringResource(R.string.shortcut_notif_access_desc),
+            onClick = onOpenNotificationAccess,
+            testTag = "fix_row_notification_history"
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            thickness = 0.75.dp,
+            color = colors.divider
+        )
+        SystemShortcutRow(
+            icon = HyperIcons.TileApps,
+            title = stringResource(R.string.shortcut_default_apps_title),
+            description = stringResource(R.string.shortcut_default_apps_desc),
+            onClick = onOpenDefaultApps,
+            testTag = "fix_row_default_apps"
+        )
     }
 }
 
 @Composable
-private fun ShortcutIconTile(
+private fun SystemShortcutRow(
     icon: ImageVector,
-    label: String,
+    title: String,
+    description: String,
     onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
+    testTag: String
 ) {
     val colors = HyperPushTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
 
-    Box(
-        modifier = modifier
-            .bouncyPillPress(interactionSource)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .testTag(testTag)
-            .sculptedCard(
-                cornerRadius = 22.dp,
-                isDark = colors.isDark,
-                style = SculptedStyle.COMPACT
-            )
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(vertical = 18.dp, horizontal = 14.dp),
-        contentAlignment = Alignment.Center
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        SculptedIconWell(
+            icon = icon,
+            active = true,
+            size = 38.dp,
+            iconSize = 19.dp
+        )
+
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            SculptedIconWell(
-                icon = icon,
-                active = true,
-                size = 44.dp,
-                iconSize = 22.dp
-            )
             Text(
-                text = label,
+                text = title,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.SemiBold
                 ),
@@ -888,6 +936,20 @@ private fun ShortcutIconTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+
+        Icon(
+            imageVector = HyperIcons.ChevronRightBold,
+            contentDescription = null,
+            tint = colors.mutedText.copy(alpha = 0.78f),
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
