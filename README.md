@@ -1,9 +1,4 @@
-​<a href="https://github.com/Abed-01/HyperPush/releases/latest">
-<img src="https://img.shields.io/badge/Download-v4.0%20APK-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
-</a>
-<a href="https://github.com/RikkaApps/Shizuku/releases/latest">
-<img src="https://img.shields.io/badge/Shizuku-Required%20(Pro)-111318?style=for-the-badge&logo=lightning&logoColor=10B981" alt="Shizuku Supported" />
-</a>
+
 <a href="https://t.me/hyperpush_support">
 <img src="https://img.shields.io/badge/Telegram-Channel-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" />
 </a>
@@ -14,7 +9,7 @@
 <img src="https://img.shields.io/badge/GitHub-Discussions-24292F?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Discussions" />
 </a>
 
-# ⚡ HyperPush v4.0
+# ⚡ HyperPush
 
 **Instant Push Notification Engine & Universal China-to-Global ROM Toolkit — No Root Required**
 
@@ -28,7 +23,7 @@
 - **2-Mode Push Engine:** Switch cleanly between **Shizuku (Pro)** and **Normal** keep-alive modes with an animated **Dual-Arc Telemetry Power Core** and 1-tap **Daily / Ultra / Eco / Custom** profiles.
 - **IPv4-First FCM Probe & Auto-Heal:** Probes `mtalk4.google.com:5228` (with automatic `5229 / 5230 / 443` fallback), whitelists Google GMS/GSF/Play Store across Doze, standby buckets (`EXEMPTED`), AppOps, and `netpolicy`, and automatically repairs standby bucket drift.
 - **Universal Multi-Brand China ROM Auto-Support:** Automatically detects **Xiaomi HyperOS CN**, **Vivo / iQOO OriginOS CN**, **Oppo / OnePlus / Realme ColorOS CN**, **Honor MagicOS CN**, and **Global Android** — dynamically adapting system shortcuts, debloater catalogs, and spam filters.
-- **Xiaomi Dual Apps (`--user 999`) Support:** Detects cloned Dual Apps with `DUAL` badges, full-color icons, and user-999 UID protection.
+- **Xiaomi Dual Apps Support:** Detects cloned Dual Apps with `DUAL` badges, full-color icons, and user-999 UID protection.
 
 ### China-to-Global Daily Toolkit
 - **Call & Alarm Lock Wake:** Permanent lock-screen wake protection for incoming VoIP/messaging calls (WhatsApp, Telegram, Messenger) **and** clock alarms (including Google Clock) with 6-hour background permission auto-heal.
@@ -46,6 +41,14 @@
 ---
 
 ## 📥 Download & Install
+
+<a href="https://github.com/Abed-01/HyperPush/releases/latest">
+<img src="https://img.shields.io/badge/Download-v4.0%20APK-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
+</a>
+<a href="https://github.com/RikkaApps/Shizuku/releases/latest">
+<img src="https://img.shields.io/badge/Shizuku-Required%20(Pro)-111318?style=for-the-badge&logo=lightning&logoColor=10B981" alt="Shizuku Supported" />
+</a>
+
 
 1. Open [Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Freleases%2Flatest) and download `HyperPush-v4.0.x-release.apk` from **Assets**.
 2. Install the APK on your phone *(allow **Install unknown apps** if prompted)*.
