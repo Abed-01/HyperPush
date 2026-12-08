@@ -261,7 +261,7 @@ data class HyperPushUiState(
             )
             if (romType == RomType.CHINA) {
                 val bloatCleaned = debloatItems.any { it.isRemoved } || savedCleanedBloatPackages.isNotEmpty()
-                val callWakeReady = callWakeFixEnabled && callWakeApps.isNotEmpty()
+                val callWakeReady = callWakeFixEnabled
                 base.add(ReadinessCheckItem("cn_bloat", "CN Bloat Cleaned", bloatCleaned))
                 base.add(ReadinessCheckItem("call_wake", "Call Wake Ready", callWakeReady))
             }
@@ -472,7 +472,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 } else {
                     viewModelScope.launch {
-                        if (preferences.isCallWakeFixEnabled() && preferences.getCallWakeApps().isNotEmpty()) {
+                        if (preferences.isCallWakeFixEnabled()) {
                             engineController.reapplyCallWakeSilently()
                         }
                         val protectedApps = preferences.getProtectedPackages()
@@ -938,7 +938,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(downloadGuardApps = selectedKeys) }
                 if (_uiState.value.downloadGuardEnabled) {
                     runEngineTask {
-                        engineController.applyDownloadGuardToggle(enabled = true, selectedAppKeys = selectedKeys)
+                        engineController.applyDownloadGuardToggle(enabled = true)
                     }
                 }
             }
@@ -950,15 +950,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                         callWakeBlockedApps = state.callWakeBlockedApps.intersect(selectedKeys)
                     )
                 }
-                if (selectedKeys.isEmpty()) {
-                    _uiState.update { it.copy(callWakeBlockedApps = emptySet()) }
-                    onCallWakeResult?.invoke(true)
-                } else if (_uiState.value.callWakeFixEnabled) {
+                if (_uiState.value.callWakeFixEnabled) {
                     runEngineTask {
-                        val result = engineController.applyCallWakeFixToggle(
-                            enabled = true,
-                            selectedAppKeys = selectedKeys
-                        )
+                        val result = engineController.applyCallWakeFixToggle(enabled = true)
                         _uiState.update {
                             it.copy(
                                 callWakeBlockedApps = result.blockedAppKeys,
@@ -986,7 +980,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(cloudBackupApps = selectedKeys) }
                 if (_uiState.value.cloudBackupSyncEnabled) {
                     runEngineTask {
-                        engineController.applyCloudBackupToggle(enabled = true, selectedAppKeys = selectedKeys)
+                        engineController.applyCloudBackupToggle(enabled = true)
                     }
                 }
             }
@@ -995,7 +989,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(contactsGuardApps = selectedKeys) }
                 if (_uiState.value.contactsSyncGuardEnabled) {
                     runEngineTask {
-                        engineController.applyContactsSyncGuardToggle(enabled = true, selectedAppKeys = selectedKeys)
+                        engineController.applyContactsSyncGuardToggle(enabled = true)
                     }
                 }
             }
@@ -1239,10 +1233,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         preferences.setDownloadGuardEnabled(enabled)
         _uiState.update { it.copy(downloadGuardEnabled = enabled) }
         runEngineTask {
-            engineController.applyDownloadGuardToggle(
-                enabled = enabled,
-                selectedAppKeys = _uiState.value.downloadGuardApps
-            )
+            engineController.applyDownloadGuardToggle(enabled = enabled)
         }
     }
 
@@ -1256,10 +1247,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         runEngineTask {
-            val result = engineController.applyCallWakeFixToggle(
-                enabled = enabled,
-                selectedAppKeys = _uiState.value.callWakeApps
-            )
+            val result = engineController.applyCallWakeFixToggle(enabled = enabled)
             _uiState.update {
                 it.copy(
                     callWakeBlockedApps = result.blockedAppKeys,
@@ -1287,10 +1275,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         preferences.setCloudBackupSyncEnabled(enabled)
         _uiState.update { it.copy(cloudBackupSyncEnabled = enabled) }
         runEngineTask {
-            engineController.applyCloudBackupToggle(
-                enabled = enabled,
-                selectedAppKeys = _uiState.value.cloudBackupApps
-            )
+            engineController.applyCloudBackupToggle(enabled = enabled)
         }
     }
 
@@ -1370,10 +1355,7 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
         preferences.setContactsSyncGuardEnabled(enabled)
         _uiState.update { it.copy(contactsSyncGuardEnabled = enabled) }
         runEngineTask {
-            engineController.applyContactsSyncGuardToggle(
-                enabled = enabled,
-                selectedAppKeys = _uiState.value.contactsGuardApps
-            )
+            engineController.applyContactsSyncGuardToggle(enabled = enabled)
         }
     }
 

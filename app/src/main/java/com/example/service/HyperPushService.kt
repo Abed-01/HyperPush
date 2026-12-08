@@ -126,6 +126,7 @@ class HyperPushService : Service() {
         runCatching {
             val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
             lastTransport = detectTransport(activeCaps)
+            wasOffline = (lastTransport == null)
             cm.registerDefaultNetworkCallback(handoverNetworkCallback)
             networkCallbackRegistered = true
         }

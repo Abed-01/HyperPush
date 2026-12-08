@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.example.core.ShizukuShellExecutor
 import com.example.data.AppTargetKey
 import com.example.data.HyperPushPreferences
 
@@ -43,9 +44,8 @@ class PushNotificationListener : NotificationListenerService() {
             if (prefs.isCallWakeFixEnabled()) {
                 val notif = sbn.notification
                 val isAlarmPackage = pkg in ALARM_PACKAGES
-                val isCallWakeTarget = isAlarmPackage || prefs.getCallWakeApps().any { key ->
-                    AppTargetKey.parse(key).second == pkg
-                }
+                val isCallWakeTarget = isAlarmPackage ||
+                    pkg in ShizukuShellExecutor.DEFAULT_CALL_WAKE_PACKAGES
 
                 if (isCallWakeTarget && notif != null) {
                     val isIncomingCall = notif.category == Notification.CATEGORY_CALL ||

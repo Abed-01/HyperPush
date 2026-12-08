@@ -290,18 +290,11 @@ fun SettingsScreen(
 
                                     SectionRowDivider()
 
-                                    // [DEMO 4] Call & Alarm Wake
-                                    SettingsFeatureToggleRow(
+                                    // [DEMO 4] Call & Alarm Wake (1-tap Auto-Detect)
+                                    SettingsSimpleToggleRow(
                                         icon = HyperIcons.IncomingCallWake,
                                         title = stringResource(R.string.settings_call_wake_compact),
                                         description = stringResource(R.string.settings_desc_call_wake),
-                                        appCount = uiState.callWakeApps.size,
-                                        hasWarning = uiState.callWakeBlockedApps.isNotEmpty() ||
-                                            !uiState.miuiLockScreenPermGranted,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.CALL_WAKE)
-                                        },
-                                        pickButtonTag = "btn_pick_call_wake_apps",
                                         checked = uiState.callWakeFixEnabled,
                                         testTag = "switch_call_wake_fix",
                                         onCheckedChange = onCallWakeFixChange
@@ -339,15 +332,10 @@ fun SettingsScreen(
                                     badge = "$activeGoogleSyncCount/5",
                                     initiallyExpanded = false
                                 ) {
-                                    SettingsFeatureToggleRow(
+                                    SettingsSimpleToggleRow(
                                         icon = HyperIcons.DownloadGuard,
                                         title = stringResource(R.string.settings_download_guard_short),
                                         description = stringResource(R.string.settings_desc_download_guard),
-                                        appCount = uiState.downloadGuardApps.size,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.DOWNLOAD_GUARD)
-                                        },
-                                        pickButtonTag = "btn_pick_download_guard_apps",
                                         checked = uiState.downloadGuardEnabled,
                                         testTag = "switch_download_guard",
                                         onCheckedChange = onDownloadGuardChange
@@ -355,15 +343,10 @@ fun SettingsScreen(
 
                                     SectionRowDivider()
 
-                                    SettingsFeatureToggleRow(
+                                    SettingsSimpleToggleRow(
                                         icon = HyperIcons.OnDemandContacts,
                                         title = stringResource(R.string.settings_contacts_short),
                                         description = stringResource(R.string.settings_desc_contacts_sync),
-                                        appCount = uiState.contactsGuardApps.size,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.CONTACTS_GUARD)
-                                        },
-                                        pickButtonTag = "btn_pick_contacts_sync_apps",
                                         onQuickAction = onTriggerContactsSyncNow,
                                         quickActionTag = "btn_trigger_contacts_sync_now",
                                         quickActionCd = stringResource(R.string.cd_sync_contacts_now),
@@ -374,15 +357,10 @@ fun SettingsScreen(
 
                                     SectionRowDivider()
 
-                                    SettingsFeatureToggleRow(
+                                    SettingsSimpleToggleRow(
                                         icon = HyperIcons.PhotosDriveSync,
                                         title = stringResource(R.string.settings_cloud_backup_title),
                                         description = stringResource(R.string.settings_desc_photos_drive),
-                                        appCount = uiState.cloudBackupApps.size,
-                                        onPickApps = {
-                                            onOpenFeatureAppPicker(FeaturePickerType.CLOUD_BACKUP)
-                                        },
-                                        pickButtonTag = "btn_pick_cloud_backup_apps",
                                         checked = uiState.cloudBackupSyncEnabled,
                                         testTag = "switch_cloud_backup_sync",
                                         onCheckedChange = onCloudBackupSyncChange
@@ -763,6 +741,9 @@ private fun SettingsSimpleToggleRow(
     checked: Boolean,
     testTag: String,
     statusPill: String? = null,
+    onQuickAction: (() -> Unit)? = null,
+    quickActionTag: String? = null,
+    quickActionCd: String? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = HyperPushTheme.colors
@@ -778,7 +759,7 @@ private fun SettingsSimpleToggleRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 10.dp),
+                .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -820,12 +801,45 @@ private fun SettingsSimpleToggleRow(
             }
         }
 
-        MonochromeSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            contentDescriptionText = title,
-            testTag = testTag
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (onQuickAction != null) {
+                Box(
+                    modifier = Modifier
+                        .bouncyPillPress()
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onQuickAction)
+                        .then(if (quickActionTag != null) Modifier.testTag(quickActionTag) else Modifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.subtleSurface)
+                            .border(1.dp, colors.cardBorder, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = HyperIcons.RefreshBold,
+                            contentDescription = quickActionCd,
+                            tint = colors.primaryText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            MonochromeSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                contentDescriptionText = title,
+                testTag = testTag
+            )
+        }
     }
 }
 

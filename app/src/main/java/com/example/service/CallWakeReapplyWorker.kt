@@ -6,18 +6,16 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.example.core.RomDetector
+import com.example.core.PushEngineController
 import com.example.core.ShizukuShellExecutor
-import com.example.data.AppTargetKey
 import com.example.data.HyperPushPreferences
 import java.util.concurrent.TimeUnit
 
 /**
  * Periodic 6-hour background worker that re-applies `USE_FULL_SCREEN_INTENT` + `SYSTEM_ALERT_WINDOW`
- * + `TURN_SCREEN_ON` appops and `EXEMPT` standby bucket via Shizuku for all Call & Alarm Lock Wake
- * target apps (including `com.google.android.deskclock` if installed) and auto-heals drifted
- * protected apps so OEM updates or Security Center scans never silently revoke lock-screen
- * call/alarm wakeup or demote standby buckets.
+ * + `TURN_SCREEN_ON` appops and `EXEMPT` standby bucket via Shizuku for all auto-detected Call & Alarm
+ * Lock Wake target apps (including Dual Apps) and auto-heals drifted protected apps so OEM updates or
+ * Security Center scans never silently revoke lock-screen call/alarm wakeup or demote standby buckets.
  */
 class CallWakeReapplyWorker(
     appContext: Context,
@@ -34,11 +32,11 @@ class CallWakeReapplyWorker(
         }
 
         if (prefs.isCallWakeFixEnabled()) {
-            // [DEMO 4] Include com.google.android.deskclock (if installed) in periodic Call & Alarm Lock Wake pass
-            val callWakeTargets = prefs.getCallWakeApps().toMutableSet()
-            if (RomDetector.isPackageInstalled(applicationContext, PKG_GOOGLE_DESKCLOCK)) {
-                callWakeTargets.add(AppTargetKey.of(PKG_GOOGLE_DESKCLOCK, AppTargetKey.USER_PRIMARY))
-            }
+            val callWakeTargets = PushEngineController.resolveInstalledTargetKeys(
+                context = applicationContext,
+                candidatePackages = ShizukuShellExecutor.DEFAULT_CALL_WAKE_PACKAGES,
+                includeDualApps = true
+            )
             ShizukuShellExecutor.applyCallWakeFix(
                 enabled = true,
                 selectedAppKeys = callWakeTargets,
@@ -58,7 +56,6 @@ class CallWakeReapplyWorker(
 
     companion object {
         private const val UNIQUE_WORK_NAME = "hyperpush_call_wake_reapply_6h"
-        private const val PKG_GOOGLE_DESKCLOCK = "com.google.android.deskclock"
 
         fun syncSchedule(context: Context) {
             val appContext = context.applicationContext

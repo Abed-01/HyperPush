@@ -150,10 +150,15 @@ class PushEngineController(
         if (!ShizukuShellExecutor.isShizukuReady()) return@withContext baseResult
 
         if (preferences.isDownloadGuardEnabled()) {
+            val targets = resolveInstalledTargetKeys(
+                context = appContext,
+                candidatePackages = ShizukuShellExecutor.DEFAULT_DOWNLOAD_BROWSER_PACKAGES,
+                includeDualApps = false
+            )
             ShizukuShellExecutor.applyDownloadGuard(
                 context = appContext,
                 enabled = true,
-                selectedAppKeys = preferences.getDownloadGuardApps(),
+                selectedAppKeys = targets,
                 preferences = preferences
             )
         }
@@ -169,18 +174,28 @@ class PushEngineController(
             )
         }
         if (preferences.isCloudBackupSyncEnabled()) {
+            val targets = resolveInstalledTargetKeys(
+                context = appContext,
+                candidatePackages = ShizukuShellExecutor.DEFAULT_CLOUD_BACKUP_PACKAGES,
+                includeDualApps = false
+            )
             ShizukuShellExecutor.applyCloudBackupSync(
                 context = appContext,
                 enabled = true,
-                selectedAppKeys = preferences.getCloudBackupApps(),
+                selectedAppKeys = targets,
                 preferences = preferences
             )
         }
         if (preferences.isContactsSyncGuardEnabled()) {
+            val targets = resolveInstalledTargetKeys(
+                context = appContext,
+                candidatePackages = ShizukuShellExecutor.DEFAULT_CONTACTS_USER_PACKAGES,
+                includeDualApps = true
+            )
             ShizukuShellExecutor.applyContactsSyncGuard(
                 context = appContext,
                 enabled = true,
-                selectedAppKeys = preferences.getContactsGuardApps(),
+                selectedAppKeys = targets,
                 preferences = preferences
             )
         }
@@ -217,11 +232,11 @@ class PushEngineController(
 
     suspend fun reapplyCallWakeSilently() = withContext(Dispatchers.IO) {
         if (!ShizukuShellExecutor.isShizukuReady() || !preferences.isCallWakeFixEnabled()) return@withContext
-        // [DEMO 4] Also include com.google.android.deskclock if installed
-        val targets = preferences.getCallWakeApps().toMutableSet()
-        if (RomDetector.isPackageInstalled(appContext, "com.google.android.deskclock")) {
-            targets.add(AppTargetKey.of("com.google.android.deskclock", AppTargetKey.USER_PRIMARY))
-        }
+        val targets = resolveInstalledTargetKeys(
+            context = appContext,
+            candidatePackages = ShizukuShellExecutor.DEFAULT_CALL_WAKE_PACKAGES,
+            includeDualApps = true
+        )
         ShizukuShellExecutor.applyCallWakeFix(
             enabled = true,
             selectedAppKeys = targets,
@@ -374,32 +389,39 @@ class PushEngineController(
         }
 
     suspend fun applyDownloadGuardToggle(
-        enabled: Boolean,
-        selectedAppKeys: Set<String>
+        enabled: Boolean
     ): EngineActionResult = withContext(Dispatchers.IO) {
+        val targets = resolveInstalledTargetKeys(
+            context = appContext,
+            candidatePackages = ShizukuShellExecutor.DEFAULT_DOWNLOAD_BROWSER_PACKAGES,
+            includeDualApps = false
+        )
         val resList = ShizukuShellExecutor.applyDownloadGuard(
             context = appContext,
             enabled = enabled,
-            selectedAppKeys = selectedAppKeys,
+            selectedAppKeys = targets,
             preferences = preferences
         )
         val ok = !ShizukuShellExecutor.isShizukuReady() || resList.isEmpty() || resList.any { it.success }
         EngineActionResult(
             success = ok,
-            summary = if (enabled) "Browser & Download Guard enabled" else "Browser & Download Guard restored",
+            summary = if (enabled) {
+                "Browser & Download Guard enabled (${targets.size} apps)"
+            } else {
+                "Browser & Download Guard restored"
+            },
             dozeStatusLabel = refreshDozeStatusIfLinked()
         )
     }
 
     suspend fun applyCallWakeFixToggle(
-        enabled: Boolean,
-        selectedAppKeys: Set<String>
+        enabled: Boolean
     ): CallWakeToggleOutcome = withContext(Dispatchers.IO) {
-        // [DEMO 4] Include com.google.android.deskclock if installed when enabling Call & Alarm Lock Wake
-        val targets = selectedAppKeys.toMutableSet()
-        if (enabled && RomDetector.isPackageInstalled(appContext, "com.google.android.deskclock")) {
-            targets.add(AppTargetKey.of("com.google.android.deskclock", AppTargetKey.USER_PRIMARY))
-        }
+        val targets = resolveInstalledTargetKeys(
+            context = appContext,
+            candidatePackages = ShizukuShellExecutor.DEFAULT_CALL_WAKE_PACKAGES,
+            includeDualApps = true
+        )
         val batch = ShizukuShellExecutor.applyCallWakeFix(
             enabled = enabled,
             selectedAppKeys = targets,
@@ -450,37 +472,53 @@ class PushEngineController(
     }
 
     suspend fun applyCloudBackupToggle(
-        enabled: Boolean,
-        selectedAppKeys: Set<String>
+        enabled: Boolean
     ): EngineActionResult = withContext(Dispatchers.IO) {
+        val targets = resolveInstalledTargetKeys(
+            context = appContext,
+            candidatePackages = ShizukuShellExecutor.DEFAULT_CLOUD_BACKUP_PACKAGES,
+            includeDualApps = false
+        )
         val resList = ShizukuShellExecutor.applyCloudBackupSync(
             context = appContext,
             enabled = enabled,
-            selectedAppKeys = selectedAppKeys,
+            selectedAppKeys = targets,
             preferences = preferences
         )
         val ok = !ShizukuShellExecutor.isShizukuReady() || resList.isEmpty() || resList.any { it.success }
         EngineActionResult(
             success = ok,
-            summary = if (enabled) "Cloud Backup & Photo Sync enabled" else "Cloud Backup & Photo Sync disabled",
+            summary = if (enabled) {
+                "Cloud Backup & Photo Sync enabled (${targets.size} apps)"
+            } else {
+                "Cloud Backup & Photo Sync disabled"
+            },
             dozeStatusLabel = refreshDozeStatusIfLinked()
         )
     }
 
     suspend fun applyContactsSyncGuardToggle(
-        enabled: Boolean,
-        selectedAppKeys: Set<String>
+        enabled: Boolean
     ): EngineActionResult = withContext(Dispatchers.IO) {
+        val targets = resolveInstalledTargetKeys(
+            context = appContext,
+            candidatePackages = ShizukuShellExecutor.DEFAULT_CONTACTS_USER_PACKAGES,
+            includeDualApps = true
+        )
         val resList = ShizukuShellExecutor.applyContactsSyncGuard(
             context = appContext,
             enabled = enabled,
-            selectedAppKeys = selectedAppKeys,
+            selectedAppKeys = targets,
             preferences = preferences
         )
         val ok = !ShizukuShellExecutor.isShizukuReady() || resList.isEmpty() || resList.any { it.success }
         EngineActionResult(
             success = ok,
-            summary = if (enabled) "Contacts & Calendar Sync Guard enabled" else "Contacts & Calendar Sync Guard disabled",
+            summary = if (enabled) {
+                "Contacts & Calendar Sync Guard enabled (${targets.size} apps)"
+            } else {
+                "Contacts & Calendar Sync Guard disabled"
+            },
             dozeStatusLabel = refreshDozeStatusIfLinked()
         )
     }
@@ -818,6 +856,30 @@ class PushEngineController(
         } else {
             HyperPushService.stop(appContext)
             HeartbeatReceiver.cancelNextHeartbeat(appContext)
+        }
+    }
+
+    companion object {
+        suspend fun resolveInstalledTargetKeys(
+            context: Context,
+            candidatePackages: Set<String>,
+            includeDualApps: Boolean
+        ): Set<String> = withContext(Dispatchers.IO) {
+            val resolved = LinkedHashSet<String>()
+            for (pkg in candidatePackages) {
+                if (ShizukuShellExecutor.isPackageInstalled(context, pkg)) {
+                    resolved.add(AppTargetKey.of(pkg, AppTargetKey.USER_PRIMARY))
+                }
+            }
+            if (includeDualApps && ShizukuShellExecutor.isShizukuReady()) {
+                val dualPackages = ShizukuShellExecutor.listDualAppPackages().toSet()
+                for (pkg in candidatePackages) {
+                    if (pkg in dualPackages) {
+                        resolved.add(AppTargetKey.of(pkg, AppTargetKey.USER_DUAL))
+                    }
+                }
+            }
+            resolved
         }
     }
 }

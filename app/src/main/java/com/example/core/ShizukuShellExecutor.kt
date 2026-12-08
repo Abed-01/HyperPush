@@ -78,29 +78,62 @@ object ShizukuShellExecutor {
         "com.google.android.gms",
         "com.google.android.gsf"
     )
-    private val SYSTEM_DOWNLOAD_PACKAGES = listOf(
-        "com.android.providers.downloads",
-        "com.android.providers.downloads.ui"
-    )
-    val DEFAULT_DOWNLOAD_BROWSER_PACKAGES = listOf(
+    val DEFAULT_DOWNLOAD_BROWSER_PACKAGES = setOf(
         "com.android.chrome",
         "com.brave.browser",
         "com.microsoft.emmx",
         "org.mozilla.firefox",
-        "com.opera.browser"
+        "com.opera.browser",
+        "com.vivaldi.browser",
+        "com.kiwibrowser.browser",
+        "com.sec.android.app.sbrowser",
+        "com.dv.adm",
+        "com.dv.get",
+        "idm.internet.download.manager",
+        "idm.internet.download.manager.plus",
+        "org.freedownloadmanager.fdm"
     )
-    val DEFAULT_CLOUD_BACKUP_PACKAGES = listOf(
+    val DEFAULT_CLOUD_BACKUP_PACKAGES = setOf(
         "com.google.android.apps.photos",
-        "com.google.android.apps.docs"
+        "com.google.android.apps.docs",
+        "com.microsoft.skydrive",
+        "com.dropbox.android",
+        "mega.privacy.android.app",
+        "com.terabox.client"
+    )
+    val DEFAULT_CALL_WAKE_PACKAGES = setOf(
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "org.telegram.messenger",
+        "org.telegram.messenger.web",
+        "org.thunderdog.challegram",
+        "com.facebook.orca",
+        "com.viber.voip",
+        "org.thoughtcrime.securesms",
+        "com.discord",
+        "com.imo.android.imoim",
+        "com.google.android.apps.tachyon",
+        "com.google.android.deskclock",
+        "com.android.deskclock",
+        "com.miui.deskclock"
     )
     private val SYSTEM_CONTACTS_PACKAGES = listOf(
         "com.google.android.syncadapters.contacts",
+        "com.google.android.syncadapters.calendar",
         "com.android.providers.contacts"
     )
-    val DEFAULT_CONTACTS_USER_PACKAGES = listOf(
-        "com.whatsapp",
+    val DEFAULT_CONTACTS_USER_PACKAGES = setOf(
         "com.google.android.contacts",
-        "com.android.contacts"
+        "com.google.android.calendar",
+        "com.google.android.dialer",
+        "com.android.contacts",
+        "com.miui.contacts",
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "org.telegram.messenger",
+        "com.viber.voip",
+        "org.thoughtcrime.securesms",
+        "com.imo.android.imoim"
     )
     val SAFE_AD_PACKAGES = listOf(
         "com.miui.analytics",
@@ -880,7 +913,7 @@ object ShizukuShellExecutor {
     }
 
     /**
-     * Download Guard: applies to system Download Manager + user-selected Download Guard apps.
+     * Download Guard: applies to auto-detected installed browsers and download managers.
      */
     suspend fun applyDownloadGuard(
         context: Context,
@@ -889,9 +922,6 @@ object ShizukuShellExecutor {
         preferences: HyperPushPreferences? = null
     ): List<ShellResult> = withContext(Dispatchers.IO) {
         val targetKeys = LinkedHashSet<String>()
-        SYSTEM_DOWNLOAD_PACKAGES.filter { isPackageInstalled(context, it) }.forEach {
-            targetKeys.add(AppTargetKey.of(it, AppTargetKey.USER_PRIMARY))
-        }
         selectedAppKeys.forEach { targetKeys.add(AppTargetKey.normalize(it)) }
 
         if (!isShizukuReady() || targetKeys.isEmpty()) {
@@ -1490,12 +1520,7 @@ object ShizukuShellExecutor {
         SYSTEM_CONTACTS_PACKAGES.filter { isPackageInstalled(context, it) }.forEach {
             effectiveKeys.add(AppTargetKey.of(it, AppTargetKey.USER_PRIMARY))
         }
-        val userApps = if (selectedAppKeys.isNotEmpty()) {
-            selectedAppKeys
-        } else {
-            preferences?.getContactsGuardApps().orEmpty()
-        }
-        userApps.forEach { effectiveKeys.add(AppTargetKey.normalize(it)) }
+        selectedAppKeys.forEach { effectiveKeys.add(AppTargetKey.normalize(it)) }
 
         val results = mutableListOf<ShellResult>()
         val protectedUserKeys = preferences?.getProtectedPackages() ?: emptySet()
@@ -1554,10 +1579,15 @@ object ShizukuShellExecutor {
 
         if (isShizukuReady()) {
             if (preferences?.isContactsSyncGuardEnabled() != false) {
+                val resolvedContactsTargets = PushEngineController.resolveInstalledTargetKeys(
+                    context = context,
+                    candidatePackages = DEFAULT_CONTACTS_USER_PACKAGES,
+                    includeDualApps = true
+                )
                 applyContactsSyncGuard(
                     context = context,
                     enabled = true,
-                    selectedAppKeys = preferences?.getContactsGuardApps().orEmpty(),
+                    selectedAppKeys = resolvedContactsTargets,
                     preferences = preferences
                 )
             }
@@ -1696,21 +1726,41 @@ object ShizukuShellExecutor {
             }
         }
 
-        // Apply enabled China-to-Global & per-feature rules ONLY to their respective app sets
+        // Apply enabled China-to-Global & per-feature rules using 1-tap Auto-Detect (manual picker only on Prevent App Freeze)
         if (prefs.isDownloadGuardEnabled()) {
-            applyDownloadGuard(context, enabled = true, selectedAppKeys = prefs.getDownloadGuardApps(), preferences = prefs)
+            val downloadTargets = PushEngineController.resolveInstalledTargetKeys(
+                context = context,
+                candidatePackages = DEFAULT_DOWNLOAD_BROWSER_PACKAGES,
+                includeDualApps = false
+            )
+            applyDownloadGuard(context, enabled = true, selectedAppKeys = downloadTargets, preferences = prefs)
         }
-        if (prefs.isCallWakeFixEnabled() && prefs.getCallWakeApps().isNotEmpty()) {
-            applyCallWakeFix(enabled = true, selectedAppKeys = prefs.getCallWakeApps(), preferences = prefs, context = context)
+        if (prefs.isCallWakeFixEnabled()) {
+            val callWakeTargets = PushEngineController.resolveInstalledTargetKeys(
+                context = context,
+                candidatePackages = DEFAULT_CALL_WAKE_PACKAGES,
+                includeDualApps = true
+            )
+            applyCallWakeFix(enabled = true, selectedAppKeys = callWakeTargets, preferences = prefs, context = context)
         }
         if (prefs.isPreventAppFreezeEnabled() && prefs.getAntiFreezeApps().isNotEmpty()) {
             applyAntiFreeze(context, enabled = true, selectedAppKeys = prefs.getAntiFreezeApps(), preferences = prefs)
         }
-        if (prefs.isCloudBackupSyncEnabled() && prefs.getCloudBackupApps().isNotEmpty()) {
-            applyCloudBackupSync(context, enabled = true, selectedAppKeys = prefs.getCloudBackupApps(), preferences = prefs)
+        if (prefs.isCloudBackupSyncEnabled()) {
+            val cloudTargets = PushEngineController.resolveInstalledTargetKeys(
+                context = context,
+                candidatePackages = DEFAULT_CLOUD_BACKUP_PACKAGES,
+                includeDualApps = false
+            )
+            applyCloudBackupSync(context, enabled = true, selectedAppKeys = cloudTargets, preferences = prefs)
         }
         if (prefs.isContactsSyncGuardEnabled()) {
-            applyContactsSyncGuard(context, enabled = true, selectedAppKeys = prefs.getContactsGuardApps(), preferences = prefs)
+            val contactsTargets = PushEngineController.resolveInstalledTargetKeys(
+                context = context,
+                candidatePackages = DEFAULT_CONTACTS_USER_PACKAGES,
+                includeDualApps = true
+            )
+            applyContactsSyncGuard(context, enabled = true, selectedAppKeys = contactsTargets, preferences = prefs)
         }
         if (prefs.isGboardInPasswordsEnabled()) {
             applyGboardInPasswords(enabled = true, preferences = prefs)
