@@ -1,8 +1,18 @@
-[Download Latest APK](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Freleases%2Flatest)
-[Shizuku Supported](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FRikkaApps%2FShizuku%2Freleases%2Flatest)
-[Telegram Channel](https://www.google.com/search?q=https%3A%2F%2Ft.me%2Fhyperpush_support)
-[Telegram Support Chat](https://www.google.com/search?q=https%3A%2F%2Ft.me%2Fhyperpush_support_chat)
-[GitHub Discussions](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Fdiscussions)
+​<a href="https://github.com/Abed-01/HyperPush/releases/latest">
+<img src="https://img.shields.io/badge/Download-v4.0%20APK-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
+</a>
+<a href="https://github.com/RikkaApps/Shizuku/releases/latest">
+<img src="https://img.shields.io/badge/Shizuku-Required%20(Pro)-111318?style=for-the-badge&logo=lightning&logoColor=10B981" alt="Shizuku Supported" />
+</a>
+<a href="https://t.me/hyperpush_support">
+<img src="https://img.shields.io/badge/Telegram-Channel-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" />
+</a>
+<a href="https://t.me/hyperpush_support_chat">
+<img src="https://img.shields.io/badge/Telegram-Support%20Chat-1E88E5?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Support Chat" />
+</a>
+<a href="https://github.com/Abed-01/HyperPush/discussions">
+<img src="https://img.shields.io/badge/GitHub-Discussions-24292F?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Discussions" />
+</a>
 
 # ⚡ HyperPush v4.0
 
