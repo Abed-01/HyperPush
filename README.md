@@ -78,7 +78,7 @@ No PC and no root required. Follow these 5 quick steps to get instant notificati
 
 ### Step 1 — Download & Install HyperPush
 1. Open [GitHub Releases](https://github.com/Abed-01/HyperPush/releases/latest) and expand **Assets**.
-2. Download `HyperPush-v4.0.x-release.apk` and tap it to install.
+2. Download `HyperPush-v3.0.x-release.apk` and tap it to install.
 3. If Android asks, enable **Allow from this source** (Install unknown apps).
 
 > [!NOTE]
@@ -90,22 +90,18 @@ Shizuku lets HyperPush apply deep notification fixes without rooting your phone.
 1. Download and install the official [Shizuku APK from GitHub](https://github.com/RikkaApps/Shizuku/releases/latest).
 2. Connect your phone to **Wi-Fi** (required for Wireless Debugging pairing).
 3. Unlock **Developer Options**:
-   - **Xiaomi / HyperOS:** *Settings → My device → Detailed info and specs → tap **OS version** 7 times*
-   - **Vivo / Oppo / OnePlus / Honor / Other:** *Settings → About phone → Version → tap **Build number** 7 times*
-4. Open **Settings → Additional settings → Developer options** and turn **ON**:
+4. Open **Developer options** and turn **ON**:
    - **USB debugging**
    - **Wireless debugging**
-   - **USB debugging (Security settings)** *(Xiaomi / HyperOS only — required so Shizuku can run commands)*
+   - **USB debugging (Security settings)** *
 5. Open **Shizuku** → tap **Pairing** → tap **Developer options** → tap **Wireless debugging** → tap **Pair device with pairing code**.
-6. A **6-digit code** will appear on screen. Swipe down your notification shade, tap **Enter pairing code** on the Shizuku notification, and type those 6 digits.
-7. Return to **Shizuku** and tap **Start**. In a few seconds it will say **`Shizuku is running`**.
+6. Return to **Shizuku** and tap **Start**. In a few seconds it will say **`Shizuku is running`**.
 
 ### Step 3 — Link HyperPush & Protect Your Apps
 1. Open **HyperPush**. A Shizuku permission popup will appear — tap **Allow all the time**.
-2. The top-left status pill on Home will turn green and show **`SHIZUKU PRO`**.
-3. Tap the **Apps** tab in the bottom dock.
-4. Toggle **ON** the apps you never want delayed (WhatsApp, Telegram, Messenger, Gmail, banking apps — including cloned **Dual Apps** tagged `DUAL`), or tap a 1-tap preset like **`+ Messaging`**.
-5. Tap **Apply All** in the top-right corner.
+2. Tap the **Apps** tab in the bottom dock.
+3. Toggle **ON** the apps you never want delayed (WhatsApp, Telegram, Messenger, Gmail, banking apps — including cloned **Dual Apps** tagged `DUAL`), or tap a 1-tap preset like **`+ Messaging`**.
+4. Tap **Apply All** in the top-right corner.
 
 ### Step 4 — Turn On the Engine & Verify
 1. Return to **Home**, choose a profile (**Daily** is recommended for most users), and tap the big central **Power Core (`START` → `LIVE`)**.
