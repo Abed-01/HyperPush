@@ -5,111 +5,86 @@
     <img src="https://img.shields.io/badge/Telegram-Support%20Chat-27272A?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Support Chat" />
   </a>
   
-# ⚡ HyperPush
-
-**Instant Notification Delivery Engine for Xiaomi HyperOS / China ROM — No Root Required**
-
-*Built with a classic monochrome minimal UI, Dual-Arc Telemetry Power Core, Shizuku privileged engine, Xiaomi Dual Apps (`--user 999`) support, and smart battery protection.*
-
----
-
-## ✨ Key Features
-
-- **3-Mode Push Engine:** Switch cleanly between **Shizuku**, **Normal Keep-Alive**, and **Max (PowerKeeper Off)** modes with an animated **Dual-Arc Telemetry Power Core**.
-- **Full Google Push Stack Lock:** Whitelists `com.google.android.gms`, `com.google.android.gsf`, and `com.android.vending` across Doze, standby buckets, AppOps, and background `netpolicy`.
-- **Xiaomi Dual Apps (`--user 999`) Support:** Automatically detects cloned Dual Apps with **`DUAL`** badges, original full-color icons, and user-999 UID protection.
-- **Zero-Lag Per-Feature App Control:** Keeps Android's kernel App Freezer active for unused apps while letting you pick exact target apps individually for **Download Guard**, **Incoming Call Wake**, **Prevent App Freeze**, **On-Demand Contacts**, and **Photos & Drive Sync**.
-- **Safe China ROM Bloatware Cleaner:** Curated, 100% reversible Shizuku debloater for RAM/battery-draining Chinese apps, ads, and background daemons (`analytics`, `msa`, `miui.daemon`, GetApps, XiaoAi, CN feeds & keyboards) with hardcoded anti-bootloop protection and 1-tap **Restore All**.
-- **China → Global Daily Fixes:** Disables MIUI's forced Chinese Secure Keyboard in password fields (**Gboard Everywhere**), unlocks **SMS OTP Auto-Fill** for banking/payment apps, prevents screen-off Wi-Fi drops, and includes 1-tap **Notification History (24h)** & **Default Apps** shortcuts.
-- **Smart Battery Guard:** **Night Doze Schedule** (`1:00 AM–7:00 AM`), **Low-Battery Auto-Pause** (`<15%`), offline/screen-on ping skip, **Deep-Only Doze**, and an interactive 31-tick **Heartbeat Interval Dial** (`4m–16m` + `Automatic`).
-- **Live Telemetry Console & Diagnostics:** Real-time obsidian command log on Home, `mtalk.google.com:5228` port check, `GMS / GSF / 5228 / DOZE` Push Stack Health check, live `ACTIVE` standby bucket verification, and 1-tap `Messaging / Downloads / VPN / Watch` quick presets.
-- **Auto-Reapply, Quick Tile & In-App Updater:** Silent auto-reapply when Shizuku starts after reboot, Xiaomi Control Center **Quick Settings Tile**, **JSON Config Backup & Restore**, and clean in-app update popups with **Skip** support directly from GitHub Releases.
-
----
-
-## 📥 Download & Install
-
-1. Open and download `HyperPush-vX.X.X-release.apk` from **Assets**.
-2. Install the APK on your phone *(allow **Install unknown apps** if prompted)*.
-3. Future updates appear automatically inside **HyperPush** with a 1-tap **Download & Install** popup.
-
-
-<p>
-  <a href="https://github.com/Abed-01/HyperPush/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Latest%20APK-0B0B0D?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
-  </a>
-  <a href="https://github.com/RikkaApps/Shizuku/releases/latest">
-    <img src="https://img.shields.io/badge/Shizuku-Supported-141417?style=for-the-badge" alt="Shizuku Supported" />
-  </a>
-</p> 
-
----
-
-## 🛠️ User Guide (Step-by-Step)
-
-### 1. Set Up Shizuku *(Recommended — 90%+ Instant Push)*
-*Don't want to use Shizuku? Switch to **Normal Mode** inside the Hero Card.*
-
-1. Open **HyperPush** → if Shizuku isn't installed, tap **Download** on the banner to get the official Shizuku APK from GitHub.
-2. Go to **Settings → Additional settings → Developer options** and enable:
-   - **USB debugging**
-   - **Wireless debugging**
-   - **USB debugging (Security settings)** *(MIUI / HyperOS toggle)*
-3. Open **Shizuku** → tap **Pairing** → enter the 6-digit Wireless Debugging code → tap **Start**.
-4. Return to **HyperPush** and tap **Allow** — the header will show **`Shizuku Linked`**.
-
-### 2. Protect Your Apps
-1. Open the **Apps** tab from the floating bottom dock.
-2. Toggle ON the messaging and mail apps you rely on (WhatsApp, Messenger, Gmail, Telegram, Viber — including **Dual Apps** tagged `DUAL`).
-3. Tap **Apply All** to whitelist them immediately.
-
-### 3. Engage the Engine
-1. On **Home**, select your mode and tap the central **Dual-Arc Power Core (`START` → `LIVE`)**:
-
-| Mode | Shizuku Needed | What It Does | Overnight Battery |
-| :--- | :---: | :--- | :--- |
-| **Shizuku** *(Recommended)* | Yes | Deep Doze OFF + GMS/GSF + Per-App Lock | Low (~1–2% with Sleep Schedule) |
-| **Normal** | No | Foreground Keep-Alive + FCM Heartbeat | Low |
-| **Max (PK)** | Yes | Shizuku Mode + attempts `com.miui.powerkeeper` suspend/disable | Medium *(Newer HyperOS CN builds may auto-restore PowerKeeper)* |
-
-2. Check **LIVE CONSOLE** on Home to confirm **`5228 OK`**, **`DOZE DEEP OFF`**, and **`OK`** logs.
-
-### 4. One-Time Xiaomi China ROM Checklist
-On HyperOS China ROM, `AutoStartManagerService` can still block cold background launches unless permitted once. Open **Monitor → HyperOS CN Shortcuts** and apply these for **HyperPush** + your **3–4 main messaging apps**:
-
-- **Autostart Permission:** `ON`
-- **Battery Saver:** `No restrictions`
-- **Sleep Standby Optimization:** `OFF` *(Battery → Additional features)*
-- **Lock in Recents:** Pin **HyperPush** in Recent Apps
-
----
-
-## 🔋 Recommended Battery Settings
-
-Tap the **Settings (⚙)** icon in the top-right corner of **Home**:
-
-- **Sleep Schedule (Night Doze):** `ON` *(e.g. `1:00 AM → 7:00 AM`)*
-- **Low-Battery Auto-Pause:** `ON` (`<15%`)
-- **Heartbeat Interval:** `8m` *(use `4m` only if your Wi-Fi router drops idle connections quickly)*
-- **Doze Blocker Level:** `Deep Only`
-- **Disable App Freezer:** `OFF` *(turn ON only if an app still freezes while locked)*
-
----
-
-## ❓ FAQ
-
-**Q: Do I need to re-apply HyperPush after restarting my phone?**
-
-Android resets Doze mode on reboot. HyperPush sends a 1-tap reminder notification after restart—or simply swipe down Xiaomi Control Center and tap the HyperPush Quick Settings Tile to re-apply instantly.
-
-**​Q: Why does PowerKeeper switch back to ENABLED on my HyperOS China ROM?**
-
-Newer HyperOS China ROM builds protect com.miui.powerkeeper at the OS level against non-root shell commands. Use standard Shizuku Mode + Autostart ON for your 3–4 main messaging apps for rock-solid, zero-bug instant notifications.
-
-**​Q: Why is 5228 shown in the Live Console?**
-
-Google Firebase Cloud Messaging (FCM) delivers push notifications over TCP port 5228 (mtalk.google.com). 5228 OK confirms your Wi-Fi or mobile carrier is not blocking Google's push channel.
-
----
-
-*Made with ⚡ for Xiaomi HyperOS users*
+<p align="center">
+<a href="https://github.com/Abed-01/HyperPush/releases/latest">
+<img src="https://img.shields.io/badge/Download-v4.0%20APK-0D0F14?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
+</a>
+<a href="https://github.com/RikkaApps/Shizuku/releases/latest">
+<img src="https://img.shields.io/badge/Shizuku-Supported-141417?style=for-the-badge" alt="Shizuku Supported" />
+</a>
+<a href="https://t.me/hyperpush_support">
+<img src="https://img.shields.io/badge/Telegram-Channel-141417?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" />
+</a>
+<a href="https://t.me/hyperpush_support_chat">
+<img src="https://img.shields.io/badge/Telegram-Support%20Chat-27272A?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Support Chat" />
+</a>
+<a href="https://github.com/Abed-01/HyperPush/discussions">
+<img src="https://img.shields.io/badge/GitHub-Discussions-27272A?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Discussions" />
+</a>
+</p>
+​⚡ HyperPush v4.0
+​Instant Push Notification Engine & Universal China-to-Global ROM Toolkit — No Root Required
+​Designed with a Ceramic Sculpted UI, Dual-Arc Power Core, Shizuku privileged engine, automatic Multi-Brand China ROM support, 4×1 Home-Screen Widget, and Smart Offline Battery Protection.
+​✨ What's New & Key Features
+​Core Push & Reliability Engine
+​2-Mode Push Engine: Switch cleanly between Shizuku (Pro) and Normal keep-alive modes with an animated Dual-Arc Telemetry Power Core and 1-tap Daily / Ultra / Eco / Custom profiles.
+​IPv4-First FCM Probe & Auto-Heal: Probes mtalk4.google.com:5228 (with automatic 5229 / 5230 / 443 fallback), whitelists Google GMS/GSF/Play Store across Doze, standby buckets (EXEMPTED), AppOps, and netpolicy, and automatically repairs standby bucket drift.
+​Universal Multi-Brand China ROM Auto-Support: Automatically detects Xiaomi HyperOS CN, Vivo / iQOO OriginOS CN, Oppo / OnePlus / Realme ColorOS CN, Honor MagicOS CN, and Global Android — dynamically adapting system shortcuts, debloater catalogs, and spam filters.
+​Xiaomi Dual Apps (--user 999) Support: Detects cloned Dual Apps with DUAL badges, full-color icons, and user-999 UID protection.
+​China-to-Global Daily Toolkit
+​Call & Alarm Lock Wake: Permanent lock-screen wake protection for incoming VoIP/messaging calls (WhatsApp, Telegram, Messenger) and clock alarms (including Google Clock) with 6-hour background permission auto-heal.
+​Silence Chinese Spam: One-tap POST_NOTIFICATION ignore silencer for Chinese OEM app stores, browsers, and ad services (GetApps, systemAdSolution, CN Browser, Vivo/Oppo/Honor stores) with zero debloat or bootloop risk.
+​Fix Link Hijack: Stops Chinese browsers and app stores from hijacking web and Play Store links so links open directly in Chrome and Google Play.
+​Safe CN Bloatware Cleaner: Curated, 100% reversible Shizuku debloater with hardcoded anti-bootloop safeguards and 1-tap Restore All.
+​Per-Feature App Guards: Keep Android's kernel App Freezer active for unused apps while selectively guarding your chosen apps for Download Guard, Prevent App Freeze, On-Demand Contacts Sync, and Photos & Drive Sync, plus Gboard in Passwords and SMS OTP Auto-Fill.
+​Battery Protection, Widget & Telemetry
+​Silent Smart Offline Guard: Automatically skips WakeLocks and FCM socket probes while the phone is offline (zero wasted battery or fake error logs), and fires an instant Online-Resume reconnect nudge the moment Wi-Fi or mobile data returns.
+​Smart Battery Guard: Includes Night Doze Schedule, Low-Battery Auto-Pause (<15%), Deep-Only Doze, optional Idle Scan Guard (disables background Wi-Fi/BLE scanning), and an interactive Hero Twin 31-tick Heartbeat Dial (4m–16m + Automatic).
+​4×1 Ceramic / Obsidian Home-Screen Widget: Displays live 5228 latency, protected app count, active status dot, and a 1-tap Heal pill button.
+​Pitch-OLED Live Console & Diagnostics: Real-time command timeline with live emerald ECG trace, GMS / GSF / 5228 / DOZE health check, 7-cycle FCM Pulse chart, Quick Settings Tile, JSON Config Backup & Restore, and in-app GitHub Release updates.
+​📥 Download & Install
+​1. Open Releases and download HyperPush-v4.0.x-release.apk from Assets.
+​2. Install the APK on your phone (allow Install unknown apps if prompted).
+​3. Future updates appear automatically inside HyperPush with a 1-tap Download & Install popup.
+​🛠️ Quick Setup Guide
+​1. Set Up Shizuku (Recommended for Pro Mode)
+​Don't want to use Shizuku? Switch to Normal mode inside the Home Hero card.
+​1. Install the official Shizuku APK from GitHub.
+​2. Enable Developer options → USB debugging, Wireless debugging, and (on Xiaomi HyperOS/MIUI) USB debugging (Security settings).
+​3. Open Shizuku → Pairing → enter the 6-digit Wireless Debugging code → tap Start.
+​4. Open HyperPush and tap Allow — the status pill will show SHIZUKU PRO.
+​2. Protect Your Apps
+​1. Open the Apps tab from the floating dock.
+​2. Toggle ON the messaging, banking, or mail apps you rely on (or use 1-tap Messaging / Downloads / VPN / Watch presets).
+​3. Tap Apply All to exempt them immediately.
+​3. Engage the Engine
+​Tap the central Power Core (START → LIVE) on Home:
+Mode Shizuku Needed What It Does Overnight Battery
+Shizuku (Pro) (Recommended) Yes Deep Doze OFF + GMS/GSF Lock + Per-App EXEMPTED Bucket + China-to-Global Fixes Low (~1–2% with Night Doze)
+Normal
+  
+4. One-Time OEM China ROM Checklist
+​Open Monitor → Shortcuts (auto-adapted to your ROM brand) and apply these once for HyperPush + your main messaging apps:
+​Background Autostart: ON
+​Battery Optimization: No restrictions
+​Notification Access: ON (required for Call & Alarm Lock Wake)
+​Lock in Recents: Pin HyperPush in Recent Apps
+​🔋 Recommended Settings
+​Tap Settings (⚙) in the top-right corner of Home:
+​Night Doze: ON (tap the card to customize start/end hours, e.g., 12:00 AM – 7:00 AM)
+​Low-Battery Auto-Pause: ON (<15%)
+​Heartbeat Interval: Automatic (6m) (increase to 8m–10m for even lower idle drain)
+​Doze Level: Deep (keeps Light Doze active while preventing deep-sleep push delays)
+​Idle Scan Guard: Optional ON if you want to disable background Wi-Fi/BLE scanning
+​❓ FAQ
+​Q: Do I need to re-apply HyperPush after rebooting my phone?
+Android resets Doze state after a reboot. HyperPush automatically resumes its heartbeat schedule, clears stale sleep flags, and sends a 1-tap reminder notification (or tap the HyperPush Quick Settings Tile / 4×1 Widget Heal button once Shizuku is running).
+​Q: Does HyperPush drain battery when Wi-Fi and Mobile Data are off?
+No. The built-in Smart Offline Guard detects offline state automatically and skips all WakeLocks and socket probes until internet returns.
+​Q: Why does 5228 appear in the Live Console and Widget?
+Google Firebase Cloud Messaging (FCM) delivers push notifications over TCP port 5228 (mtalk4.google.com). A green 5228 latency readout confirms your Wi-Fi or mobile carrier is not blocking Google's push channel.
+​💬 Community & Support
+​Updates & Releases: Telegram Channel (@hyperpush_support)
+​Help & Feedback: Telegram Discussion Group (@hyperpush_support_chat)
+​Bug Reports & Feature Requests: GitHub Discussions
+​Built with ⚡ for China ROM & Android users
