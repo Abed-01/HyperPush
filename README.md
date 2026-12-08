@@ -1,12 +1,34 @@
-# ⚡ HyperPush
+<div align="center">
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" width="72" height="72" alt="HyperPush" />
+
+# HyperPush
 
 **Push notifications, made instant again.**
 
-Built from the ground up for China ROMs — instant FCM delivery, permanent lock-screen call & alarm wake, and universal China-to-Global fixes with **zero root required**.
+Built from the ground up for China ROMs — instant FCM delivery, permanent lock-screen call & alarm wake, and universal China-to-Global fixes with zero root required.
 
-[Latest Release](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Freleases%2Flatest) [Shizuku](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FRikkaApps%2FShizuku%2Freleases%2Flatest) [Telegram Channel](https://www.google.com/search?q=https%3A%2F%2Ft.me%2Fhyperpush_support) [Telegram Chat](https://www.google.com/search?q=https%3A%2F%2Ft.me%2Fhyperpush_support_chat) [Discussions](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Fdiscussions)
+<p>
+  <a href="https://github.com/Abed-01/HyperPush/releases/latest">
+    <img src="https://img.shields.io/github/v/release/Abed-01/HyperPush?style=flat-square&logo=android&logoColor=white&label=Release&color=10B981" height="20" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/RikkaApps/Shizuku/releases/latest">
+    <img src="https://img.shields.io/badge/Shizuku-Supported-111318?style=flat-square&logo=lightning&logoColor=10B981" height="20" alt="Shizuku" />
+  </a>
+  <a href="https://t.me/hyperpush_support">
+    <img src="https://img.shields.io/badge/Telegram-Channel-26A5E4?style=flat-square&logo=telegram&logoColor=white" height="20" alt="Telegram Channel" />
+  </a>
+  <a href="https://t.me/hyperpush_support_chat">
+    <img src="https://img.shields.io/badge/Telegram-Chat-1E88E5?style=flat-square&logo=telegram&logoColor=white" height="20" alt="Telegram Chat" />
+  </a>
+  <a href="https://github.com/Abed-01/HyperPush/discussions">
+    <img src="https://img.shields.io/badge/GitHub-Discussions-24292F?style=flat-square&logo=github&logoColor=white" height="20" alt="Discussions" />
+  </a>
+</p>
 
-[Download APK](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Freleases%2Flatest) · [Shizuku](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FRikkaApps%2FShizuku%2Freleases%2Flatest) · [Discussions](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Fdiscussions) · [Report an issue](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Fissues)
+[Download APK](https://github.com/Abed-01/HyperPush/releases/latest) · [Shizuku](https://github.com/RikkaApps/Shizuku/releases/latest) · [Discussions](https://github.com/Abed-01/HyperPush/discussions) · [Report an issue](https://github.com/Abed-01/HyperPush/issues)
+
+</div>
 
 ---
 
@@ -17,7 +39,7 @@ HyperPush is a lightweight, native Android toolkit engineered to eliminate delay
 | Benefit | Details |
 | :--- | :--- |
 | **Instant push delivery** | Locks Google GMS, GSF & Play Store across Doze, standby buckets (`EXEMPTED`), AppOps, and `netpolicy`, paired with an IPv4-first `mtalk4.google.com:5228` probe engine. |
-| **Zero root required** | Powered by [Shizuku](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FRikkaApps%2FShizuku%2Freleases%2Flatest) for privileged shell commands, with a built-in **Normal** keep-alive fallback mode when Shizuku is unavailable. |
+| **Zero root required** | Powered by [Shizuku](https://github.com/RikkaApps/Shizuku/releases/latest) for privileged shell commands, with a built-in **Normal** keep-alive fallback mode when Shizuku is unavailable. |
 | **Multi-brand China ROM aware** | Automatically detects Xiaomi HyperOS CN, Vivo OriginOS CN, Oppo/OnePlus/Realme ColorOS CN, Honor MagicOS CN, and Global Android — adapting shortcuts, spam filters, and debloater lists automatically. |
 | **Permanent call & alarm wake** | Wakes your lock screen reliably for incoming VoIP/messaging calls (WhatsApp, Telegram, Messenger) **and** clock alarms (including Google Clock) with 6-hour background permission auto-heal. |
 | **Smart Offline Battery Guard** | Automatically skips WakeLocks and socket probes when offline (zero wasted battery), and triggers an instant `Online-Resume` reconnect nudge the moment Wi-Fi or mobile data returns. |
@@ -54,8 +76,8 @@ HyperPush is a lightweight, native Android toolkit engineered to eliminate delay
 
 | Step | Action |
 | :--- | :--- |
-| **1. Download** | Grab `HyperPush-v4.0.x-release.apk` from [GitHub Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Freleases%2Flatest) and install it. |
-| **2. Link Shizuku** | Install [Shizuku](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FRikkaApps%2FShizuku%2Freleases%2Flatest), pair via **Wireless Debugging**, start Shizuku, and tap **Allow** inside HyperPush *(or switch to **Normal** mode without Shizuku)*. |
+| **1. Download** | Grab `HyperPush-v4.0.x-release.apk` from [GitHub Releases](https://github.com/Abed-01/HyperPush/releases/latest) and install it. |
+| **2. Link Shizuku** | Install [Shizuku](https://github.com/RikkaApps/Shizuku/releases/latest), pair via **Wireless Debugging**, start Shizuku, and tap **Allow** inside HyperPush *(or switch to **Normal** mode without Shizuku)*. |
 | **3. Protect Apps** | Open **Apps**, toggle your messaging/banking apps *(or tap a 1-tap preset)*, and tap **Apply All**. |
 | **4. Start Engine** | Tap the central **Power Core (`START` → `LIVE`)** on **Home** and verify `5228 OK` in **LIVE CONSOLE**. |
 
@@ -80,11 +102,13 @@ HyperPush is a lightweight, native Android toolkit engineered to eliminate delay
 
 | Topic | Details |
 | :--- | :--- |
-| **📢 Updates** | Follow release announcements and changelogs on [Telegram (@hyperpush\_support)](https://www.google.com/search?q=https%3A%2F%2Ft.me%2Fhyperpush_support). |
-| **💬 Support Chat** | Get setup help and share ROM results in [Telegram Group (@hyperpush\_support\_chat)](https://www.google.com/search?q=https%3A%2F%2Ft.me%2Fhyperpush_support_chat). |
-| **💡 Discussions** | Share device reports and feature ideas in [GitHub Discussions](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Fdiscussions). |
-| **🐛 Bug Reports** | Open an issue on [GitHub Issues](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FAbed-01%2FHyperPush%2Fissues) with your device model, ROM version, and a `LIVE CONSOLE` screenshot. |
+| **📢 Updates** | Follow release announcements and changelogs on [Telegram (@hyperpush_support)](https://t.me/hyperpush_support). |
+| **💬 Support Chat** | Get setup help and share ROM results in [Telegram Group (@hyperpush_support_chat)](https://t.me/hyperpush_support_chat). |
+| **💡 Discussions** | Share device reports and feature ideas in [GitHub Discussions](https://github.com/Abed-01/HyperPush/discussions). |
+| **🐛 Bug Reports** | Open an issue on [GitHub Issues](https://github.com/Abed-01/HyperPush/issues) with your device model, ROM version, and a `LIVE CONSOLE` screenshot. |
 
 ---
 
-*Built with ⚡ for China ROM & Android users worldwide*
+<div align="center">
+  <sub>Built with ⚡ for China ROM & Android users worldwide</sub>
+</div>
