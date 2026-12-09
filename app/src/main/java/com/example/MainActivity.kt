@@ -371,7 +371,6 @@ private fun HyperPushAppShell(
                                             viewModel.runDiagnosticsNow()
                                         }
                                     },
-                                    onRunFiveLayerCheck = viewModel::runFiveLayerDiagnostics,
                                     contentPadding = screenContentPadding,
                                     parallaxDirection = navDirection,
                                     parallaxTriggerKey = navTriggerKey

@@ -53,15 +53,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,10 +95,7 @@ import com.example.core.RomType
 import com.example.core.ShizukuState
 import com.example.core.SmartProfile
 import com.example.data.InstalledAppInfo
-import com.example.ui.CheckBadgeStatus
-import com.example.ui.FiveLayerCheckState
 import com.example.ui.HyperPushUiState
-import com.example.ui.SystemDiagnosticRow
 import com.example.ui.components.AppDrawableIcon
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
@@ -142,14 +134,11 @@ fun HomeScreen(
     onSelectSmartProfile: (SmartProfile) -> Unit,
     onSelectCustomProfile: () -> Unit,
     onRunEngineNow: () -> Unit,
-    onRunFiveLayerCheck: () -> Unit = {},
     contentPadding: PaddingValues,
     parallaxDirection: Int = 1,
     parallaxTriggerKey: Any = Unit,
     modifier: Modifier = Modifier
 ) {
-    var showDiagnosticsSheet by remember { mutableStateOf(false) }
-
     LaunchedEffect(Unit) {
         onCheckFcmPort()
     }
@@ -170,10 +159,6 @@ fun HomeScreen(
                 romProfile = uiState.romProfile,
                 shizukuState = uiState.shizukuState,
                 isDarkTheme = uiState.isDarkTheme,
-                onRunCheckClick = {
-                    showDiagnosticsSheet = true
-                    onRunFiveLayerCheck()
-                },
                 onToggleTheme = onToggleTheme,
                 onOpenSettings = onOpenSettings
             )
@@ -295,24 +280,15 @@ fun HomeScreen(
             )
         }
     }
-
-    if (showDiagnosticsSheet) {
-        SystemDiagnosticsBottomSheet(
-            state = uiState.fiveLayerCheck,
-            onRerun = onRunFiveLayerCheck,
-            onDismiss = { showDiagnosticsSheet = false }
-        )
-    }
 }
 
-// Clean Header: HyperPush + compact sculpted ROM badge chip on left; Run Check + Theme + Settings on right
+// [DEMO 6] Clean Header: HyperPush + compact sculpted ROM badge chip (no long descriptive subtitle)
 @Composable
 private fun HomeHeader(
     @Suppress("UNUSED_PARAMETER") romType: RomType,
     romProfile: RomProfile,
     shizukuState: ShizukuState,
     isDarkTheme: Boolean,
-    onRunCheckClick: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -332,11 +308,10 @@ private fun HomeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = stringResource(R.string.app_name),
@@ -353,7 +328,7 @@ private fun HomeHeader(
                         isDark = colors.isDark,
                         style = SculptedStyle.COMPACT
                     )
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -372,7 +347,7 @@ private fun HomeHeader(
                     Text(
                         text = romChipLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.4.sp
                         ),
@@ -388,44 +363,10 @@ private fun HomeHeader(
             animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f),
             label = "home_theme_icon_spin"
         )
-        val runCheckInteraction = remember { MutableInteractionSource() }
-        val runCheckCd = stringResource(R.string.cd_run_system_check)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .bouncyPillPress(runCheckInteraction)
-                    .testTag("home_run_check_pill")
-                    .semantics { contentDescription = runCheckCd }
-                    .sculptedCard(
-                        cornerRadius = 999.dp,
-                        isDark = colors.isDark,
-                        style = SculptedStyle.COMPACT
-                    )
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = runCheckInteraction,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClick = onRunCheckClick
-                    )
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.home_run_check_pill),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.2.sp
-                    ),
-                    color = colors.primaryText,
-                    maxLines = 1
-                )
-            }
             HeaderCircleIconButton(
                 icon = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                 contentDescription = stringResource(R.string.cd_toggle_theme),
@@ -1484,195 +1425,6 @@ private fun ProtectedAppsPreviewCard(
                     text = stringResource(R.string.protected_apps_more_fmt, totalProtectedCount - 4),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.mutedText
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SystemDiagnosticsBottomSheet(
-    state: FiveLayerCheckState,
-    onRerun: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = HyperPushTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.canvas,
-        contentColor = colors.primaryText,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        modifier = Modifier.testTag("system_diagnostics_sheet")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.diag_sheet_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.primaryText
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.diag_sheet_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.mutedText
-                    )
-                }
-                if (state.isRunning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = colors.primaryText
-                    )
-                }
-            }
-
-            if (state.rows.isEmpty() && state.isRunning) {
-                HyperCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
-                    style = SculptedStyle.COMPACT,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.primaryText
-                        )
-                        Text(
-                            text = stringResource(R.string.diag_sheet_running),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.mutedText
-                        )
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    state.rows.forEach { row ->
-                        DiagnosticLayerRowCard(row = row)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MonochromePillButton(
-                    text = stringResource(R.string.diag_sheet_rerun),
-                    onClick = onRerun,
-                    enabled = !state.isRunning,
-                    filled = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("diag_sheet_rerun_button")
-                )
-                MonochromePillButton(
-                    text = stringResource(R.string.diag_sheet_close),
-                    onClick = onDismiss,
-                    filled = false,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("diag_sheet_close_button")
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiagnosticLayerRowCard(
-    row: SystemDiagnosticRow
-) {
-    val colors = HyperPushTheme.colors
-    val badgeTint = when (row.status) {
-        CheckBadgeStatus.PASS -> Color(0xFF10B981)
-        CheckBadgeStatus.WARN -> Color(0xFFF59E0B)
-        CheckBadgeStatus.FAIL -> Color(0xFFEF4444)
-    }
-
-    HyperCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("diag_row_${row.id}"),
-        cornerRadius = 18.dp,
-        style = SculptedStyle.COMPACT,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = row.title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = colors.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = row.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.mutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(badgeTint.copy(alpha = 0.14f))
-                    .border(1.dp, badgeTint.copy(alpha = 0.40f), CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(badgeTint)
-                )
-                Text(
-                    text = row.badgeLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = badgeTint,
-                    maxLines = 1
                 )
             }
         }
