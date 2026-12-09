@@ -224,6 +224,7 @@ fun SettingsScreen(
                             sleepStartHour = uiState.sleepStartHour,
                             sleepEndHour = uiState.sleepEndHour,
                             lowBatteryPauseEnabled = uiState.lowBatteryPauseEnabled,
+                            hourlyUptime = uiState.hourlyUptime,
                             onIntervalChange = onHeartbeatIntervalChange,
                             onHeartbeatToggle = onHeartbeatPingChange,
                             onNightDozeToggle = onSleepScheduleEnabledChange,

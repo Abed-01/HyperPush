@@ -145,6 +145,20 @@
                 android:resource="@xml/hyperpush_widget_info" />
         </receiver>
 
+        <!-- 2x1 Compact Ceramic / Obsidian Home-Screen Widget -->
+        <receiver
+            android:name=".widget.HyperPushCompactWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_compact_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.hyperpush.app.ACTION_COMPACT_WIDGET_HEAL" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hyperpush_compact_widget_info" />
+        </receiver>
+
     </application>
 
 </manifest>

@@ -499,4 +499,41 @@
     <string name="settings_desc_check_updates">Check latest GitHub release</string>
     <string name="settings_desc_support_channel">Updates &amp; release announcements</string>
     <string name="settings_desc_discussion_group">Ask questions &amp; report bugs</string>
+
+    <!-- Visible 4 UX Upgrades & Compact 2x1 Widget -->
+    <string name="quality_solid">Solid</string>
+    <string name="quality_flaky">Flaky</string>
+    <string name="quality_paused">Paused</string>
+    <string name="home_run_check_pill">Run Check</string>
+    <string name="cd_run_system_check">Run 5-layer system diagnostics</string>
+    <string name="diag_sheet_title">System Diagnostics</string>
+    <string name="diag_sheet_subtitle">Live 5-layer push pipeline verification</string>
+    <string name="diag_sheet_running">Checking push stack…</string>
+    <string name="diag_sheet_rerun">Re-run</string>
+    <string name="diag_sheet_close">Close</string>
+    <string name="diag_layer_shizuku">Shizuku Binder</string>
+    <string name="diag_layer_tcp5228">TCP 5228 Reachability</string>
+    <string name="diag_layer_self_immunity">Self-Immunity</string>
+    <string name="diag_layer_gms_pipe">GMS Pipe</string>
+    <string name="diag_layer_guarded_apps">Guarded Apps</string>
+
+    <string name="console_filter_all">All</string>
+    <string name="console_filter_heals">Heals</string>
+    <string name="console_filter_errors">Errors</string>
+    <string name="console_copy">Copy</string>
+    <string name="console_copied">Copied</string>
+    <string name="console_filter_empty">No matching log entries</string>
+
+    <string name="uptime_24h_title">24h Uptime</string>
+    <string name="uptime_24h_healthy_fmt">%1$d%% Healthy</string>
+    <string name="uptime_24h_no_data">No data yet</string>
+    <string name="uptime_24h_tap_hint">Tap any hour bar for details</string>
+    <string name="uptime_status_active">Active</string>
+    <string name="uptime_status_paused">Paused</string>
+    <string name="uptime_status_error">Offline</string>
+    <string name="uptime_status_none">No data</string>
+
+    <string name="widget_compact_label">HyperPush 2x1 Compact</string>
+    <string name="widget_compact_description">Compact status, live latency, and 1-tap Heal pill</string>
+    <string name="widget_compact_latency_placeholder">-- ms</string>
 </resources>

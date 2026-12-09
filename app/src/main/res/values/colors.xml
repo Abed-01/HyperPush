@@ -17,4 +17,13 @@
     <color name="widget_heal_pill_text">#FFFFFFFF</color>
     <color name="widget_dot_active">#FF10B981</color>
     <color name="widget_dot_idle">#FF94A3B8</color>
+
+    <!-- 2x1 Compact Ceramic Light Widget Tokens -->
+    <color name="widget_compact_bg">#FFF5F7FB</color>
+    <color name="widget_compact_border">#FFE2E8F0</color>
+    <color name="widget_compact_text_primary">#FF111318</color>
+    <color name="widget_compact_text_secondary">#FF525866</color>
+    <color name="widget_compact_status_solid">#FF10B981</color>
+    <color name="widget_compact_status_flaky">#FFF59E0B</color>
+    <color name="widget_compact_status_paused">#FFEF4444</color>
 </resources>

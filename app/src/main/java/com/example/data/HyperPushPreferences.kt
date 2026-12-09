@@ -24,6 +24,25 @@ data class DailyDeliveryStat(
     val isToday: Boolean
 )
 
+enum class HourlyUptimeState(val code: Int) {
+    NONE(0),
+    ACTIVE(1),
+    PAUSED(2),
+    ERROR(3);
+
+    companion object {
+        fun fromCode(code: Int): HourlyUptimeState =
+            entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
+
+data class HourlyUptimeSlot(
+    val hour: Int,
+    val state: HourlyUptimeState = HourlyUptimeState.NONE,
+    val avgMs: Long? = null,
+    val sampleCount: Int = 0
+)
+
 class HyperPushPreferences(context: Context) {
 
     private val prefs: SharedPreferences =
@@ -43,7 +62,12 @@ class HyperPushPreferences(context: Context) {
 
     fun isEngineActive(): Boolean = prefs.getBoolean(KEY_ENGINE_ACTIVE, true)
     fun isEngineEnabled(): Boolean = isEngineActive()
-    fun setEngineActive(active: Boolean) = prefs.edit().putBoolean(KEY_ENGINE_ACTIVE, active).apply()
+    fun setEngineActive(active: Boolean) {
+        prefs.edit().putBoolean(KEY_ENGINE_ACTIVE, active).apply()
+        if (!active) {
+            recordHourlyUptime(HourlyUptimeState.PAUSED)
+        }
+    }
     fun setEngineEnabled(enabled: Boolean) = setEngineActive(enabled)
 
     fun getPushMode(): PushMode {
@@ -190,8 +214,12 @@ class HyperPushPreferences(context: Context) {
         prefs.edit().putInt(KEY_SLEEP_END_HOUR, hour.coerceIn(0, 23)).apply()
 
     fun isSleepingNow(): Boolean = prefs.getBoolean(KEY_SLEEPING_NOW, false)
-    fun setSleepingNow(sleeping: Boolean) =
+    fun setSleepingNow(sleeping: Boolean) {
         prefs.edit().putBoolean(KEY_SLEEPING_NOW, sleeping).apply()
+        if (sleeping) {
+            recordHourlyUptime(HourlyUptimeState.PAUSED)
+        }
+    }
 
     fun isLowBatteryPauseEnabled(): Boolean = prefs.getBoolean(KEY_LOW_BATTERY_PAUSE, true)
     fun setLowBatteryPauseEnabled(enabled: Boolean) =
@@ -200,8 +228,12 @@ class HyperPushPreferences(context: Context) {
     fun isPauseOnLowBattery(): Boolean = isLowBatteryPauseEnabled()
 
     fun isLowBatteryPaused(): Boolean = prefs.getBoolean(KEY_LOW_BATTERY_PAUSED_NOW, false)
-    fun setLowBatteryPaused(paused: Boolean) =
+    fun setLowBatteryPaused(paused: Boolean) {
         prefs.edit().putBoolean(KEY_LOW_BATTERY_PAUSED_NOW, paused).apply()
+        if (paused) {
+            recordHourlyUptime(HourlyUptimeState.PAUSED)
+        }
+    }
 
     fun getLowBatteryThreshold(): Int =
         prefs.getInt(KEY_LOW_BATTERY_THRESHOLD, DEFAULT_LOW_BATTERY_THRESHOLD).coerceIn(5, 50)
@@ -335,6 +367,12 @@ class HyperPushPreferences(context: Context) {
             .putBoolean(KEY_HAS_MEASURED_LATENCY, true)
             .putLong(KEY_LAST_FCM_LATENCY_MS, latencyMs ?: -1L)
             .apply()
+        val uptimeState = when {
+            isSleepingNow() || isLowBatteryPaused() || !isEngineActive() -> HourlyUptimeState.PAUSED
+            latencyMs != null && latencyMs >= 0L -> HourlyUptimeState.ACTIVE
+            else -> HourlyUptimeState.ERROR
+        }
+        recordHourlyUptime(state = uptimeState, latencyMs = latencyMs)
     }
 
     fun getLastLatencyMs(): Long = prefs.getLong(KEY_LAST_FCM_LATENCY_MS, -1L)
@@ -353,6 +391,11 @@ class HyperPushPreferences(context: Context) {
             .putLong(KEY_LAST_FCM_LATENCY_MS, if (reachable) latencyMs else -1L)
             .putInt(KEY_LAST_FCM_PORT, port)
             .apply()
+        recordHourlyUptime(
+            state = if (reachable) HourlyUptimeState.ACTIVE else HourlyUptimeState.ERROR,
+            latencyMs = if (reachable) latencyMs else null,
+            nowMs = epochMs
+        )
         recordTelemetryCycle(success = reachable, nowMs = epochMs)
     }
 
@@ -489,6 +532,86 @@ class HyperPushPreferences(context: Context) {
         return result
     }
 
+    // 24-Hour Uptime Strip Bucket Summary (hour 0..23 -> state + avgMs)
+    fun getHourlyUptime24h(nowMs: Long = System.currentTimeMillis()): List<HourlyUptimeSlot> {
+        val raw = prefs.getString(KEY_UPTIME_24H_JSON, null)
+        val byHour = HashMap<Int, HourlyUptimeSlot>(24)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val hour = obj.optInt("h", -1)
+                    if (hour !in 0..23) continue
+                    val ts = obj.optLong("ts", 0L)
+                    if (ts <= 0L || (nowMs - ts) > 24L * 3_600_000L) continue
+                    val state = HourlyUptimeState.fromCode(obj.optInt("st", 0))
+                    val cnt = obj.optInt("cnt", 0).coerceAtLeast(0)
+                    val sum = obj.optLong("sum", 0L).coerceAtLeast(0L)
+                    val avg = if (cnt > 0) sum / cnt else null
+                    byHour[hour] = HourlyUptimeSlot(
+                        hour = hour,
+                        state = state,
+                        avgMs = avg,
+                        sampleCount = cnt
+                    )
+                }
+            }
+        }
+        return (0..23).map { hour ->
+            byHour[hour] ?: HourlyUptimeSlot(hour = hour, state = HourlyUptimeState.NONE)
+        }
+    }
+
+    fun recordHourlyUptime(
+        state: HourlyUptimeState,
+        latencyMs: Long? = null,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val hour = cal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+        val raw = prefs.getString(KEY_UPTIME_24H_JSON, null)
+        val map = LinkedHashMap<Int, JSONObject>(24)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val h = obj.optInt("h", -1)
+                    val ts = obj.optLong("ts", 0L)
+                    if (h in 0..23 && ts > 0L && (nowMs - ts) <= 24L * 3_600_000L) {
+                        map[h] = obj
+                    }
+                }
+            }
+        }
+
+        val existing = map[hour]
+        val isStaleSameHour = existing == null || (nowMs - existing.optLong("ts", 0L)) > 2L * 3_600_000L
+        var sum = if (isStaleSameHour) 0L else existing!!.optLong("sum", 0L).coerceAtLeast(0L)
+        var cnt = if (isStaleSameHour) 0 else existing!!.optInt("cnt", 0).coerceAtLeast(0)
+
+        if (latencyMs != null && latencyMs >= 0L) {
+            sum += latencyMs
+            cnt += 1
+        }
+
+        val updated = JSONObject().apply {
+            put("h", hour)
+            put("st", state.code)
+            put("sum", sum)
+            put("cnt", cnt)
+            put("ts", nowMs)
+        }
+        map[hour] = updated
+
+        val outArr = JSONArray()
+        for (h in 0..23) {
+            map[h]?.let { outArr.put(it) }
+        }
+        prefs.edit().putString(KEY_UPTIME_24H_JSON, outArr.toString()).apply()
+    }
+
     // JSON Backup Export / Import
     fun exportBackupJson(): String {
         val root = JSONObject().apply {
@@ -591,6 +714,7 @@ class HyperPushPreferences(context: Context) {
         const val KEY_LAST_FCM_LATENCY_MS = "last_fcm_latency_ms"
         const val KEY_LAST_FCM_PORT = "last_fcm_port"
         const val KEY_SCREEN_OFF_PUSH_COUNT_TODAY = "screen_off_push_count_today"
+        const val KEY_UPTIME_24H_JSON = "uptime_24h_json"
         private const val KEY_COUNTER_DATE = "counter_date_yyyy_mm_dd"
 
         const val KEY_DOWNLOAD_GUARD = "download_guard_enabled"

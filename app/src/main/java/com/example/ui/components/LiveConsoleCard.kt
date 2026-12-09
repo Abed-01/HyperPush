@@ -54,6 +54,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -71,7 +76,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val PitchOledBlack = Color(0xFF050507)
+private val PitchOledBlack = Color(0xFF05070B)
 private val ConsoleEmerald = Color(0xFF10B981)
 private val ConsoleErrRed = Color(0xFFEF4444)
 private val ConsoleHudFill = Color(0x08FFFFFF)       // White @ 3%
@@ -84,6 +89,12 @@ private val ConsoleTextMuted = Color(0xFF6B6E7D)
 private val ConsoleOlderDot = Color(0xFF4B4E5C)
 private val ConsoleInkDark = Color(0xFF0B0B0D)
 private val LightShadowSlate = Color(0xFF0F172A)
+
+private enum class ConsoleLogFilter {
+    ALL,
+    HEALS,
+    ERRORS
+}
 
 @Composable
 fun LiveConsoleCard(
@@ -167,7 +178,46 @@ fun LiveConsoleCard(
         else -> 1
     }
 
+    val context = LocalContext.current
     val runInteraction = remember { MutableInteractionSource() }
+    var selectedFilter by remember { mutableStateOf(ConsoleLogFilter.ALL) }
+    var copiedFeedback by remember { mutableStateOf(false) }
+    var copyFeedbackVersion by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(copyFeedbackVersion) {
+        if (copyFeedbackVersion > 0) {
+            copiedFeedback = true
+            delay(1_500L)
+            copiedFeedback = false
+        }
+    }
+
+    val filteredLogs = remember(logs, selectedFilter) {
+        when (selectedFilter) {
+            ConsoleLogFilter.ALL -> logs
+            ConsoleLogFilter.HEALS -> logs.filter { entry ->
+                val haystack = "${entry.command} ${entry.detail}".lowercase(Locale.US)
+                haystack.contains("heal") ||
+                    haystack.contains("re-apply") ||
+                    haystack.contains("reapply") ||
+                    haystack.contains("resume") ||
+                    haystack.contains("whitelist") ||
+                    haystack.contains("exempt") ||
+                    haystack.contains("lock")
+            }
+            ConsoleLogFilter.ERRORS -> logs.filter { entry ->
+                val haystack = "${entry.command} ${entry.detail}".lowercase(Locale.US)
+                !entry.success ||
+                    haystack.contains("fail") ||
+                    haystack.contains("error") ||
+                    haystack.contains("timeout") ||
+                    haystack.contains("kill") ||
+                    haystack.contains("dropped") ||
+                    haystack.contains("unreachable") ||
+                    haystack.contains("offline")
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -202,7 +252,7 @@ fun LiveConsoleCard(
                 .fillMaxWidth()
                 .padding(18.dp)
         ) {
-            // Header Row: Pulsing emerald dot + LIVE CONSOLE + Mini ECG Oscilloscope + bouncy ▶ Run pill
+            // Header Row: Pulsing emerald dot + LIVE CONSOLE on left; All / Heals / Errors / Copy pills on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -210,7 +260,7 @@ fun LiveConsoleCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -222,61 +272,67 @@ fun LiveConsoleCard(
                     Text(
                         text = stringResource(R.string.live_console_title),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
-                            letterSpacing = 1.6.sp,
+                            letterSpacing = 1.2.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = ConsoleTextPrimary,
                         maxLines = 1
                     )
-                    MiniEcgOscilloscope(
-                        phase = ecgPhase,
-                        active = fcmPortReachable != false,
-                        modifier = Modifier.size(width = 46.dp, height = 14.dp)
-                    )
                 }
 
-                // Bouncy solid white ▶ Run pill
                 Row(
-                    modifier = Modifier
-                        .testTag("live_console_run_button")
-                        .bouncyPillPress(runInteraction)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable(
-                            enabled = !isExecuting,
-                            interactionSource = runInteraction,
-                            indication = null,
-                            onClick = onRunNowClick
-                        )
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (isExecuting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(11.dp),
-                            strokeWidth = 1.6.dp,
-                            color = ConsoleInkDark
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = ConsoleInkDark,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.live_console_run),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = ConsoleInkDark,
-                        maxLines = 1
+                    ConsoleHeaderPill(
+                        label = stringResource(R.string.console_filter_all),
+                        selected = selectedFilter == ConsoleLogFilter.ALL,
+                        testTag = "console_filter_all",
+                        onClick = { selectedFilter = ConsoleLogFilter.ALL }
+                    )
+                    ConsoleHeaderPill(
+                        label = stringResource(R.string.console_filter_heals),
+                        selected = selectedFilter == ConsoleLogFilter.HEALS,
+                        testTag = "console_filter_heals",
+                        onClick = { selectedFilter = ConsoleLogFilter.HEALS }
+                    )
+                    ConsoleHeaderPill(
+                        label = stringResource(R.string.console_filter_errors),
+                        selected = selectedFilter == ConsoleLogFilter.ERRORS,
+                        testTag = "console_filter_errors",
+                        onClick = { selectedFilter = ConsoleLogFilter.ERRORS }
+                    )
+                    ConsoleHeaderPill(
+                        label = if (copiedFeedback) {
+                            stringResource(R.string.console_copied)
+                        } else {
+                            stringResource(R.string.console_copy)
+                        },
+                        selected = copiedFeedback,
+                        accentTint = if (copiedFeedback) ConsoleEmerald else null,
+                        testTag = "console_copy_button",
+                        onClick = {
+                            val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                            val clipboardText = if (filteredLogs.isEmpty()) {
+                                "mtalk4.google.com:$fcmPort · no matching logs"
+                            } else {
+                                filteredLogs.joinToString(separator = "\n") { entry ->
+                                    val ts = if (entry.timestampMs > 0L) {
+                                        timeFmt.format(Date(entry.timestampMs))
+                                    } else {
+                                        "--:--:--"
+                                    }
+                                    val detailSuffix = if (entry.detail.isNotBlank()) " — ${entry.detail}" else ""
+                                    "[$ts] ${entry.command}$detailSuffix"
+                                }
+                            }
+                            runCatching {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("HyperPush Logs", clipboardText))
+                            }
+                            copyFeedbackVersion += 1
+                        }
                     )
                 }
             }
@@ -410,8 +466,8 @@ fun LiveConsoleCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Glowing Node Timeline Stream (last 4 commands)
-            val recentLogs = logs.take(4)
+            // Glowing Node Timeline Stream (last 4 filtered commands)
+            val recentLogs = filteredLogs.take(4)
             val topEntry = recentLogs.firstOrNull()
             val topEntryKey = topEntry?.let { "${it.timestampMs}_${it.command}_${it.detail}" }
 
@@ -438,7 +494,11 @@ fun LiveConsoleCard(
                         .padding(horizontal = 12.dp, vertical = 11.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.monitor_log_empty),
+                        text = if (selectedFilter == ConsoleLogFilter.ALL) {
+                            stringResource(R.string.monitor_log_empty)
+                        } else {
+                            stringResource(R.string.console_filter_empty)
+                        },
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.5.sp
@@ -491,45 +551,158 @@ fun LiveConsoleCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Bottom live prompt line + blinking emerald block cursor (6dp x 11dp every 550ms)
+            // Bottom live prompt line + blinking emerald cursor on left; Mini ECG + bouncy ▶ Run pill on right
             val statusWord = if (fcmPortReachable == false) "offline" else "live"
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "›",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (fcmPortReachable == false) ConsoleErrRed else ConsoleEmerald
-                )
-                Text(
-                    text = "mtalk4.google.com:$fcmPort $statusWord",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        letterSpacing = 0.4.sp
-                    ),
-                    color = ConsoleTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Box(
+                Row(
                     modifier = Modifier
-                        .width(6.dp)
-                        .height(11.dp)
-                        .alpha(if (cursorVisible) 1f else 0f)
-                        .background(
-                            color = if (fcmPortReachable == false) ConsoleErrRed else ConsoleEmerald,
-                            shape = RoundedCornerShape(1.5.dp)
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "›",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (fcmPortReachable == false) ConsoleErrRed else ConsoleEmerald
+                    )
+                    Text(
+                        text = "mtalk4.google.com:$fcmPort $statusWord",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.8.sp,
+                            letterSpacing = 0.3.sp
+                        ),
+                        color = ConsoleTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(6.dp)
+                            .height(11.dp)
+                            .alpha(if (cursorVisible) 1f else 0f)
+                            .background(
+                                color = if (fcmPortReachable == false) ConsoleErrRed else ConsoleEmerald,
+                                shape = RoundedCornerShape(1.5.dp)
+                            )
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MiniEcgOscilloscope(
+                        phase = ecgPhase,
+                        active = fcmPortReachable != false,
+                        modifier = Modifier.size(width = 36.dp, height = 14.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .testTag("live_console_run_button")
+                            .bouncyPillPress(runInteraction)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(
+                                enabled = !isExecuting,
+                                interactionSource = runInteraction,
+                                indication = null,
+                                onClick = onRunNowClick
+                            )
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (isExecuting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(11.dp),
+                                strokeWidth = 1.6.dp,
+                                color = ConsoleInkDark
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = ConsoleInkDark,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.live_console_run),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ConsoleInkDark,
+                            maxLines = 1
                         )
-                )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ConsoleHeaderPill(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    accentTint: Color? = null,
+    onClick: () -> Unit
+) {
+    val bgColor = when {
+        accentTint != null -> accentTint.copy(alpha = 0.22f)
+        selected -> Color.White.copy(alpha = 0.18f)
+        else -> Color.White.copy(alpha = 0.05f)
+    }
+    val borderColor = when {
+        accentTint != null -> accentTint.copy(alpha = 0.55f)
+        selected -> Color.White.copy(alpha = 0.34f)
+        else -> Color.White.copy(alpha = 0.11f)
+    }
+    val textColor = when {
+        accentTint != null -> accentTint
+        selected -> ConsoleTextPrimary
+        else -> ConsoleTextSecondary
+    }
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .testTag(testTag)
+            .bouncyPillPress(interaction)
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(1.dp, borderColor, CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.8.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                letterSpacing = 0.1.sp
+            ),
+            color = textColor,
+            maxLines = 1
+        )
     }
 }
 

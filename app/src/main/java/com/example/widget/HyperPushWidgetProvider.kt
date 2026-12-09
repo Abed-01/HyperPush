@@ -87,6 +87,7 @@ class HyperPushWidgetProvider : AppWidgetProvider() {
                         updateSingleWidget(appContext, manager, id, isHealing = false)
                     }
                 }
+                HyperPushCompactWidgetProvider.requestUpdate(appContext)
             }
         }
 

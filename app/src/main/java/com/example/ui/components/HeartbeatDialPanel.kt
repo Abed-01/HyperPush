@@ -53,11 +53,23 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.HourlyUptimeSlot
+import com.example.data.HourlyUptimeState
 import com.example.data.HyperPushPreferences
 import com.example.ui.theme.HyperPushTheme
+import java.util.Calendar
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -76,6 +88,10 @@ private val DialDarkCoreCeramic = Color(0xFFF4F6FA)
 private val DialDarkCoreInk = Color(0xFF0B0D12)
 private val DialLightHaloInk = Color(0xFF111318)
 
+private val UptimeActiveGreen = Color(0xFF10B981)
+private val UptimePausedAmber = Color(0xFFF59E0B)
+private val UptimeErrorRed = Color(0xFFEF4444)
+
 @Composable
 fun HeartbeatDialPanel(
     intervalMinutes: Int,
@@ -85,6 +101,7 @@ fun HeartbeatDialPanel(
     sleepEndHour: Int,
     lowBatteryPauseEnabled: Boolean,
     lowBatteryThresholdPercent: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD,
+    hourlyUptime: List<HourlyUptimeSlot> = remember { (0..23).map { HourlyUptimeSlot(hour = it) } },
     onIntervalChange: (Int) -> Unit,
     onHeartbeatToggle: (Boolean) -> Unit,
     onNightDozeToggle: (Boolean) -> Unit,
@@ -225,12 +242,22 @@ fun HeartbeatDialPanel(
             }
         }
 
+        // Compact sculpted 24h Uptime Strip directly below the Hero Twin Dial
+        Uptime24hCard(
+            slots = hourlyUptime,
+            modifier = Modifier.parallaxDeckItem(
+                index = 1,
+                direction = parallaxDirection,
+                triggerKey = parallaxTriggerKey
+            )
+        )
+
         // Side-by-side sculpted Night Doze & Low Pause cards
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .parallaxDeckItem(
-                    index = 1,
+                    index = 2,
                     direction = parallaxDirection,
                     triggerKey = parallaxTriggerKey
                 ),
@@ -320,6 +347,196 @@ fun HeartbeatDialPanel(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Uptime24hCard(
+    slots: List<HourlyUptimeSlot>,
+    modifier: Modifier = Modifier
+) {
+    val colors = HyperPushTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val normalizedSlots = remember(slots) {
+        val byHour = slots.associateBy { it.hour }
+        (0..23).map { hour -> byHour[hour] ?: HourlyUptimeSlot(hour = hour) }
+    }
+    val currentHour = remember {
+        Calendar.getInstance().get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+    }
+    var selectedHour by remember { mutableIntStateOf(currentHour) }
+
+    val recordedSlots = remember(normalizedSlots) {
+        normalizedSlots.filter { it.state != HourlyUptimeState.NONE }
+    }
+    val healthyPercent = remember(recordedSlots) {
+        if (recordedSlots.isEmpty()) {
+            null
+        } else {
+            val activeCount = recordedSlots.count { it.state == HourlyUptimeState.ACTIVE }
+            ((activeCount * 100f) / recordedSlots.size.toFloat()).roundToInt().coerceIn(0, 100)
+        }
+    }
+
+    val selectedSlot = normalizedSlots[selectedHour.coerceIn(0, 23)]
+    val statusLabel = when (selectedSlot.state) {
+        HourlyUptimeState.ACTIVE -> stringResource(R.string.uptime_status_active)
+        HourlyUptimeState.PAUSED -> stringResource(R.string.uptime_status_paused)
+        HourlyUptimeState.ERROR -> stringResource(R.string.uptime_status_error)
+        HourlyUptimeState.NONE -> stringResource(R.string.uptime_status_none)
+    }
+    val statusTint = when (selectedSlot.state) {
+        HourlyUptimeState.ACTIVE -> UptimeActiveGreen
+        HourlyUptimeState.PAUSED -> UptimePausedAmber
+        HourlyUptimeState.ERROR -> UptimeErrorRed
+        HourlyUptimeState.NONE -> colors.mutedText
+    }
+    val hourText = String.format(Locale.US, "%02d:00", selectedSlot.hour)
+    val summaryLine = if (selectedSlot.avgMs != null && selectedSlot.avgMs > 0L && selectedSlot.state != HourlyUptimeState.NONE) {
+        "$hourText · $statusLabel · ${selectedSlot.avgMs} ms avg"
+    } else {
+        "$hourText · $statusLabel"
+    }
+
+    HyperCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("heartbeat_24h_uptime_card"),
+        cornerRadius = 24.dp,
+        style = SculptedStyle.COMPACT,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.uptime_24h_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.primaryText
+                )
+                Text(
+                    text = if (healthyPercent != null) {
+                        stringResource(R.string.uptime_24h_healthy_fmt, healthyPercent)
+                    } else {
+                        stringResource(R.string.uptime_24h_no_data)
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.5.sp
+                    ),
+                    color = when {
+                        healthyPercent == null -> colors.mutedText
+                        healthyPercent >= 80 -> UptimeActiveGreen
+                        healthyPercent >= 50 -> UptimePausedAmber
+                        else -> UptimeErrorRed
+                    }
+                )
+            }
+
+            // 24 slim rounded vertical bars (00:00 - 23:00)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                normalizedSlots.forEach { slot ->
+                    val isSelected = slot.hour == selectedHour
+                    val barColor = when (slot.state) {
+                        HourlyUptimeState.ACTIVE -> UptimeActiveGreen
+                        HourlyUptimeState.PAUSED -> UptimePausedAmber
+                        HourlyUptimeState.ERROR -> UptimeErrorRed
+                        HourlyUptimeState.NONE -> colors.chartTrack
+                    }
+                    val barHeight = when {
+                        isSelected -> 28.dp
+                        slot.state == HourlyUptimeState.NONE -> 18.dp
+                        else -> 22.dp
+                    }
+                    val barCd = String.format(Locale.US, "%02d:00", slot.hour)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("uptime_bar_${slot.hour}")
+                            .semantics { contentDescription = barCd }
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) {
+                                if (selectedHour != slot.hour) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedHour = slot.hour
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(barHeight)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (isSelected) barColor else barColor.copy(alpha = if (slot.state == HourlyUptimeState.NONE) 1f else 0.78f)
+                                )
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(if (isSelected) 3.dp else 0.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryText)
+                        )
+                    }
+                }
+            }
+
+            // Compact selected hour summary row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(statusTint)
+                    )
+                    Text(
+                        text = summaryLine,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("uptime_24h_selected_summary")
+                    )
+                }
+                Text(
+                    text = "00–23h",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp
+                    ),
+                    color = colors.mutedText
+                )
             }
         }
     }

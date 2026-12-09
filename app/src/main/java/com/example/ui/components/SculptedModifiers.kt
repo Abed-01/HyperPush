@@ -84,12 +84,12 @@ fun Modifier.sculptedCard(
         SculptedStyle.ELEVATED_CIRCLE -> 10.dp
     }
 
-    val useLightPillowSculpt = !isDark &&
-        style != SculptedStyle.OBSIDIAN &&
+    val useDualLayerPillowSculpt = style != SculptedStyle.OBSIDIAN &&
         style != SculptedStyle.FLOATING_DOCK
 
-    if (useLightPillowSculpt) {
-        val bottomShadowAlpha = if (style == SculptedStyle.DIAL_CORE) 0.12f else 0.10f
+    if (useDualLayerPillowSculpt) {
+        val isCompactScale = style == SculptedStyle.COMPACT || style == SculptedStyle.ELEVATED_CIRCLE
+        val isDialCore = style == SculptedStyle.DIAL_CORE
         return this.drawWithCache {
             val w = size.width
             val h = size.height
@@ -97,18 +97,10 @@ fun Modifier.sculptedCard(
             val rPx = if (isCircle) maxR else cornerRadius.toPx().coerceAtMost(maxR)
             val cr = CornerRadius(rPx, rPx)
 
-            val tlOffsetX = -4.dp.toPx()
-            val tlOffsetY = -4.dp.toPx()
-            val brOffsetX = if (style == SculptedStyle.COMPACT || style == SculptedStyle.ELEVATED_CIRCLE) {
-                4.dp.toPx()
-            } else {
-                6.dp.toPx()
-            }
-            val brOffsetY = if (style == SculptedStyle.COMPACT || style == SculptedStyle.ELEVATED_CIRCLE) {
-                6.dp.toPx()
-            } else {
-                8.dp.toPx()
-            }
+            val tlOffsetX = if (isDark) -3.dp.toPx() else -4.dp.toPx()
+            val tlOffsetY = if (isDark) -3.dp.toPx() else -4.dp.toPx()
+            val brOffsetX = if (isCompactScale) 4.dp.toPx() else 6.dp.toPx()
+            val brOffsetY = if (isCompactScale) 6.dp.toPx() else 8.dp.toPx()
 
             val lightBlurPx = 8.dp.toPx().coerceAtLeast(1f)
             val darkBlurPx = when (style) {
@@ -117,35 +109,57 @@ fun Modifier.sculptedCard(
                 else -> 11.dp.toPx()
             }.coerceAtLeast(1f)
 
+            val topLeftGlowColor = if (isDark) {
+                Color(0xFF2D374E).copy(alpha = 0.42f)
+            } else {
+                Color.White.copy(alpha = 0.92f)
+            }
+            val bottomRightShadowColor = if (isDark) {
+                Color(0xFF000000).copy(alpha = 0.78f)
+            } else {
+                val bottomShadowAlpha = if (isDialCore) 0.12f else 0.10f
+                LightShadowSlate.copy(alpha = bottomShadowAlpha)
+            }
+
             // Cached ONCE per size change — never allocated inside onDrawBehind
             val topLeftGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.White.copy(alpha = 0.92f).toArgb()
+                color = topLeftGlowColor.toArgb()
                 maskFilter = BlurMaskFilter(lightBlurPx, BlurMaskFilter.Blur.NORMAL)
             }
             val bottomRightShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = LightShadowSlate.copy(alpha = bottomShadowAlpha).toArgb()
+                color = bottomRightShadowColor.toArgb()
                 maskFilter = BlurMaskFilter(darkBlurPx, BlurMaskFilter.Blur.NORMAL)
             }
 
-            // 145° pillow fill gradient (#FFFFFF -> #F5F7FB)
+            // 145° ceramic pillow fill gradient
             val fillBrush = Brush.linearGradient(
-                colors = listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FB)),
+                colors = if (isDark) {
+                    listOf(Color(0xFF1A202C), Color(0xFF12161F))
+                } else {
+                    listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FB))
+                },
                 start = Offset(0f, 0f),
                 end = Offset(w * 0.70f, h)
             )
 
-            // Crisp top-left pure white rim; DIAL_CORE uses a borderless 360° pure 1.5dp white rim
-            val isDialCore = style == SculptedStyle.DIAL_CORE
+            // Crisp directional top-left rim; Light DIAL_CORE preserves 360° 1.5dp pure white rim
             val rimStrokePx = if (isDialCore) 1.5.dp.toPx() else 1.dp.toPx()
             val halfRim = rimStrokePx / 2f
-            val rimBrush = if (isDialCore) {
-                Brush.linearGradient(
+            val rimBrush = when {
+                isDark -> Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.02f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+                isDialCore -> Brush.linearGradient(
                     colors = listOf(Color.White, Color.White),
                     start = Offset(0f, 0f),
                     end = Offset(w, h)
                 )
-            } else {
-                Brush.linearGradient(
+                else -> Brush.linearGradient(
                     colors = listOf(
                         Color.White,
                         LightShadowSlate.copy(alpha = 0.05f)
@@ -169,7 +183,7 @@ fun Modifier.sculptedCard(
                 if (w <= 0f || h <= 0f) return@onDrawBehind
 
                 val nativeCanvas = drawContext.canvas.nativeCanvas
-                // 1. Bottom-right soft slate shadow
+                // 1. Bottom-right deep ambient shadow
                 nativeCanvas.drawRoundRect(
                     brOffsetX,
                     brOffsetY,
@@ -179,7 +193,7 @@ fun Modifier.sculptedCard(
                     rPx,
                     bottomRightShadowPaint
                 )
-                // 2. Top-left pure white pillow glow
+                // 2. Top-left rim / pillow glow
                 nativeCanvas.drawRoundRect(
                     tlOffsetX,
                     tlOffsetY,
@@ -194,7 +208,7 @@ fun Modifier.sculptedCard(
                     brush = fillBrush,
                     cornerRadius = cr
                 )
-                // 4. Crisp 1.dp top-left pure white rim
+                // 4. Crisp directional top-left rim
                 drawRoundRect(
                     brush = rimBrush,
                     topLeft = rimTopLeft,
@@ -218,14 +232,14 @@ fun Modifier.sculptedCard(
                 )
                 .background(
                     brush = Brush.linearGradient(
-                        colors = listOf(Color(0xFF1C1C23), Color(0xFF0B0B0E), Color(0xFF15151A))
+                        colors = listOf(Color(0xFF121722), Color(0xFF090C12), Color(0xFF0D111A))
                     ),
                     shape = shape
                 )
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f))
+                        colors = listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.03f))
                     ),
                     shape = shape
                 )
@@ -262,11 +276,11 @@ fun Modifier.sculptedCard(
                     ambientColor = Color.Black,
                     spotColor = Color.Black
                 )
-                .background(Color(0xEB15151A), CircleShape)
+                .background(Color(0xEB151A24), CircleShape)
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))
+                        colors = listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.03f))
                     ),
                     shape = CircleShape
                 )
@@ -292,29 +306,7 @@ fun Modifier.sculptedCard(
                 )
         }
 
-        else -> {
-            // Dark Theme cards: native shadow + dark obsidian gradient + crisp subtle rim
-            val darkRimAlpha = if (style == SculptedStyle.DIAL_CORE) 0.12f else 0.10f
-            this
-                .shadow(
-                    elevation = resolvedElevation,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color.Black,
-                    spotColor = Color.Black
-                )
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color(0xFF18181F), Color(0xFF101015))
-                    ),
-                    shape = shape
-                )
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = darkRimAlpha),
-                    shape = shape
-                )
-        }
+        else -> this
     }
 }
 

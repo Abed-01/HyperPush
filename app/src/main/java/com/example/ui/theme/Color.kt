@@ -21,23 +21,23 @@ val LightHeroMid = Color(0xFF070709)
 val LightHeroEnd = Color(0xFF121216)
 val LightHeroBorder = Color(0x1FFFFFFF)
 
-// Dark Theme v4.0 Sculpted Obsidian Tokens
-val DarkCanvas = Color(0xFF09090C)
-val DarkCard = Color(0xFF141419)
-val DarkCardGradientStart = Color(0xFF17171D)
-val DarkCardGradientEnd = Color(0xFF101014)
-val DarkCardBorder = Color(0x13FFFFFF) // White @ 7.5%
-val DarkPrimaryText = Color(0xFFFFFFFF)
-val DarkMutedText = Color(0xFF828490)
-val DarkSubtleSurface = Color(0xFF1D1D24) // SoftWell
-val DarkIconWellOn = Color(0xFF21212A)
-val DarkIconWellOff = Color(0xFF1A1A21)
-val DarkIconOffTint = Color(0xFF7A7C88)
-val DarkDivider = Color.White.copy(alpha = 0.07f)
-val DarkHeroStart = Color(0xFF1C1C23)
-val DarkHeroMid = Color(0xFF0B0B0E)
-val DarkHeroEnd = Color(0xFF15151A)
-val DarkHeroBorder = Color(0x1CFFFFFF) // White @ 11%
+// Dark Theme v4.0 Sculpted Obsidian & Ceramic Depth Tokens
+val DarkCanvas = Color(0xFF0B0D12)
+val DarkCard = Color(0xFF151A24)
+val DarkCardGradientStart = Color(0xFF1A202C)
+val DarkCardGradientEnd = Color(0xFF12161F)
+val DarkCardBorder = Color(0x17FFFFFF) // White @ 9%
+val DarkPrimaryText = Color(0xFFF4F6FA)
+val DarkMutedText = Color(0xFF8B92A5)
+val DarkSubtleSurface = Color(0xFF1D2332) // SoftWell
+val DarkIconWellOn = Color(0xFF232B3D)
+val DarkIconWellOff = Color(0xFF191F2C)
+val DarkIconOffTint = Color(0xFF7D8599)
+val DarkDivider = Color.White.copy(alpha = 0.08f)
+val DarkHeroStart = Color(0xFF121722)
+val DarkHeroMid = Color(0xFF090C12)
+val DarkHeroEnd = Color(0xFF0D111A)
+val DarkHeroBorder = Color(0x1FFFFFFF) // White @ 12%
 
 // Hero Always-Obsidian Foreground Tokens
 val HeroTextPrimary = Color(0xFFFFFFFF)

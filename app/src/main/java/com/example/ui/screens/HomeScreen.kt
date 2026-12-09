@@ -53,11 +53,15 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,7 +100,10 @@ import com.example.core.RomType
 import com.example.core.ShizukuState
 import com.example.core.SmartProfile
 import com.example.data.InstalledAppInfo
+import com.example.ui.CheckBadgeStatus
+import com.example.ui.FiveLayerCheckState
 import com.example.ui.HyperPushUiState
+import com.example.ui.SystemDiagnosticRow
 import com.example.ui.components.AppDrawableIcon
 import com.example.ui.components.HeaderCircleIconButton
 import com.example.ui.components.HyperCard
@@ -135,11 +142,14 @@ fun HomeScreen(
     onSelectSmartProfile: (SmartProfile) -> Unit,
     onSelectCustomProfile: () -> Unit,
     onRunEngineNow: () -> Unit,
+    onRunFiveLayerCheck: () -> Unit = {},
     contentPadding: PaddingValues,
     parallaxDirection: Int = 1,
     parallaxTriggerKey: Any = Unit,
     modifier: Modifier = Modifier
 ) {
+    var showDiagnosticsSheet by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         onCheckFcmPort()
     }
@@ -160,6 +170,10 @@ fun HomeScreen(
                 romProfile = uiState.romProfile,
                 shizukuState = uiState.shizukuState,
                 isDarkTheme = uiState.isDarkTheme,
+                onRunCheckClick = {
+                    showDiagnosticsSheet = true
+                    onRunFiveLayerCheck()
+                },
                 onToggleTheme = onToggleTheme,
                 onOpenSettings = onOpenSettings
             )
@@ -191,6 +205,10 @@ fun HomeScreen(
                 ObsidianHeroCard(
                     isEngineActive = uiState.isEngineActive,
                     pushMode = uiState.pushMode,
+                    shizukuState = uiState.shizukuState,
+                    heartbeatPing4m = uiState.heartbeatPing4m,
+                    isSleepingNow = uiState.isSleepingNow,
+                    isLowBatteryPaused = uiState.isLowBatteryPaused,
                     fcmLatencyMs = uiState.fcmLatencyMs,
                     fcmPortReachable = uiState.fcmPortReachable,
                     fcmPort = uiState.fcmPort,
@@ -277,15 +295,24 @@ fun HomeScreen(
             )
         }
     }
+
+    if (showDiagnosticsSheet) {
+        SystemDiagnosticsBottomSheet(
+            state = uiState.fiveLayerCheck,
+            onRerun = onRunFiveLayerCheck,
+            onDismiss = { showDiagnosticsSheet = false }
+        )
+    }
 }
 
-// [DEMO 6] Clean Header: HyperPush + compact sculpted ROM badge chip (no long descriptive subtitle)
+// Clean Header: HyperPush + compact sculpted ROM badge chip on left; Run Check + Theme + Settings on right
 @Composable
 private fun HomeHeader(
     @Suppress("UNUSED_PARAMETER") romType: RomType,
     romProfile: RomProfile,
     shizukuState: ShizukuState,
     isDarkTheme: Boolean,
+    onRunCheckClick: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -305,10 +332,11 @@ private fun HomeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = stringResource(R.string.app_name),
@@ -325,7 +353,7 @@ private fun HomeHeader(
                         isDark = colors.isDark,
                         style = SculptedStyle.COMPACT
                     )
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -344,7 +372,7 @@ private fun HomeHeader(
                     Text(
                         text = romChipLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.4.sp
                         ),
@@ -360,10 +388,44 @@ private fun HomeHeader(
             animationSpec = spring(dampingRatio = 0.65f, stiffness = 320f),
             label = "home_theme_icon_spin"
         )
+        val runCheckInteraction = remember { MutableInteractionSource() }
+        val runCheckCd = stringResource(R.string.cd_run_system_check)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .bouncyPillPress(runCheckInteraction)
+                    .testTag("home_run_check_pill")
+                    .semantics { contentDescription = runCheckCd }
+                    .sculptedCard(
+                        cornerRadius = 999.dp,
+                        isDark = colors.isDark,
+                        style = SculptedStyle.COMPACT
+                    )
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = runCheckInteraction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onRunCheckClick
+                    )
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.home_run_check_pill),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.2.sp
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1
+                )
+            }
             HeaderCircleIconButton(
                 icon = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                 contentDescription = stringResource(R.string.cd_toggle_theme),
@@ -464,10 +526,20 @@ private fun ShizukuStatusBanner(
     }
 }
 
+private enum class ConnectionQuality {
+    SOLID,
+    FLAKY,
+    PAUSED
+}
+
 @Composable
 private fun ObsidianHeroCard(
     isEngineActive: Boolean,
     pushMode: PushMode,
+    shizukuState: ShizukuState,
+    heartbeatPing4m: Boolean,
+    isSleepingNow: Boolean,
+    isLowBatteryPaused: Boolean,
     fcmLatencyMs: Long?,
     fcmPortReachable: Boolean?,
     fcmPort: Int = 5228,
@@ -488,6 +560,22 @@ private fun ObsidianHeroCard(
         !isEngineActive -> stringResource(R.string.hero_pill_standby)
         pushMode == PushMode.SHIZUKU -> stringResource(R.string.hero_pill_shizuku)
         else -> stringResource(R.string.hero_pill_normal)
+    }
+
+    val connectionQuality = when {
+        !isEngineActive ||
+            (!heartbeatPing4m && pushMode != PushMode.NORMAL) ||
+            isSleepingNow ||
+            isLowBatteryPaused ||
+            (pushMode == PushMode.SHIZUKU && shizukuState != ShizukuState.LINKED) -> ConnectionQuality.PAUSED
+        fcmPortReachable == false || (fcmLatencyMs != null && fcmLatencyMs > 250L) -> ConnectionQuality.FLAKY
+        else -> ConnectionQuality.SOLID
+    }
+
+    val (qualityLabel, qualityTint) = when (connectionQuality) {
+        ConnectionQuality.SOLID -> stringResource(R.string.quality_solid) to Color(0xFF10B981)
+        ConnectionQuality.FLAKY -> stringResource(R.string.quality_flaky) to Color(0xFFF59E0B)
+        ConnectionQuality.PAUSED -> stringResource(R.string.quality_paused) to Color(0xFFEF4444)
     }
 
     val latencyPillText = when {
@@ -532,7 +620,7 @@ private fun ObsidianHeroCard(
                 .clip(RoundedCornerShape(30.dp))
                 .padding(20.dp)
         ) {
-            // Top Row: compact mode status pill on left, clickable live 5228 latency pill on right
+            // Top Row: compact mode status pill on left; Connection Quality pill + clickable live 5228 latency pill on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -542,9 +630,9 @@ private fun ObsidianHeroCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(HeroPillSurface)
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -556,46 +644,80 @@ private fun ObsidianHeroCard(
                     Text(
                         text = statusPillLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            letterSpacing = 0.7.sp
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.6.sp
                         ),
                         color = HeroTextPrimary,
                         maxLines = 1
                     )
                 }
 
-                val latencyInteraction = remember { MutableInteractionSource() }
                 Row(
-                    modifier = Modifier
-                        .bouncyPillPress(latencyInteraction)
-                        .testTag("hero_latency_pill")
-                        .clip(CircleShape)
-                        .background(HeroPillSurface)
-                        .clickable(
-                            interactionSource = latencyInteraction,
-                            indication = LocalIndication.current,
-                            enabled = !isProbingLatency,
-                            onClick = onProbeLatencyNow
-                        )
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
+                    // Compact Connection Quality Pill: Solid / Flaky / Paused
+                    Row(
                         modifier = Modifier
-                            .size(6.dp)
+                            .testTag("hero_connection_quality_pill")
                             .clip(CircleShape)
-                            .background(latencyDotColor)
-                    )
-                    Text(
-                        text = latencyPillText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = if (fcmPortReachable == false) HeroTextMuted else HeroTextPrimary,
-                        maxLines = 1
-                    )
+                            .background(qualityTint.copy(alpha = 0.16f))
+                            .border(1.dp, qualityTint.copy(alpha = 0.42f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 5.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.5.dp)
+                                .clip(CircleShape)
+                                .background(qualityTint)
+                        )
+                        Text(
+                            text = qualityLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.2.sp
+                            ),
+                            color = qualityTint,
+                            maxLines = 1
+                        )
+                    }
+
+                    val latencyInteraction = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .bouncyPillPress(latencyInteraction)
+                            .testTag("hero_latency_pill")
+                            .clip(CircleShape)
+                            .background(HeroPillSurface)
+                            .clickable(
+                                interactionSource = latencyInteraction,
+                                indication = LocalIndication.current,
+                                enabled = !isProbingLatency,
+                                onClick = onProbeLatencyNow
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(latencyDotColor)
+                        )
+                        Text(
+                            text = latencyPillText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = if (fcmPortReachable == false) HeroTextMuted else HeroTextPrimary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
@@ -1362,6 +1484,195 @@ private fun ProtectedAppsPreviewCard(
                     text = stringResource(R.string.protected_apps_more_fmt, totalProtectedCount - 4),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.mutedText
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SystemDiagnosticsBottomSheet(
+    state: FiveLayerCheckState,
+    onRerun: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = HyperPushTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.canvas,
+        contentColor = colors.primaryText,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier = Modifier.testTag("system_diagnostics_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.diag_sheet_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.diag_sheet_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText
+                    )
+                }
+                if (state.isRunning) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.primaryText
+                    )
+                }
+            }
+
+            if (state.rows.isEmpty() && state.isRunning) {
+                HyperCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    style = SculptedStyle.COMPACT,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.primaryText
+                        )
+                        Text(
+                            text = stringResource(R.string.diag_sheet_running),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    state.rows.forEach { row ->
+                        DiagnosticLayerRowCard(row = row)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MonochromePillButton(
+                    text = stringResource(R.string.diag_sheet_rerun),
+                    onClick = onRerun,
+                    enabled = !state.isRunning,
+                    filled = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("diag_sheet_rerun_button")
+                )
+                MonochromePillButton(
+                    text = stringResource(R.string.diag_sheet_close),
+                    onClick = onDismiss,
+                    filled = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("diag_sheet_close_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticLayerRowCard(
+    row: SystemDiagnosticRow
+) {
+    val colors = HyperPushTheme.colors
+    val badgeTint = when (row.status) {
+        CheckBadgeStatus.PASS -> Color(0xFF10B981)
+        CheckBadgeStatus.WARN -> Color(0xFFF59E0B)
+        CheckBadgeStatus.FAIL -> Color(0xFFEF4444)
+    }
+
+    HyperCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("diag_row_${row.id}"),
+        cornerRadius = 18.dp,
+        style = SculptedStyle.COMPACT,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = row.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(badgeTint.copy(alpha = 0.14f))
+                    .border(1.dp, badgeTint.copy(alpha = 0.40f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(badgeTint)
+                )
+                Text(
+                    text = row.badgeLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = badgeTint,
+                    maxLines = 1
                 )
             }
         }
