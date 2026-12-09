@@ -115,8 +115,6 @@ class HyperPushService : Service() {
         unregisterHandoverCallback()
         handoverHealJob?.cancel()
         serviceScope.cancel()
-        HeartbeatReceiver.cancelNextHeartbeat(this)
-        cancelLegacyAlarm(this)
         super.onDestroy()
     }
 

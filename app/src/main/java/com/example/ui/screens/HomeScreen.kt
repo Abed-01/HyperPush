@@ -509,8 +509,11 @@ private fun ObsidianHeroCard(
             isSleepingNow ||
             isLowBatteryPaused ||
             (pushMode == PushMode.SHIZUKU && shizukuState != ShizukuState.LINKED) -> ConnectionQuality.PAUSED
-        fcmPortReachable == false || (fcmLatencyMs != null && fcmLatencyMs > 250L) -> ConnectionQuality.FLAKY
-        else -> ConnectionQuality.SOLID
+        fcmPortReachable == false ||
+            (fcmLatencyMs != null && fcmLatencyMs > 250L) ||
+            (fcmPortReachable == null && fcmLatencyMs == null) -> ConnectionQuality.FLAKY
+        fcmPortReachable == true || (fcmLatencyMs != null && fcmLatencyMs <= 250L) -> ConnectionQuality.SOLID
+        else -> ConnectionQuality.FLAKY
     }
 
     val (qualityLabel, qualityTint) = when (connectionQuality) {

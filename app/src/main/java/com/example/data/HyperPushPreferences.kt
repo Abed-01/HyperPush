@@ -424,9 +424,9 @@ class HyperPushPreferences(context: Context) {
     }
 
     // Command Logs (LIVE CONSOLE)
-    fun getRecentCommandLogs(): List<EngineCommandLog> {
-        val raw = prefs.getString(KEY_COMMAND_LOGS, null) ?: return emptyList()
-        return runCatching {
+    fun getRecentCommandLogs(): List<EngineCommandLog> = synchronized(PREF_JSON_LOCK) {
+        val raw = prefs.getString(KEY_COMMAND_LOGS, null) ?: return@synchronized emptyList()
+        runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
@@ -444,7 +444,7 @@ class HyperPushPreferences(context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    fun appendCommandLog(log: EngineCommandLog) {
+    fun appendCommandLog(log: EngineCommandLog) = synchronized(PREF_JSON_LOCK) {
         val current = getRecentCommandLogs().toMutableList()
         current.add(0, log)
         val trimmed = current.take(MAX_COMMAND_LOGS)
@@ -463,9 +463,9 @@ class HyperPushPreferences(context: Context) {
     }
 
     // Pulse Cycles & 7-Day Delivery Telemetry
-    fun getRecentPulseCycles(): List<Float> {
-        val raw = prefs.getString(KEY_PULSE_CYCLES, null) ?: return List(7) { 0.94f }
-        return runCatching {
+    fun getRecentPulseCycles(): List<Float> = synchronized(PREF_JSON_LOCK) {
+        val raw = prefs.getString(KEY_PULSE_CYCLES, null) ?: return@synchronized List(7) { 0.94f }
+        runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
@@ -475,7 +475,7 @@ class HyperPushPreferences(context: Context) {
         }.getOrDefault(List(7) { 0.94f })
     }
 
-    fun recordTelemetryCycle(success: Boolean, nowMs: Long = System.currentTimeMillis()) {
+    fun recordTelemetryCycle(success: Boolean, nowMs: Long = System.currentTimeMillis()) = synchronized(PREF_JSON_LOCK) {
         ensureTodayCounterReset()
         val currentPulses = getRecentPulseCycles().toMutableList()
         currentPulses.add(if (success) 0.98f else 0.35f)
@@ -533,41 +533,42 @@ class HyperPushPreferences(context: Context) {
     }
 
     // 24-Hour Uptime Strip Bucket Summary (hour 0..23 -> state + avgMs)
-    fun getHourlyUptime24h(nowMs: Long = System.currentTimeMillis()): List<HourlyUptimeSlot> {
-        val raw = prefs.getString(KEY_UPTIME_24H_JSON, null)
-        val byHour = HashMap<Int, HourlyUptimeSlot>(24)
-        if (!raw.isNullOrBlank()) {
-            runCatching {
-                val arr = JSONArray(raw)
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val hour = obj.optInt("h", -1)
-                    if (hour !in 0..23) continue
-                    val ts = obj.optLong("ts", 0L)
-                    if (ts <= 0L || (nowMs - ts) > 24L * 3_600_000L) continue
-                    val state = HourlyUptimeState.fromCode(obj.optInt("st", 0))
-                    val cnt = obj.optInt("cnt", 0).coerceAtLeast(0)
-                    val sum = obj.optLong("sum", 0L).coerceAtLeast(0L)
-                    val avg = if (cnt > 0) sum / cnt else null
-                    byHour[hour] = HourlyUptimeSlot(
-                        hour = hour,
-                        state = state,
-                        avgMs = avg,
-                        sampleCount = cnt
-                    )
+    fun getHourlyUptime24h(nowMs: Long = System.currentTimeMillis()): List<HourlyUptimeSlot> =
+        synchronized(PREF_JSON_LOCK) {
+            val raw = prefs.getString(KEY_UPTIME_24H_JSON, null)
+            val byHour = HashMap<Int, HourlyUptimeSlot>(24)
+            if (!raw.isNullOrBlank()) {
+                runCatching {
+                    val arr = JSONArray(raw)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val hour = obj.optInt("h", -1)
+                        if (hour !in 0..23) continue
+                        val ts = obj.optLong("ts", 0L)
+                        if (ts <= 0L || (nowMs - ts) > 24L * 3_600_000L) continue
+                        val state = HourlyUptimeState.fromCode(obj.optInt("st", 0))
+                        val cnt = obj.optInt("cnt", 0).coerceAtLeast(0)
+                        val sum = obj.optLong("sum", 0L).coerceAtLeast(0L)
+                        val avg = if (cnt > 0) sum / cnt else null
+                        byHour[hour] = HourlyUptimeSlot(
+                            hour = hour,
+                            state = state,
+                            avgMs = avg,
+                            sampleCount = cnt
+                        )
+                    }
                 }
             }
+            (0..23).map { hour ->
+                byHour[hour] ?: HourlyUptimeSlot(hour = hour, state = HourlyUptimeState.NONE)
+            }
         }
-        return (0..23).map { hour ->
-            byHour[hour] ?: HourlyUptimeSlot(hour = hour, state = HourlyUptimeState.NONE)
-        }
-    }
 
     fun recordHourlyUptime(
         state: HourlyUptimeState,
         latencyMs: Long? = null,
         nowMs: Long = System.currentTimeMillis()
-    ) {
+    ) = synchronized(PREF_JSON_LOCK) {
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
         val hour = cal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
         val raw = prefs.getString(KEY_UPTIME_24H_JSON, null)
@@ -690,6 +691,7 @@ class HyperPushPreferences(context: Context) {
     }
 
     companion object {
+        private val PREF_JSON_LOCK = Any()
         private const val PREFS_NAME = "hyperpush_v4_prefs"
         private const val MAX_COMMAND_LOGS = 40
 

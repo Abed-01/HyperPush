@@ -1,11 +1,7 @@
 package com.example.ui
 
-import android.app.AlarmManager
 import android.app.Application
-import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
-import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
@@ -158,26 +154,6 @@ data class ReadinessCheckItem(
     val passed: Boolean
 )
 
-enum class CheckBadgeStatus {
-    PASS,
-    WARN,
-    FAIL
-}
-
-data class SystemDiagnosticRow(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val badgeLabel: String,
-    val status: CheckBadgeStatus
-)
-
-data class FiveLayerCheckState(
-    val isRunning: Boolean = false,
-    val rows: List<SystemDiagnosticRow> = emptyList(),
-    val lastCheckedMs: Long = 0L
-)
-
 data class HyperPushUiState(
     val isDarkTheme: Boolean = false,
     val shizukuState: ShizukuState = ShizukuState.NOT_INSTALLED,
@@ -252,8 +228,7 @@ data class HyperPushUiState(
     val dismissedSuggestedPackages: Set<String> = emptySet(),
     val isSleepingNow: Boolean = false,
     val isLowBatteryPaused: Boolean = false,
-    val hourlyUptime: List<HourlyUptimeSlot> = (0..23).map { HourlyUptimeSlot(hour = it) },
-    val fiveLayerCheck: FiveLayerCheckState = FiveLayerCheckState()
+    val hourlyUptime: List<HourlyUptimeSlot> = (0..23).map { HourlyUptimeSlot(hour = it) }
 ) {
     val isCheckingUpdate: Boolean
         get() = isCheckingForUpdate
@@ -560,150 +535,6 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } finally {
                 _uiState.update { it.copy(isRunningDiagnostic = false) }
-            }
-        }
-    }
-
-    fun runFiveLayerDiagnostics() {
-        if (_uiState.value.fiveLayerCheck.isRunning) return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(fiveLayerCheck = it.fiveLayerCheck.copy(isRunning = true))
-            }
-            try {
-                val (rows, probe, detectedShizuku) = withContext(Dispatchers.IO) {
-                    val shizukuDetected = ShizukuHelper.detectState(appContext)
-                    val shizukuActive = shizukuDetected == ShizukuState.LINKED &&
-                        ShizukuShellExecutor.isShizukuReady()
-
-                    val tcpProbe = PushLatencyProber.probeMtalk5228()
-                    preferences.setLastFcmLatencyMs(tcpProbe.latencyMs)
-                    preferences.setLastFcmPort(tcpProbe.port)
-                    preferences.recordTelemetryCycle(
-                        success = tcpProbe.reachable,
-                        nowMs = tcpProbe.timestampMs
-                    )
-
-                    val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                    val exactAlarmOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        runCatching { alarmManager?.canScheduleExactAlarms() == true }.getOrDefault(false)
-                    } else {
-                        true
-                    }
-                    val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                    val dozeWhitelistOk = runCatching {
-                        powerManager?.isIgnoringBatteryOptimizations(appContext.packageName) == true
-                    }.getOrDefault(false)
-
-                    val gmsEnabled = ShizukuShellExecutor.isPackageInstalledAndEnabled(
-                        appContext,
-                        "com.google.android.gms"
-                    )
-                    val gmsBucket = if (shizukuActive) {
-                        ShizukuShellExecutor.getStandbyBucket("com.google.android.gms")
-                    } else {
-                        null
-                    }
-                    val gmsPipeActive = when {
-                        gmsBucket != null -> gmsBucket == "EXEMPT" || gmsBucket == "ACTIVE"
-                        else -> gmsEnabled && preferences.isGoogleFcmLock()
-                    }
-
-                    val protectedCount = preferences.getProtectedPackages().size
-
-                    val builtRows = listOf(
-                        SystemDiagnosticRow(
-                            id = "shizuku_binder",
-                            title = appContext.getString(R.string.diag_layer_shizuku),
-                            subtitle = if (shizukuActive) {
-                                "Privileged shell bridge ready"
-                            } else {
-                                "Open Shizuku to authorize bridge"
-                            },
-                            badgeLabel = if (shizukuActive) "Active" else "Disconnected",
-                            status = if (shizukuActive) CheckBadgeStatus.PASS else CheckBadgeStatus.FAIL
-                        ),
-                        SystemDiagnosticRow(
-                            id = "tcp_5228",
-                            title = appContext.getString(R.string.diag_layer_tcp5228),
-                            subtitle = if (tcpProbe.reachable) {
-                                "mtalk.google.com:${tcpProbe.port} reachable"
-                            } else {
-                                "FCM socket probe timed out"
-                            },
-                            badgeLabel = if (tcpProbe.reachable && tcpProbe.latencyMs != null) {
-                                "${tcpProbe.latencyMs} ms"
-                            } else {
-                                "Timeout"
-                            },
-                            status = when {
-                                !tcpProbe.reachable || tcpProbe.latencyMs == null -> CheckBadgeStatus.FAIL
-                                tcpProbe.latencyMs > 250L -> CheckBadgeStatus.WARN
-                                else -> CheckBadgeStatus.PASS
-                            }
-                        ),
-                        SystemDiagnosticRow(
-                            id = "self_immunity",
-                            title = appContext.getString(R.string.diag_layer_self_immunity),
-                            subtitle = "Exact Alarm ${if (exactAlarmOk) "OK" else "Off"} · Doze ${if (dozeWhitelistOk) "Exempt" else "Limited"}",
-                            badgeLabel = when {
-                                exactAlarmOk && dozeWhitelistOk -> "Exempt"
-                                exactAlarmOk || dozeWhitelistOk -> "Partial"
-                                else -> "Restricted"
-                            },
-                            status = when {
-                                exactAlarmOk && dozeWhitelistOk -> CheckBadgeStatus.PASS
-                                exactAlarmOk || dozeWhitelistOk -> CheckBadgeStatus.WARN
-                                else -> CheckBadgeStatus.FAIL
-                            }
-                        ),
-                        SystemDiagnosticRow(
-                            id = "gms_pipe",
-                            title = appContext.getString(R.string.diag_layer_gms_pipe),
-                            subtitle = if (gmsBucket != null) {
-                                "com.google.android.gms · Bucket $gmsBucket"
-                            } else {
-                                "com.google.android.gms"
-                            },
-                            badgeLabel = if (gmsPipeActive) "ACTIVE" else "Restricted",
-                            status = if (gmsPipeActive) CheckBadgeStatus.PASS else CheckBadgeStatus.FAIL
-                        ),
-                        SystemDiagnosticRow(
-                            id = "guarded_apps",
-                            title = appContext.getString(R.string.diag_layer_guarded_apps),
-                            subtitle = if (protectedCount > 0) {
-                                "Exempted from OEM background kills"
-                            } else {
-                                "Add messaging apps in Apps tab"
-                            },
-                            badgeLabel = "$protectedCount Protected",
-                            status = if (protectedCount > 0) CheckBadgeStatus.PASS else CheckBadgeStatus.WARN
-                        )
-                    )
-                    Triple(builtRows, tcpProbe, shizukuDetected)
-                }
-
-                HyperPushWidgetProvider.requestUpdate(appContext)
-                _uiState.update {
-                    it.copy(
-                        shizukuState = detectedShizuku,
-                        fcmPortReachable = probe.reachable,
-                        fcmLatencyMs = probe.latencyMs,
-                        fcmPort = probe.port,
-                        fcmPulseBars = preferences.getRecentPulseCycles(),
-                        weeklyDelivery = loadWeeklyDeliveryPoints(),
-                        hourlyUptime = preferences.getHourlyUptime24h(),
-                        fiveLayerCheck = FiveLayerCheckState(
-                            isRunning = false,
-                            rows = rows,
-                            lastCheckedMs = System.currentTimeMillis()
-                        )
-                    )
-                }
-            } finally {
-                _uiState.update {
-                    it.copy(fiveLayerCheck = it.fiveLayerCheck.copy(isRunning = false))
-                }
             }
         }
     }
