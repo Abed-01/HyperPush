@@ -2,9 +2,13 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
-import android.graphics.Canvas
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,12 +18,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -58,27 +65,40 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -86,15 +106,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.ui.theme.HyperPushTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 enum class HyperTab(
@@ -274,86 +300,375 @@ fun MonochromeSwitch(
     contentDescriptionText: String? = null,
     testTag: String? = null
 ) {
-    val colors = HyperPushTheme.colors
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) colors.switchTrackOn else colors.switchTrackOff,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "switch_track"
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) colors.switchThumbOn else colors.switchThumbOff,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "switch_thumb"
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    var initializedChecked by remember { mutableStateOf(false) }
-    var toggleStretch by remember { mutableStateOf(false) }
+    val isDark = HyperPushTheme.colors.isDark
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val trackOffColor = if (isDark) Color(0xFF1D2330) else Color(0xFFCBD2DF)
+    val trackOnColor = if (isDark) Color(0xFF3B465E) else Color(0xFF111318)
+
+    val trackWidthDp = 52.dp
+    val trackHeightDp = 28.dp
+    val innerPaddingDp = 3.dp
+    val thumbWidthDp = 30.dp
+    val thumbHeightDp = 22.dp
+
+    val travelPx = with(density) { (trackWidthDp - innerPaddingDp * 2 - thumbWidthDp).toPx() }.coerceAtLeast(1f)
+
+    val progress = remember { Animatable(if (checked) 1f else 0f) }
+    var isInteracting by remember { mutableStateOf(false) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) }
+
+    val latestChecked by rememberUpdatedState(checked)
+    val latestOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val latestEnabled by rememberUpdatedState(enabled)
 
     LaunchedEffect(checked) {
-        if (!initializedChecked) {
-            initializedChecked = true
-        } else {
-            toggleStretch = true
-            delay(110L)
-            toggleStretch = false
+        if (!isInteracting) {
+            progress.animateTo(
+                targetValue = if (checked) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f)
+            )
         }
     }
 
-    // iOS Jelly thumb width: 16.dp -> 21.dp -> 16.dp when pressed or toggled
-    val thumbWidth by animateDpAsState(
-        targetValue = if (isPressed || toggleStretch) 21.dp else 16.dp,
-        animationSpec = spring(
-            dampingRatio = 0.62f,
-            stiffness = 420f
-        ),
-        label = "switch_thumb_jelly_width"
+    val dropletScale by animateFloatAsState(
+        targetValue = if (isInteracting) 1.26f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
+        label = "liquid_drop_scale"
+    )
+    val coverAlpha by animateFloatAsState(
+        targetValue = if (isInteracting) 0f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "liquid_drop_cover_alpha"
+    )
+    val rawVelStretch = (dragVelocity * 0.045f).coerceIn(0f, 0.08f)
+    val velStretch by animateFloatAsState(
+        targetValue = if (isInteracting) rawVelStretch else 0f,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+        label = "liquid_drop_vel_stretch"
     )
 
-    // Keep stretched thumb anchored cleanly within the 40.dp track (3.dp margin on both sides)
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) (37.dp - thumbWidth) else 3.dp,
-        animationSpec = spring(
-            dampingRatio = 0.68f,
-            stiffness = 360f
-        ),
-        label = "switch_thumb_offset"
-    )
+    val scaleXVal = dropletScale + velStretch
+    val scaleYVal = (dropletScale - velStretch * 0.65f).coerceAtLeast(0.85f)
 
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .minimumInteractiveComponentSize()
             .alpha(if (enabled) 1f else 0.42f)
-            .semantics {
+            .graphicsLayer { clip = false }
+            .semantics(mergeDescendants = true) {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
                 if (contentDescriptionText != null) {
                     contentDescription = contentDescriptionText
                 }
+                onClick(label = contentDescriptionText) {
+                    if (latestEnabled) {
+                        val next = !latestChecked
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestOnCheckedChange(next)
+                        true
+                    } else {
+                        false
+                    }
+                }
             }
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Switch,
-                onClick = { onCheckedChange(!checked) }
-            ),
+            .pointerInput(enabled, travelPx) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!latestEnabled) return@awaitEachGesture
+
+                    isInteracting = true
+                    dragVelocity = 0f
+
+                    val startProgress = progress.value
+                    var totalDragX = 0f
+                    var totalDragY = 0f
+                    var didDrag = false
+                    var lastTimeMs = down.uptimeMillis
+                    val touchSlop = viewConfiguration.touchSlop
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            dragVelocity = 0f
+                            val fallbackTarget = if (didDrag) progress.value >= 0.5f else latestChecked
+                            scope.launch {
+                                progress.animateTo(
+                                    targetValue = if (fallbackTarget) 1f else 0f,
+                                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f)
+                                )
+                            }
+                            isInteracting = false
+                            break
+                        }
+
+                        if (!change.pressed) {
+                            change.consume()
+                            val target = if (didDrag) progress.value >= 0.5f else !latestChecked
+                            dragVelocity = 0f
+                            if (target != latestChecked) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                latestOnCheckedChange(target)
+                            }
+                            scope.launch {
+                                progress.animateTo(
+                                    targetValue = if (target) 1f else 0f,
+                                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f)
+                                )
+                            }
+                            isInteracting = false
+                            break
+                        }
+
+                        if (change.isConsumed) {
+                            dragVelocity = 0f
+                            isInteracting = false
+                            scope.launch {
+                                progress.animateTo(
+                                    targetValue = if (latestChecked) 1f else 0f,
+                                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f)
+                                )
+                            }
+                            break
+                        }
+
+                        val delta = change.positionChange()
+                        totalDragX += delta.x
+                        totalDragY += delta.y
+
+                        if (!didDrag) {
+                            if (abs(totalDragY) > touchSlop && abs(totalDragY) > abs(totalDragX) * 1.2f) {
+                                // Yield cleanly to parent vertical scroll
+                                dragVelocity = 0f
+                                isInteracting = false
+                                scope.launch {
+                                    progress.animateTo(
+                                        targetValue = if (latestChecked) 1f else 0f,
+                                        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f)
+                                    )
+                                }
+                                break
+                            }
+                            if (abs(totalDragX) > touchSlop * 0.4f) {
+                                didDrag = true
+                            }
+                        }
+
+                        if (didDrag) {
+                            change.consume()
+                            val dt = (change.uptimeMillis - lastTimeMs).coerceAtLeast(1L)
+                            val instVel = abs(delta.x) / dt.toFloat()
+                            dragVelocity = dragVelocity * 0.6f + instVel * 0.4f
+                            lastTimeMs = change.uptimeMillis
+
+                            val next = (startProgress + totalDragX / travelPx).coerceIn(0f, 1f)
+                            scope.launch { progress.snapTo(next) }
+                        }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .width(40.dp)
-                .height(22.dp)
-                .clip(CircleShape)
-                .background(trackColor),
-            contentAlignment = Alignment.CenterStart
+                .width(trackWidthDp)
+                .height(trackHeightDp)
+                .graphicsLayer { clip = false }
         ) {
+            // Track layer with offscreen compositing for clean BlendMode.Clear droplet knockout
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                        clip = false
+                    }
+            ) {
+                val p = progress.value.coerceIn(0f, 1f)
+                val trackRadius = size.height / 2f
+                val interpolatedTrack = lerp(trackOffColor, trackOnColor, p)
+
+                drawRoundRect(
+                    color = interpolatedTrack,
+                    topLeft = Offset.Zero,
+                    size = size,
+                    cornerRadius = CornerRadius(trackRadius, trackRadius)
+                )
+
+                if (isDark) {
+                    val strokePx = 1.dp.toPx()
+                    val half = strokePx / 2f
+                    val borderRadius = (size.height - strokePx) / 2f
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.14f),
+                        topLeft = Offset(half, half),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = CornerRadius(borderRadius, borderRadius),
+                        style = Stroke(width = strokePx)
+                    )
+                }
+
+                val clearFactor = (1f - coverAlpha).coerceIn(0f, 1f)
+                if (clearFactor > 0.01f) {
+                    val padPx = innerPaddingDp.toPx()
+                    val thumbW = thumbWidthDp.toPx()
+                    val thumbH = thumbHeightDp.toPx()
+                    val cx = padPx + thumbW / 2f + p * travelPx
+                    val cy = size.height / 2f
+
+                    val cutW = ((thumbW * scaleXVal) - 1.2.dp.toPx()).coerceAtLeast(0f) * clearFactor
+                    val cutH = ((thumbH * scaleYVal) - 1.2.dp.toPx()).coerceAtLeast(0f) * clearFactor
+                    val cutR = cutH / 2f
+
+                    drawRoundRect(
+                        color = Color.Black,
+                        topLeft = Offset(cx - cutW / 2f, cy - cutH / 2f),
+                        size = Size(cutW, cutH),
+                        cornerRadius = CornerRadius(cutR, cutR),
+                        blendMode = BlendMode.Clear
+                    )
+                }
+            }
+
+            // Droplet lens + resting thumb overlay (unclipped for 1.26x swell & soft outer drop shadow)
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .width(thumbWidth)
-                    .height(16.dp)
-                    .clip(CircleShape)
-                    .background(thumbColor)
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val restingShadowPaint = Paint().apply {
+                            val fw = asFrameworkPaint()
+                            fw.isAntiAlias = true
+                            fw.color = Color(0xFF0F172A).copy(alpha = if (isDark) 0.42f else 0.22f).toArgb()
+                            fw.maskFilter = BlurMaskFilter(3.5.dp.toPx().coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+                        }
+                        val lensShadowPaint = Paint().apply {
+                            val fw = asFrameworkPaint()
+                            fw.isAntiAlias = true
+                            fw.color = Color(0xFF0F172A).copy(alpha = if (isDark) 0.50f else 0.26f).toArgb()
+                            fw.maskFilter = BlurMaskFilter(6.dp.toPx().coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+                        }
+                        onDrawBehind {
+                            val p = progress.value.coerceIn(0f, 1f)
+                            val padPx = innerPaddingDp.toPx()
+                            val thumbW = thumbWidthDp.toPx()
+                            val thumbH = thumbHeightDp.toPx()
+                            val cx = padPx + thumbW / 2f + p * travelPx
+                            val cy = size.height / 2f
+
+                            val dropW = thumbW * scaleXVal
+                            val dropH = thumbH * scaleYVal
+                            val left = cx - dropW / 2f
+                            val top = cy - dropH / 2f
+                            val dropR = dropH / 2f
+                            val lensAlpha = (1f - coverAlpha).coerceIn(0f, 1f)
+
+                            // Soft outer drop shadow
+                            val shadowOffsetY = (1.5f + lensAlpha * 1.2f).dp.toPx()
+                            drawIntoCanvas { canvas ->
+                                val activeShadowPaint = if (lensAlpha > 0.35f) lensShadowPaint else restingShadowPaint
+                                canvas.drawRoundRect(
+                                    left = left,
+                                    top = top + shadowOffsetY,
+                                    right = left + dropW,
+                                    bottom = top + dropH + shadowOffsetY,
+                                    radiusX = dropR,
+                                    radiusY = dropR,
+                                    paint = activeShadowPaint
+                                )
+                            }
+
+                            // Resting #FFFFFF pill thumb (fades out 1f -> 0f over 120ms)
+                            if (coverAlpha > 0.01f) {
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = coverAlpha),
+                                    topLeft = Offset(left, top),
+                                    size = Size(dropW, dropH),
+                                    cornerRadius = CornerRadius(dropR, dropR)
+                                )
+                            }
+
+                            // Active Liquid Drop specular glass rim (fades in 0f -> 1f)
+                            if (lensAlpha > 0.01f) {
+                                // Subtle transparent glass sheen inside the knocked-out lens
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.16f * lensAlpha),
+                                            Color.Transparent,
+                                            Color.White.copy(alpha = 0.06f * lensAlpha)
+                                        ),
+                                        startY = top,
+                                        endY = top + dropH
+                                    ),
+                                    topLeft = Offset(left, top),
+                                    size = Size(dropW, dropH),
+                                    cornerRadius = CornerRadius(dropR, dropR)
+                                )
+
+                                // Bottom-right inner caustic stroke
+                                val causticStroke = 1.1.dp.toPx()
+                                val inset = 0.9.dp.toPx()
+                                val innerR = (dropH - inset * 2f).coerceAtLeast(1f) / 2f
+                                drawRoundRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color.Transparent,
+                                            Color(0xFF0F172A).copy(alpha = 0.30f * lensAlpha)
+                                        ),
+                                        start = Offset(left, top),
+                                        end = Offset(left + dropW, top + dropH)
+                                    ),
+                                    topLeft = Offset(left + inset, top + inset),
+                                    size = Size((dropW - inset * 2f).coerceAtLeast(1f), (dropH - inset * 2f).coerceAtLeast(1f)),
+                                    cornerRadius = CornerRadius(innerR, innerR),
+                                    style = Stroke(width = causticStroke)
+                                )
+
+                                // Top-left white specular highlight rim
+                                val rimStroke = 1.35.dp.toPx()
+                                drawRoundRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.72f * lensAlpha),
+                                            Color.White.copy(alpha = 0.24f * lensAlpha),
+                                            Color.White.copy(alpha = 0.12f * lensAlpha)
+                                        ),
+                                        start = Offset(left, top),
+                                        end = Offset(left + dropW, top + dropH)
+                                    ),
+                                    topLeft = Offset(left, top),
+                                    size = Size(dropW, dropH),
+                                    cornerRadius = CornerRadius(dropR, dropR),
+                                    style = Stroke(width = rimStroke)
+                                )
+
+                                // Focused top-left specular crescent arc
+                                val arcInset = 2.2.dp.toPx()
+                                val arcSpan = (dropW * 0.42f).coerceAtLeast(6.dp.toPx())
+                                drawLine(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.72f * lensAlpha),
+                                            Color.White.copy(alpha = 0.0f)
+                                        ),
+                                        startX = left + dropR * 0.55f,
+                                        endX = left + dropR * 0.55f + arcSpan
+                                    ),
+                                    start = Offset(left + dropR * 0.55f, top + arcInset),
+                                    end = Offset(left + dropR * 0.55f + arcSpan, top + arcInset),
+                                    strokeWidth = 1.3.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    }
             )
         }
     }
@@ -478,15 +793,31 @@ fun HeaderCircleIconButton(
     }
 }
 
-// Sculpted Ceramic White / Obsidian Black Floating Dock with Chunky Icon + Crisp Text Labels
+private const val LIQUID_GLASS_DOCK_AGSL = """
+uniform float2 uSize;
+uniform float uIsDark;
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(uSize, float2(1.0));
+    float2 c = (uv - 0.5) * 2.0;
+    float edgeY = pow(abs(c.y), 2.5);
+    float edgeX = pow(max(0.0, abs(c.x) - 0.64) / 0.36, 2.2);
+    float radialEdge = clamp(edgeY * 0.72 + edgeX * 0.55, 0.0, 1.0);
+    float sheen = clamp(1.0 - abs((uv.x * 0.42 + uv.y) - 0.34) * 3.0, 0.0, 1.0);
+    float a = (uIsDark > 0.5)
+        ? (radialEdge * 0.11 + sheen * 0.05)
+        : (radialEdge * 0.22 + sheen * 0.14);
+    return half4(a, a, a, a);
+}
+"""
+
+// Apple 4-Layer Liquid Glass Floating Dock with Hybrid Neutral Crystal Active Pill
 @Composable
 fun HyperBottomNavBar(
     selectedTab: HyperTab,
     onTabSelected: (HyperTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = HyperPushTheme.colors
-    val isDark = colors.isDark
+    val isDark = HyperPushTheme.colors.isDark
     val haptic = LocalHapticFeedback.current
     val tabs = HyperTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -498,7 +829,12 @@ fun HyperBottomNavBar(
 
     var isDragging by remember { mutableStateOf(false) }
     var dragIndexFloat by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) }
     var lastHapticSnapIndex by remember { mutableIntStateOf(selectedIndex) }
+
+    val tabInteractionSources = remember(tabs.size) { List(tabs.size) { MutableInteractionSource() } }
+    val anyTabPressed = tabInteractionSources.any { it.collectIsPressedAsState().value }
+    val isPillEngaged = isDragging || anyTabPressed
 
     LaunchedEffect(selectedIndex) {
         if (!isDragging && selectedIndex != previousIndex) {
@@ -506,29 +842,96 @@ fun HyperBottomNavBar(
             previousIndex = selectedIndex
             stretchAnim.snapTo(1f)
             stretchAnim.animateTo(
-                targetValue = 1.09f,
-                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
+                targetValue = 1.07f,
+                animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing)
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.66f, stiffness = 280f)
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f)
             )
         } else {
             previousIndex = selectedIndex
         }
     }
 
-    val dockBrush = remember(isDark) {
+    // Hybrid Neutral Crystal morph: 0f = silky frosted resting pill, 1f = clear optical glass droplet
+    val dropletMorph by animateFloatAsState(
+        targetValue = if (isPillEngaged) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
+        label = "dock_pill_droplet_morph"
+    )
+    val engagedScale by animateFloatAsState(
+        targetValue = if (isPillEngaged) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
+        label = "dock_pill_engaged_scale"
+    )
+    val velocityStretch by animateFloatAsState(
+        targetValue = if (isDragging) (dragVelocity * 0.055f).coerceIn(0f, 0.08f) else 0f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
+        label = "dock_pill_velocity_stretch"
+    )
+
+    // Layer 1: Optical Frost Base (zero blue/purple tint)
+    val dockBaseBrush = remember(isDark) {
         if (isDark) {
-            Brush.verticalGradient(listOf(Color(0xFF1B1B22), Color(0xFF121217)))
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFF12161E).copy(alpha = 0.60f),
+                    Color(0xFF12161E).copy(alpha = 0.52f)
+                )
+            )
         } else {
-            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FB)))
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.48f),
+                    Color.White.copy(alpha = 0.40f)
+                )
+            )
         }
     }
-    val dockRimColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.94f)
-    val activeCapsuleBg = if (isDark) Color.White else Color(0xFF0B0B0D)
-    val activeContentTint = if (isDark) Color(0xFF0B0D12) else Color.White
-    val inactiveContentTint = if (isDark) Color(0xFF8A93A5) else Color(0xFF6B7280)
+
+    // Layer 2: Crisp 1.2.dp diagonal Specular Shine Rim
+    val dockSpecularRimBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.14f)
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.72f),
+                    Color.White.copy(alpha = 0.52f)
+                )
+            )
+        }
+    }
+
+    // Layer 1b: Optional API 33+ RuntimeShader radial edge-refraction overlay
+    val refractionShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_GLASS_DOCK_AGSL) }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val refractionRenderEffect = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                AndroidRenderEffect
+                    .createBlurEffect(2.4f, 2.4f, Shader.TileMode.CLAMP)
+                    .asComposeRenderEffect()
+            }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    // Active / Inactive Tab Tints (zero blue/purple tint)
+    val activeContentTint = if (isDark) Color.White else Color(0xFF0B0D12)
+    val inactiveContentTint = if (isDark) Color(0xFF8A93A6) else Color(0xFF6C7383)
 
     val activeVisualIndex = if (isDragging) {
         dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
@@ -549,7 +952,7 @@ fun HyperBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 336.dp)
-                .height(60.dp)
+                .height(64.dp)
                 .testTag("floating_pill_dock")
                 .drawWithCache {
                     // Cached multi-layer levitating shadow (allocated ONCE per size/theme change)
@@ -557,9 +960,9 @@ fun HyperBottomNavBar(
                         val fw = asFrameworkPaint()
                         fw.isAntiAlias = true
                         fw.color = if (isDark) {
-                            Color.Black.copy(alpha = 0.88f).toArgb()
+                            Color.Black.copy(alpha = 0.86f).toArgb()
                         } else {
-                            Color(0xFF0F172A).copy(alpha = 0.24f).toArgb()
+                            Color(0xFF0F172A).copy(alpha = 0.22f).toArgb()
                         }
                         val blurPx = (if (isDark) 20.dp else 18.dp).toPx().coerceAtLeast(1f)
                         fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
@@ -568,9 +971,9 @@ fun HyperBottomNavBar(
                         val fw = asFrameworkPaint()
                         fw.isAntiAlias = true
                         fw.color = if (isDark) {
-                            Color.Black.copy(alpha = 0.72f).toArgb()
+                            Color.Black.copy(alpha = 0.68f).toArgb()
                         } else {
-                            Color(0xFF0F172A).copy(alpha = 0.14f).toArgb()
+                            Color(0xFF0F172A).copy(alpha = 0.13f).toArgb()
                         }
                         val blurPx = 8.dp.toPx().coerceAtLeast(1f)
                         fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
@@ -610,21 +1013,109 @@ fun HyperBottomNavBar(
                     spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.24f)
                 )
                 .clip(CircleShape)
-                .background(dockBrush, CircleShape)
-                .border(width = 1.dp, color = dockRimColor, shape = CircleShape)
-                .padding(5.dp)
+                .background(dockBaseBrush, CircleShape)
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // Layer 1b: API 33+ RuntimeShader radial edge-refraction / RenderEffect sheen (behind content)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && refractionShader != null) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .zIndex(0f)
+                        .graphicsLayer {
+                            renderEffect = refractionRenderEffect
+                        }
+                        .drawBehind {
+                            refractionShader.setFloatUniform("uSize", size.width, size.height)
+                            refractionShader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
+                            val radius = size.height / 2f
+                            drawRoundRect(
+                                brush = ShaderBrush(refractionShader),
+                                topLeft = Offset.Zero,
+                                size = size,
+                                cornerRadius = CornerRadius(radius, radius)
+                            )
+                        }
+                )
+            }
+
+            // Layer 3: Soft Inner Caustic highlight along upper pill arc
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(0.5f)
+                    .drawBehind {
+                        val causticColor = if (isDark) {
+                            Color.White.copy(alpha = 0.16f)
+                        } else {
+                            Color.White.copy(alpha = 0.55f)
+                        }
+                        val inset = 1.4.dp.toPx()
+                        val strokePx = 1.6.dp.toPx()
+                        val arcRadius = (size.height - inset * 2f) / 2f
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    causticColor,
+                                    causticColor.copy(alpha = causticColor.alpha * 0.28f),
+                                    Color.Transparent
+                                ),
+                                startY = inset,
+                                endY = size.height * 0.52f
+                            ),
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                            cornerRadius = CornerRadius(arcRadius, arcRadius),
+                            style = Stroke(width = strokePx)
+                        )
+                    }
+            )
+
+            // Layer 2: Crisp 1.2.dp diagonal Specular Shine Rim
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(3f)
+                    .border(width = 1.2.dp, brush = dockSpecularRimBrush, shape = CircleShape)
+            )
+
+            // Interactive Pill & Tabs Area
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(5.dp)
+            ) {
                 val density = LocalDensity.current
                 val tabWidth = maxWidth / tabs.size
                 val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
 
                 val indicatorOffset by animateDpAsState(
                     targetValue = tabWidth * selectedIndex,
-                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 280f),
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
                     label = "dock_capsule_indicator_offset"
                 )
                 val resolvedOffsetX = if (isDragging) tabWidth * dragIndexFloat else indicatorOffset
+
+                // Interpolated Hybrid Neutral Crystal Pill colors (resting frosted -> active optical droplet)
+                val pillTopColor = if (isDark) {
+                    lerp(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f), dropletMorph)
+                } else {
+                    lerp(Color.White.copy(alpha = 0.78f), Color.White.copy(alpha = 0.34f), dropletMorph)
+                }
+                val pillBottomColor = if (isDark) {
+                    lerp(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.04f), dropletMorph)
+                } else {
+                    lerp(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.14f), dropletMorph)
+                }
+                val pillTopRimColor = if (isDark) {
+                    lerp(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.55f), dropletMorph)
+                } else {
+                    lerp(Color.White.copy(alpha = 0.96f), Color.White.copy(alpha = 1.0f), dropletMorph)
+                }
+                val pillBottomRimColor = if (isDark) {
+                    lerp(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f), dropletMorph)
+                } else {
+                    lerp(Color(0xFF0F172A).copy(alpha = 0.06f), Color(0xFF0F172A).copy(alpha = 0.12f), dropletMorph)
+                }
 
                 Box(
                     modifier = Modifier
@@ -633,6 +1124,7 @@ fun HyperBottomNavBar(
                             detectHorizontalDragGestures(
                                 onDragStart = {
                                     isDragging = true
+                                    dragVelocity = 0f
                                     dragIndexFloat = selectedIndex.toFloat()
                                     lastHapticSnapIndex = selectedIndex
                                 },
@@ -641,6 +1133,10 @@ fun HyperBottomNavBar(
                                     val deltaSlots = dragAmount / tabWidthPx
                                     if (deltaSlots > 0.002f) movingRight = true
                                     else if (deltaSlots < -0.002f) movingRight = false
+
+                                    val instVel = abs(dragAmount) / 16f
+                                    dragVelocity = dragVelocity * 0.65f + instVel * 0.35f
+
                                     dragIndexFloat = (dragIndexFloat + deltaSlots)
                                         .coerceIn(0f, tabs.lastIndex.toFloat())
                                     val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
@@ -652,36 +1148,70 @@ fun HyperBottomNavBar(
                                 onDragEnd = {
                                     val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
                                     isDragging = false
+                                    dragVelocity = 0f
                                     previousIndex = snapped
                                     if (snapped != selectedIndex) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         latestOnTabSelected(tabs[snapped])
                                     }
                                 },
-                                onDragCancel = { isDragging = false }
+                                onDragCancel = {
+                                    isDragging = false
+                                    dragVelocity = 0f
+                                }
                             )
                         }
                 ) {
-                    // Gliding solid Black (Light) / White (Dark) active capsule
+                    // Layer 4: Hybrid Neutral Crystal Active Pill (zIndex = 1f)
                     Box(
                         modifier = Modifier
+                            .zIndex(1f)
                             .offset(x = resolvedOffsetX)
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                scaleX = if (isDragging) 1.05f else stretchAnim.value
-                                transformOrigin = if (movingRight) {
-                                    TransformOrigin(0.2f, 0.5f)
+                                scaleX = if (isPillEngaged) {
+                                    engagedScale + velocityStretch
                                 } else {
-                                    TransformOrigin(0.8f, 0.5f)
+                                    stretchAnim.value
+                                }
+                                scaleY = if (isPillEngaged) {
+                                    (engagedScale - velocityStretch * 0.35f).coerceAtLeast(1f)
+                                } else {
+                                    1f
+                                }
+                                transformOrigin = if (isPillEngaged) {
+                                    TransformOrigin.Center
+                                } else if (movingRight) {
+                                    TransformOrigin(0.25f, 0.5f)
+                                } else {
+                                    TransformOrigin(0.75f, 0.5f)
                                 }
                             }
+                            .shadow(
+                                elevation = if (isDark) 8.dp else 6.dp,
+                                shape = CircleShape,
+                                clip = false,
+                                ambientColor = if (isDark) Color.Black.copy(alpha = 0.44f) else Color(0xFF0F172A).copy(alpha = 0.12f),
+                                spotColor = if (isDark) Color.Black.copy(alpha = 0.56f) else Color(0xFF0F172A).copy(alpha = 0.16f)
+                            )
                             .clip(CircleShape)
-                            .background(activeCapsuleBg, CircleShape)
+                            .background(
+                                brush = Brush.verticalGradient(listOf(pillTopColor, pillBottomColor)),
+                                shape = CircleShape
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(listOf(pillTopRimColor, pillBottomRimColor)),
+                                shape = CircleShape
+                            )
                     )
 
+                    // Foreground Tab Icons & Labels (zIndex = 2f — crisp, never blurred)
                     Row(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(2f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         tabs.forEachIndexed { index, tab ->
@@ -691,7 +1221,12 @@ fun HyperBottomNavBar(
                                 animationSpec = tween(durationMillis = 160),
                                 label = "dock_tab_tint_${tab.route}"
                             )
-                            val interactionSource = remember { MutableInteractionSource() }
+                            val tabScale by animateFloatAsState(
+                                targetValue = if (isSelected) 1.06f else 1f,
+                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
+                                label = "dock_tab_scale_${tab.route}"
+                            )
+                            val interactionSource = tabInteractionSources[index]
                             val label = stringResource(tab.labelRes)
 
                             Box(
@@ -713,6 +1248,10 @@ fun HyperBottomNavBar(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = tabScale
+                                        scaleY = tabScale
+                                    },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -795,7 +1334,7 @@ private fun Drawable.toSafeImageBitmap(targetSizePx: Int = 128): ImageBitmap? {
             val width = intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(targetSizePx) ?: targetSizePx
             val height = intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(targetSizePx) ?: targetSizePx
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
+            val canvas = AndroidCanvas(bmp)
             setBounds(0, 0, canvas.width, canvas.height)
             draw(canvas)
             bmp.asImageBitmap()
