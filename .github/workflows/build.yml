@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  BASE_VERSION: "3.1"
+  BASE_VERSION: "4.1"
 
 jobs:
   build:
