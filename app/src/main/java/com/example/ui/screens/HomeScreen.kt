@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -137,13 +138,24 @@ fun HomeScreen(
     contentPadding: PaddingValues,
     parallaxDirection: Int = 1,
     parallaxTriggerKey: Any = Unit,
+    scrollToLiveConsoleTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState()
+
     LaunchedEffect(Unit) {
         onCheckFcmPort()
     }
 
+    LaunchedEffect(scrollToLiveConsoleTrigger) {
+        if (scrollToLiveConsoleTrigger > 0) {
+            delay(80L)
+            listState.animateScrollToItem(index = 6)
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 18.dp,

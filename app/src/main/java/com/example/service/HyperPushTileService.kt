@@ -52,20 +52,29 @@ class HyperPushTileService : TileService() {
     private fun syncTileState() {
         val tile = qsTile ?: return
         val prefs = HyperPushPreferences(applicationContext)
-        val isActive = prefs.isEngineActive()
-        val mode = prefs.getPushMode()
+        val isEngineActive = prefs.isEngineActive()
+        val isThermalPaused = prefs.isThermalPaused()
+        val isDndPaused = prefs.isDndPaused()
+        val isLowBatteryPaused = prefs.isLowBatteryPaused()
+        val isSleeping = prefs.isSleepingNow()
 
-        tile.state = if (isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        val isEffectivelyRunning = isEngineActive &&
+            !isThermalPaused &&
+            !isDndPaused &&
+            !isLowBatteryPaused &&
+            !isSleeping
+
+        tile.state = if (isEffectivelyRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.app_name)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (!isActive) {
-                getString(R.string.tile_subtitle_paused)
-            } else {
-                when (mode) {
-                    PushMode.SHIZUKU -> getString(R.string.tile_subtitle_shizuku)
-                    PushMode.NORMAL -> getString(R.string.tile_subtitle_normal)
-                }
+            tile.subtitle = when {
+                !isEngineActive -> getString(R.string.tile_subtitle_paused)
+                isThermalPaused -> getString(R.string.tile_subtitle_thermal_pause)
+                isDndPaused -> getString(R.string.tile_subtitle_dnd_pause)
+                isLowBatteryPaused -> getString(R.string.tile_subtitle_low_battery)
+                isSleeping -> getString(R.string.tile_subtitle_sleep)
+                else -> getString(R.string.tile_subtitle_active)
             }
         }
 

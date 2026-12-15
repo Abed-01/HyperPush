@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -40,12 +41,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,12 +57,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.AppXRayReport
 import com.example.core.ShizukuState
 import com.example.data.InstalledAppInfo
 import com.example.ui.AppPresetCategory
 import com.example.ui.AppsFilter
 import com.example.ui.HyperPushUiState
 import com.example.ui.components.AppDrawableIcon
+import com.example.ui.components.AppXRaySheet
 import com.example.ui.components.HyperCard
 import com.example.ui.components.MonochromePillButton
 import com.example.ui.components.MonochromeSwitch
@@ -79,6 +85,10 @@ fun AppsGuardScreen(
     onApplyAllClick: () -> Unit,
     onAcceptSuggestedApp: (String) -> Unit,
     onDismissSuggestedApp: (String) -> Unit,
+    onInspectApp: (InstalledAppInfo) -> Unit,
+    onFixXRayNow: () -> Unit,
+    onDismissXRay: () -> Unit,
+    onBuildXRayDebugInfo: (InstalledAppInfo, AppXRayReport?) -> String,
     contentPadding: PaddingValues,
     parallaxDirection: Int = 1,
     parallaxTriggerKey: Any = Unit,
@@ -337,10 +347,24 @@ fun AppsGuardScreen(
                     isProtected = isProtected,
                     bucketLabel = bucketLabel,
                     onToggle = { onToggleAppProtected(app.uniqueKey) },
+                    onInspect = { onInspectApp(app) },
                     modifier = revealModifier
                 )
             }
         }
+    }
+
+    val activeXRayApp = uiState.xRayApp
+    if (activeXRayApp != null) {
+        AppXRaySheet(
+            app = activeXRayApp,
+            report = uiState.xRayReport,
+            isLoading = uiState.isLoadingXRay,
+            isFixing = uiState.isFixingXRay,
+            onFixNow = onFixXRayNow,
+            onBuildDebugSummary = onBuildXRayDebugInfo,
+            onDismiss = onDismissXRay
+        )
     }
 }
 
@@ -538,9 +562,11 @@ private fun AppGuardRowCard(
     isProtected: Boolean,
     bucketLabel: String?,
     onToggle: () -> Unit,
+    onInspect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = HyperPushTheme.colors
+    val haptic = LocalHapticFeedback.current
 
     HyperCard(
         modifier = modifier
@@ -549,12 +575,16 @@ private fun AppGuardRowCard(
         cornerRadius = 22.dp,
         style = SculptedStyle.COMPACT,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        onClick = onToggle
+        onClick = onToggle,
+        onLongClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onInspect()
+        }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // REAL original full-color app icon (zero tint or monochrome filter, pre-rasterized on IO)
             AppDrawableIcon(
@@ -592,6 +622,27 @@ private fun AppGuardRowCard(
                 }
                 if (isProtected && !bucketLabel.isNullOrBlank()) {
                     LiveBucketPill(bucketLabel = bucketLabel)
+                }
+            }
+
+            if (isProtected) {
+                Box(
+                    modifier = Modifier
+                        .testTag("inspect_app_${app.uniqueKey}")
+                        .minimumInteractiveComponentSize()
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable(onClick = onInspect),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = stringResource(R.string.cd_inspect_app_xray),
+                        tint = colors.mutedText,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 

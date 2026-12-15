@@ -130,7 +130,18 @@
     <string name="notif_channel_updates_name">App Updates</string>
     <string name="notif_channel_updates_desc">One-time notifications when a new HyperPush release is available</string>
     <string name="notif_update_title_fmt">HyperPush v%1$s Available</string>
-    <string name="notif_update_text">Tap to see what\'s new and update in-app</string>
+    <string name="notif_update_text">Tap to open the new release on GitHub</string>
+    <string name="notif_channel_status_alerts_name">Status &amp; Auto-Guard Alerts</string>
+    <string name="notif_channel_status_alerts_desc">Silent status updates for thermal backoff, newly installed apps, and freeze suggestions</string>
+    <string name="notif_thermal_paused_title">Paused · High Device Temperature</string>
+    <string name="notif_thermal_paused_text">Heartbeat paused to cool down. Auto-resumes when cool.</string>
+    <string name="notif_shizuku_drop_title">Shizuku stopped — Tap to restart</string>
+    <string name="notif_shizuku_drop_text">Tap to open Shizuku. HyperPush will auto-recover all guards.</string>
+    <string name="notif_new_app_guard_title_fmt">Protect %1$s from China ROM freeze?</string>
+    <string name="notif_new_app_guard_text">Tap Protect to add to Prevent App Freeze for instant notifications.</string>
+    <string name="notif_unlock_burst_title_fmt">HyperOS may have delayed %1$s</string>
+    <string name="notif_unlock_burst_text_fmt">Add %1$s to Prevent App Freeze for instant notifications.</string>
+    <string name="notif_action_protect">Protect</string>
 
     <!-- Hero Mode 2-Pill Labels ([DEMO 1]) -->
     <string name="hero_badge_max">SHIZUKU PRO</string>
@@ -141,7 +152,12 @@
     <string name="tile_label_hyperpush">HyperPush</string>
     <string name="tile_subtitle_shizuku">Shizuku</string>
     <string name="tile_subtitle_normal">Normal</string>
+    <string name="tile_subtitle_active">Active</string>
     <string name="tile_subtitle_paused">Paused</string>
+    <string name="tile_subtitle_thermal_pause">Thermal Pause</string>
+    <string name="tile_subtitle_dnd_pause">DND Pause</string>
+    <string name="tile_subtitle_low_battery">Low Battery</string>
+    <string name="tile_subtitle_sleep">Sleep</string>
     <string name="port_5228_ok">5228 OK</string>
     <string name="port_5228_blocked">5228 BLOCKED</string>
     <string name="port_5228_checking">5228 …</string>
@@ -536,4 +552,34 @@
     <string name="widget_compact_label">HyperPush 2x1 Compact</string>
     <string name="widget_compact_description">Compact status, live latency, and 1-tap Heal pill</string>
     <string name="widget_compact_latency_placeholder">-- ms</string>
+
+    <!-- Batch 3: Per-App 1-Second X-Ray Sheet & App Icon Shortcuts -->
+    <string name="cd_inspect_app_xray">Inspect app protection X-Ray</string>
+    <string name="xray_sheet_subtitle">Live OS Protection X-Ray</string>
+    <string name="xray_status_all_clear">All Clear</string>
+    <string name="xray_status_checking">Checking…</string>
+    <string name="xray_status_needs_fix">Needs Fix</string>
+    <string name="xray_row_doze_title">Doze Whitelist</string>
+    <string name="xray_row_doze_sub">dumpsys deviceidle</string>
+    <string name="xray_row_bucket_title">Standby Bucket</string>
+    <string name="xray_row_bucket_sub">am get-standby-bucket</string>
+    <string name="xray_row_appop_title">Background AppOp</string>
+    <string name="xray_row_appop_sub">RUN_ANY_IN_BACKGROUND</string>
+    <string name="xray_row_datasaver_title">Data Saver Bypass</string>
+    <string name="xray_row_datasaver_sub">netpolicy whitelist</string>
+    <string name="xray_btn_fix_now">Fix Now</string>
+    <string name="xray_btn_fixing">Fixing…</string>
+    <string name="xray_btn_copy_debug">Copy Debug Info</string>
+    <string name="xray_btn_copied">Copied</string>
+    <string name="xray_shizuku_required_toast">Link Shizuku to run full per-app repair</string>
+
+    <string name="shortcut_toggle_heartbeat_short">Heartbeat</string>
+    <string name="shortcut_toggle_heartbeat_long">Toggle Heartbeat</string>
+    <string name="shortcut_force_pulse_short">Force Pulse</string>
+    <string name="shortcut_force_pulse_long">Force Pulse Now</string>
+    <string name="shortcut_live_console_short">Live Console</string>
+    <string name="shortcut_live_console_long">Live Console</string>
+    <string name="shortcut_heartbeat_resumed_toast">HyperPush active</string>
+    <string name="shortcut_heartbeat_paused_toast">HyperPush paused</string>
+    <string name="shortcut_force_pulse_toast">Probing FCM socket…</string>
 </resources>

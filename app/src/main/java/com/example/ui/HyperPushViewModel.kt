@@ -2,10 +2,12 @@ package com.example.ui
 
 import android.app.Application
 import android.content.SharedPreferences
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.R
+import com.example.core.AppXRayReport
 import com.example.core.EngineActionResult
 import com.example.core.PushDiagnosticResult
 import com.example.core.PushEngineConfig
@@ -228,7 +230,11 @@ data class HyperPushUiState(
     val dismissedSuggestedPackages: Set<String> = emptySet(),
     val isSleepingNow: Boolean = false,
     val isLowBatteryPaused: Boolean = false,
-    val hourlyUptime: List<HourlyUptimeSlot> = (0..23).map { HourlyUptimeSlot(hour = it) }
+    val hourlyUptime: List<HourlyUptimeSlot> = (0..23).map { HourlyUptimeSlot(hour = it) },
+    val xRayApp: InstalledAppInfo? = null,
+    val xRayReport: AppXRayReport? = null,
+    val isLoadingXRay: Boolean = false,
+    val isFixingXRay: Boolean = false
 ) {
     val isCheckingUpdate: Boolean
         get() = isCheckingForUpdate
@@ -402,8 +408,8 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             activeProfileId = preferences.getActiveProfileId(),
             lowBatteryThreshold = preferences.getLowBatteryThreshold(),
             dismissedSuggestedPackages = preferences.getDismissedSuggestedPackages(),
-            isSleepingNow = preferences.isSleepingNow(),
-            isLowBatteryPaused = preferences.isLowBatteryPaused(),
+            isSleepingNow = preferences.isSleepingNow() || preferences.isDndPaused(),
+            isLowBatteryPaused = preferences.isLowBatteryPaused() || preferences.isThermalPaused(),
             hourlyUptime = preferences.getHourlyUptime24h()
         )
     )
@@ -425,6 +431,9 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
             key == HyperPushPreferences.KEY_SCREEN_OFF_PUSH_COUNT_TODAY ||
             key == HyperPushPreferences.KEY_SLEEPING_NOW ||
             key == HyperPushPreferences.KEY_LOW_BATTERY_PAUSED_NOW ||
+            key == HyperPushPreferences.KEY_THERMAL_PAUSED ||
+            key == HyperPushPreferences.KEY_DND_PAUSED ||
+            key == HyperPushPreferences.KEY_PROTECTED_PACKAGES ||
             key == HyperPushPreferences.KEY_UPTIME_24H_JSON
         ) {
             refreshTelemetryFromPrefs()
@@ -711,8 +720,11 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
                 fcmPortReachable = if (preferences.hasMeasuredFcmLatency()) measuredLatency != null else it.fcmPortReachable,
                 screenOffPushCountToday = preferences.getScreenOffPushCountToday(),
                 isNotificationListenerEnabled = PushNotificationListener.isNotificationAccessGranted(appContext),
-                isSleepingNow = preferences.isSleepingNow(),
-                isLowBatteryPaused = preferences.isLowBatteryPaused(),
+                isSleepingNow = preferences.isSleepingNow() || preferences.isDndPaused(),
+                isLowBatteryPaused = preferences.isLowBatteryPaused() || preferences.isThermalPaused(),
+                protectedPackages = preferences.getProtectedPackages(),
+                antiFreezeApps = preferences.getAntiFreezeApps(),
+                preventAppFreezeEnabled = preferences.isPreventAppFreezeEnabled(),
                 hourlyUptime = preferences.getHourlyUptime24h()
             )
         }
@@ -1459,6 +1471,142 @@ class HyperPushViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun selectAppsFilter(filter: AppsFilter) {
         _uiState.update { it.copy(appsFilter = filter) }
+    }
+
+    fun openAppXRay(app: InstalledAppInfo) {
+        _uiState.update {
+            it.copy(
+                xRayApp = app,
+                xRayReport = null,
+                isLoadingXRay = true,
+                isFixingXRay = false
+            )
+        }
+        viewModelScope.launch {
+            val report = ShizukuShellExecutor.inspectAppXRay(
+                context = appContext,
+                pkg = app.packageName,
+                userId = app.userId
+            )
+            _uiState.update { current ->
+                if (current.xRayApp?.uniqueKey != app.uniqueKey) {
+                    current
+                } else {
+                    val updatedBuckets = if (report.standbyBucket.value != "Unknown" &&
+                        report.standbyBucket.value != "Shizuku Off"
+                    ) {
+                        current.appStandbyBuckets + (app.uniqueKey to report.standbyBucket.value)
+                    } else {
+                        current.appStandbyBuckets
+                    }
+                    current.copy(
+                        xRayReport = report,
+                        isLoadingXRay = false,
+                        appStandbyBuckets = updatedBuckets
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissAppXRay() {
+        _uiState.update {
+            it.copy(
+                xRayApp = null,
+                xRayReport = null,
+                isLoadingXRay = false,
+                isFixingXRay = false
+            )
+        }
+    }
+
+    fun fixAppXRayNow() {
+        val current = _uiState.value
+        val app = current.xRayApp ?: return
+        if (current.isFixingXRay) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isFixingXRay = true) }
+            try {
+                withContext(Dispatchers.IO) {
+                    preferences.addProtectedPackage(app.packageName, app.userId)
+                }
+                val updatedReport = ShizukuShellExecutor.fixAppXRayNow(
+                    context = appContext,
+                    pkg = app.packageName,
+                    userId = app.userId,
+                    preferences = preferences
+                )
+                HyperPushWidgetProvider.requestUpdate(appContext)
+                _uiState.update { state ->
+                    val updatedBuckets = if (updatedReport.standbyBucket.value != "Unknown" &&
+                        updatedReport.standbyBucket.value != "Shizuku Off"
+                    ) {
+                        state.appStandbyBuckets + (app.uniqueKey to updatedReport.standbyBucket.value)
+                    } else {
+                        state.appStandbyBuckets
+                    }
+                    val keepSheet = state.xRayApp?.uniqueKey == app.uniqueKey
+                    state.copy(
+                        protectedPackages = preferences.getProtectedPackages(),
+                        antiFreezeApps = preferences.getAntiFreezeApps(),
+                        preventAppFreezeEnabled = preferences.isPreventAppFreezeEnabled(),
+                        recentCommandLogs = preferences.getRecentCommandLogs(),
+                        appStandbyBuckets = updatedBuckets,
+                        xRayReport = if (keepSheet) updatedReport else state.xRayReport,
+                        isFixingXRay = false
+                    )
+                }
+                if (!updatedReport.shizukuReady) {
+                    _toastEvents.tryEmit(appContext.getString(R.string.xray_shizuku_required_toast))
+                }
+            } finally {
+                _uiState.update { it.copy(isFixingXRay = false) }
+            }
+        }
+    }
+
+    fun buildXRayDebugSummary(app: InstalledAppInfo, report: AppXRayReport?): String {
+        val deviceName = listOf(Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .trim()
+        val osBuild = buildString {
+            append("Android ")
+            append(Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString())
+            append(" (API ")
+            append(Build.VERSION.SDK_INT)
+            append(") | ")
+            append(detectedRomInfo.detail)
+            val inc = Build.VERSION.INCREMENTAL.orEmpty().trim()
+            if (inc.isNotBlank()) {
+                append(" [")
+                append(inc)
+                append("]")
+            }
+        }
+        val shizukuStatus = when (_uiState.value.shizukuState) {
+            ShizukuState.LINKED -> "Linked"
+            ShizukuState.NO_PERMISSION -> "Permission Needed"
+            ShizukuState.STOPPED -> "Stopped"
+            ShizukuState.NOT_INSTALLED -> "Not Installed"
+        }
+        val pkgLine = if (app.userId == AppTargetKey.USER_PRIMARY) {
+            app.packageName
+        } else {
+            "${app.packageName} (user ${app.userId})"
+        }
+        return buildString {
+            appendLine("HyperPush X-Ray Debug (@hyperpush_support_chat)")
+            appendLine("Device: $deviceName")
+            appendLine("OS: $osBuild")
+            appendLine("Shizuku: $shizukuStatus")
+            appendLine("Package: $pkgLine")
+            appendLine("Doze Whitelist: ${report?.dozeWhitelist?.value ?: "Checking"}")
+            appendLine("Standby Bucket: ${report?.standbyBucket?.value ?: "Checking"}")
+            appendLine("Background AppOp: ${report?.backgroundAppOp?.value ?: "Checking"}")
+            append("Data Saver Bypass: ${report?.dataSaverBypass?.value ?: "Checking"}")
+        }
     }
 
     private fun currentConfig(): PushEngineConfig {

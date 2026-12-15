@@ -72,6 +72,21 @@ object ShizukuHelper {
         runCatching { context.startActivity(webIntent) }
     }
 
+    fun buildOpenShizukuIntent(context: Context): Intent {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+        if (launchIntent != null) {
+            return launchIntent.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+        }
+        return Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", SHIZUKU_PACKAGE, null)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
     fun openShizukuApp(context: Context) {
         val launchIntent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
         if (launchIntent != null) {

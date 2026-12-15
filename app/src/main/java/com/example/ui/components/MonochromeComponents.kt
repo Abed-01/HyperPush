@@ -14,10 +14,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -107,6 +109,7 @@ enum class HyperTab(
     MONITOR("monitor", R.string.nav_monitor, HyperIcons.NavMonitor, HyperIcons.NavMonitor, "nav_tab_monitor")
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HyperCard(
     modifier: Modifier = Modifier,
@@ -114,6 +117,7 @@ fun HyperCard(
     style: SculptedStyle = SculptedStyle.MAJOR,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = HyperPushTheme.colors
@@ -129,7 +133,20 @@ fun HyperCard(
         val innerModifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .let { mod -> if (onClick != null) mod.clickable(onClick = onClick) else mod }
+            .let { mod ->
+                when {
+                    onClick != null && onLongClick != null -> mod.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick
+                    )
+                    onLongClick != null -> mod.combinedClickable(
+                        onClick = {},
+                        onLongClick = onLongClick
+                    )
+                    onClick != null -> mod.clickable(onClick = onClick)
+                    else -> mod
+                }
+            }
             .padding(contentPadding)
 
         Column(

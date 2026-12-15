@@ -4,11 +4,13 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.ContactsContract
 import com.example.data.AppTargetKey
 import com.example.data.CnDebloaterRepository
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
+import com.example.service.HeartbeatReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -20,6 +22,8 @@ import rikka.shizuku.Shizuku
 import java.lang.reflect.Method
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 data class ShellResult(
     val success: Boolean,
@@ -53,6 +57,34 @@ data class CallWakeBatchResult(
     val perAppResults: Map<String, CallWakeResult>,
     val allMiuiLockScreenGranted: Boolean
 )
+
+enum class XRayStatus {
+    OK,
+    WARN,
+    RESTRICTED,
+    UNKNOWN
+}
+
+data class AppXRayMetric(
+    val value: String,
+    val status: XRayStatus
+)
+
+data class AppXRayReport(
+    val packageName: String,
+    val userId: Int,
+    val dozeWhitelist: AppXRayMetric,
+    val standbyBucket: AppXRayMetric,
+    val backgroundAppOp: AppXRayMetric,
+    val dataSaverBypass: AppXRayMetric,
+    val shizukuReady: Boolean
+) {
+    val allClear: Boolean
+        get() = dozeWhitelist.status == XRayStatus.OK &&
+            standbyBucket.status == XRayStatus.OK &&
+            backgroundAppOp.status == XRayStatus.OK &&
+            dataSaverBypass.status == XRayStatus.OK
+}
 
 object ShizukuShellExecutor {
 
@@ -140,11 +172,27 @@ object ShizukuShellExecutor {
         "com.miui.systemAdSolution"
     )
 
+    const val SELF_PACKAGE = "com.hyperpush.app"
     private const val POWERKEEPER_PACKAGE = "com.miui.powerkeeper"
     private const val COMMAND_TIMEOUT_MS = 10_000L
     private const val USER_DUAL_APPS = AppTargetKey.USER_DUAL
+    private const val GMS_EXIT_CHECK_THROTTLE_MS = 30L * 60_000L
+    private const val GMS_EXIT_RECENT_WINDOW_MS = 30L * 60_000L
+    private const val FLAG_MANAGED_PROFILE = 0x00000020
     private val VALID_PACKAGE_REGEX = Regex("^[a-zA-Z0-9._]+$")
     private val USER_999_REGEX = Regex("\\b999\\b")
+    private val USER_INFO_REGEX = Regex("""UserInfo\{(\d+):([^:]*):([0-9a-fA-F]+)\}""")
+    private val GMS_EXIT_TS_REGEX = Regex("""timestamp=([0-9]{4}-[0-9]{2}-[0-9]{2}\s+[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,3})?|[0-9]{10,16})""")
+    private val GMS_EXIT_REASON_REGEX = Regex("""reason=\d+\s*\((FREEZER|EXCESSIVE_RESOURCE_USAGE|LOW_MEMORY|USER_REQUESTED)\)""")
+    private val GMS_KILL_REASONS = setOf(
+        "FREEZER",
+        "EXCESSIVE_RESOURCE_USAGE",
+        "LOW_MEMORY",
+        "USER_REQUESTED"
+    )
+
+    @Volatile
+    private var cachedWorkProfileUserIds: List<Int>? = null
 
     fun isPackageInstalled(context: Context, pkg: String): Boolean {
         return try {
@@ -172,7 +220,61 @@ object ShizukuShellExecutor {
     }
 
     private fun computeDualUid(baseUid: Int): Int =
-        USER_DUAL_APPS * 100_000 + (baseUid % 100_000)
+        computeUidForUser(baseUid, USER_DUAL_APPS)
+
+    private fun computeUidForUser(baseUid: Int, userId: Int): Int =
+        if (userId <= AppTargetKey.USER_PRIMARY) {
+            baseUid
+        } else {
+            userId * 100_000 + (baseUid % 100_000)
+        }
+
+    suspend fun getActiveWorkProfileUserIds(forceRefresh: Boolean = false): List<Int> =
+        withContext(Dispatchers.IO) {
+            if (!forceRefresh) {
+                cachedWorkProfileUserIds?.let { return@withContext it }
+            }
+            if (!isShizukuReady()) return@withContext emptyList()
+            val result = exec("pm list users", preferences = null, recordLog = false)
+            if (!result.success || result.output.isBlank()) {
+                return@withContext emptyList()
+            }
+            val detected = mutableListOf<Int>()
+            for (line in result.output.lineSequence()) {
+                val match = USER_INFO_REGEX.find(line) ?: continue
+                val id = match.groupValues[1].toIntOrNull() ?: continue
+                if (id <= AppTargetKey.USER_PRIMARY || id == USER_DUAL_APPS) continue
+                val name = match.groupValues[2]
+                val flags = match.groupValues[3].toIntOrNull(16) ?: 0
+                val isManaged = (flags and FLAG_MANAGED_PROFILE) != 0
+                val isRunning = line.contains("running", ignoreCase = true)
+                val looksLikeWorkProfile = name.contains("work", ignoreCase = true) ||
+                    name.contains("profile", ignoreCase = true)
+                if (isManaged || (isRunning && looksLikeWorkProfile) || isRunning) {
+                    detected.add(id)
+                }
+            }
+            val unique = detected.distinct()
+            cachedWorkProfileUserIds = unique
+            unique
+        }
+
+    suspend fun listPackagesForUser(userId: Int): Set<String> = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) return@withContext emptySet()
+        val result = exec(
+            command = "pm list packages --user $userId",
+            preferences = null,
+            recordLog = false
+        )
+        if (!result.success || result.output.isBlank()) {
+            return@withContext emptySet()
+        }
+        result.output
+            .lineSequence()
+            .map { it.trim().removePrefix("package:").trim() }
+            .filter { it.isNotEmpty() && VALID_PACKAGE_REGEX.matches(it) }
+            .toSet()
+    }
 
     suspend fun listDualAppPackages(): List<String> = withContext(Dispatchers.IO) {
         if (!isShizukuReady()) return@withContext emptyList()
@@ -679,13 +781,26 @@ object ShizukuShellExecutor {
         pkg: String,
         userId: Int
     ) {
+        val hibernationCmd = if (userId == AppTargetKey.USER_PRIMARY) {
+            "cmd app_hibernation set-state $pkg false"
+        } else {
+            "cmd app_hibernation set-state --user $userId $pkg false"
+        }
         val silentCommands = listOf(
+            hibernationCmd,
             "cmd appops set --user $userId $pkg AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore",
             "cmd appops set --user $userId $pkg POST_NOTIFICATION allow",
             "pm grant --user $userId $pkg android.permission.POST_NOTIFICATIONS"
         )
         silentCommands.forEach { cmd ->
             exec(cmd, preferences = null, recordLog = false)
+        }
+    }
+
+    suspend fun pinFcmCoreActive() {
+        if (!isShizukuReady()) return
+        for (pkg in DUAL_GMS_PACKAGES) {
+            exec("am set-standby-bucket $pkg active", preferences = null, recordLog = false)
         }
     }
 
@@ -696,6 +811,9 @@ object ShizukuShellExecutor {
         if (!isShizukuReady()) {
             return listOf(exec("dumpsys deviceidle whitelist +com.google.android.gms", preferences))
         }
+
+        // Silently pin GMS/GSF to ACTIVE bucket first before upgrading to EXEMPTED where allowed
+        pinFcmCoreActive()
 
         val results = mutableListOf<ShellResult>()
         for (pkg in GOOGLE_PUSH_PACKAGES) {
@@ -723,48 +841,56 @@ object ShizukuShellExecutor {
             applyAntiRevokeAndNotifOps(pkg = pkg, userId = AppTargetKey.USER_PRIMARY)
         }
 
+        val secondaryUserIds = mutableListOf<Int>()
         if (hasDualAppsUser()) {
-            val user999Pkgs = exec(
-                command = "pm list packages --user $USER_DUAL_APPS",
-                preferences = null,
-                recordLog = false
-            )
+            secondaryUserIds.add(USER_DUAL_APPS)
+        }
+        secondaryUserIds.addAll(getActiveWorkProfileUserIds())
+
+        for (profileUserId in secondaryUserIds.distinct()) {
+            val profilePkgs = listPackagesForUser(profileUserId)
             for (pkg in DUAL_GMS_PACKAGES) {
-                if (user999Pkgs.success &&
-                    user999Pkgs.output.isNotBlank() &&
-                    !user999Pkgs.output.containsPackage(pkg)
-                ) {
+                if (profilePkgs.isNotEmpty() && pkg !in profilePkgs) {
                     continue
                 }
-                val baseUid = resolvePackageUid(context, pkg) ?: continue
-                val dualUid = computeDualUid(baseUid)
+                val baseUid = resolvePackageUid(context, pkg)
+                val profileUid = baseUid?.let { computeUidForUser(it, profileUserId) }
+                    ?: resolvePackageUidViaShell(pkg, profileUserId)
+                exec(
+                    "am set-standby-bucket --user $profileUserId $pkg active",
+                    preferences = null,
+                    recordLog = false
+                )
                 val bucketRes = setStandbyBucketExemptOrActive(
                     pkg = pkg,
-                    userId = USER_DUAL_APPS,
+                    userId = profileUserId,
                     preferences = preferences,
                     recordLog = false
                 )
-                if (bucketRes.success) {
+                if (bucketRes.success && profileUserId == USER_DUAL_APPS) {
                     preferences?.appendCommandLog(
                         EngineCommandLog(
                             timestampMs = System.currentTimeMillis(),
-                            command = "am set-standby-bucket --user $USER_DUAL_APPS $pkg exempted",
+                            command = "am set-standby-bucket --user $profileUserId $pkg exempted",
                             success = true,
                             detail = bucketRes.output
                         )
                     )
                 }
-                val dualCommands = listOf(
-                    "am set-inactive --user $USER_DUAL_APPS $pkg false",
-                    "cmd appops set --user $USER_DUAL_APPS $pkg RUN_IN_BACKGROUND allow",
-                    "cmd appops set --user $USER_DUAL_APPS $pkg RUN_ANY_IN_BACKGROUND allow",
-                    "cmd appops set --user $USER_DUAL_APPS $pkg START_FOREGROUND allow",
-                    "cmd appops set --user $USER_DUAL_APPS $pkg WAKE_LOCK allow",
-                    "cmd netpolicy add restrict-background-whitelist $dualUid"
-                )
-                dualCommands.forEach { cmd ->
+                val profileCommands = mutableListOf(
+                    "am set-inactive --user $profileUserId $pkg false",
+                    "cmd appops set --user $profileUserId $pkg RUN_IN_BACKGROUND allow",
+                    "cmd appops set --user $profileUserId $pkg RUN_ANY_IN_BACKGROUND allow",
+                    "cmd appops set --user $profileUserId $pkg START_FOREGROUND allow",
+                    "cmd appops set --user $profileUserId $pkg WAKE_LOCK allow"
+                ).apply {
+                    if (profileUid != null) {
+                        add("cmd netpolicy add restrict-background-whitelist $profileUid")
+                    }
+                }
+                profileCommands.forEach { cmd ->
                     val res = exec(cmd, preferences, recordLog = false)
-                    if (res.success) {
+                    if (res.success && profileUserId == USER_DUAL_APPS) {
                         preferences?.appendCommandLog(
                             EngineCommandLog(
                                 timestampMs = System.currentTimeMillis(),
@@ -775,7 +901,7 @@ object ShizukuShellExecutor {
                         )
                     }
                 }
-                applyAntiRevokeAndNotifOps(pkg = pkg, userId = USER_DUAL_APPS)
+                applyAntiRevokeAndNotifOps(pkg = pkg, userId = profileUserId)
             }
         }
 
@@ -793,7 +919,8 @@ object ShizukuShellExecutor {
     }
 
     /**
-     * Strictly applies Notification Delay push protection to a guarded app (Tab 2).
+     * Strictly applies Notification Delay push protection to a guarded app (Tab 2),
+     * supporting primary user 0, Xiaomi Dual Apps (--user 999), and Android Work Profiles (--user <id>).
      */
     suspend fun protectApp(
         context: Context,
@@ -809,6 +936,8 @@ object ShizukuShellExecutor {
         }
 
         val baseUid = resolvePackageUid(context, pkg)
+        val targetUid = baseUid?.let { computeUidForUser(it, userId) }
+            ?: resolvePackageUidViaShell(pkg, userId)
         val results = mutableListOf<ShellResult>()
 
         results.add(
@@ -820,32 +949,16 @@ object ShizukuShellExecutor {
             )
         )
 
-        val commands = if (userId == USER_DUAL_APPS) {
-            val dualUid = baseUid?.let { computeDualUid(it) }
-            mutableListOf(
-                "am set-inactive --user $USER_DUAL_APPS $pkg false",
-                "cmd appops set --user $USER_DUAL_APPS $pkg RUN_IN_BACKGROUND allow",
-                "cmd appops set --user $USER_DUAL_APPS $pkg RUN_ANY_IN_BACKGROUND allow",
-                "cmd appops set --user $USER_DUAL_APPS $pkg START_FOREGROUND allow",
-                "cmd appops set --user $USER_DUAL_APPS $pkg WAKE_LOCK allow"
-            ).apply {
-                if (dualUid != null) {
-                    add("cmd netpolicy add restrict-background-whitelist $dualUid")
-                }
-                add("dumpsys deviceidle whitelist +$pkg")
-            }
-        } else {
-            mutableListOf(
-                "dumpsys deviceidle whitelist +$pkg",
-                "am set-inactive $pkg false",
-                "cmd appops set $pkg RUN_IN_BACKGROUND allow",
-                "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
-                "cmd appops set $pkg START_FOREGROUND allow",
-                "cmd appops set $pkg WAKE_LOCK allow"
-            ).apply {
-                if (baseUid != null) {
-                    add("cmd netpolicy add restrict-background-whitelist $baseUid")
-                }
+        val commands = mutableListOf(
+            "dumpsys deviceidle whitelist +$pkg",
+            "am set-inactive --user $userId $pkg false",
+            "cmd appops set --user $userId $pkg RUN_IN_BACKGROUND allow",
+            "cmd appops set --user $userId $pkg RUN_ANY_IN_BACKGROUND allow",
+            "cmd appops set --user $userId $pkg START_FOREGROUND allow",
+            "cmd appops set --user $userId $pkg WAKE_LOCK allow"
+        ).apply {
+            if (targetUid != null) {
+                add("cmd netpolicy add restrict-background-whitelist $targetUid")
             }
         }
 
@@ -853,8 +966,8 @@ object ShizukuShellExecutor {
 
         applyAntiRevokeAndNotifOps(pkg = pkg, userId = userId)
 
-        val miuiAutostartCmd = if (userId == USER_DUAL_APPS) {
-            "cmd appops set --user $USER_DUAL_APPS $pkg 10008 allow"
+        val miuiAutostartCmd = if (userId != AppTargetKey.USER_PRIMARY) {
+            "cmd appops set --user $userId $pkg 10008 allow"
         } else {
             "cmd appops set $pkg 10008 allow"
         }
@@ -888,11 +1001,8 @@ object ShizukuShellExecutor {
         }
 
         val baseUid = resolvePackageUid(context, pkg)
-        val targetUid = if (baseUid != null) {
-            if (userId == USER_DUAL_APPS) computeDualUid(baseUid) else baseUid
-        } else {
-            null
-        }
+        val targetUid = baseUid?.let { computeUidForUser(it, userId) }
+            ?: resolvePackageUidViaShell(pkg, userId)
 
         val whitelistRes = if (!keepDeviceIdleWhitelist) {
             exec("dumpsys deviceidle whitelist -$pkg", preferences)
@@ -1446,7 +1556,7 @@ object ShizukuShellExecutor {
         }
         val raw = res.output.trim().lowercase()
         val num = raw.filter { it.isDigit() }.toIntOrNull()
-        when {
+        return@withContext when {
             num != null -> when {
                 num <= 5 -> "EXEMPT"
                 num <= 10 -> "ACTIVE"
@@ -1467,8 +1577,406 @@ object ShizukuShellExecutor {
     }
 
     /**
+     * Per-App 1-Second X-Ray: runs 4 live OS checks in parallel on Dispatchers.IO:
+     * 1. Doze Whitelist (PowerManager + dumpsys deviceidle whitelist)
+     * 2. Standby Bucket (am get-standby-bucket)
+     * 3. Background AppOp (cmd appops get RUN_ANY_IN_BACKGROUND)
+     * 4. Data Saver Bypass (cmd netpolicy list restrict-background-whitelist)
+     */
+    suspend fun inspectAppXRay(
+        context: Context,
+        pkg: String,
+        userId: Int = AppTargetKey.USER_PRIMARY
+    ): AppXRayReport = withContext(Dispatchers.IO) {
+        val shizukuReady = isShizukuReady()
+        if (!VALID_PACKAGE_REGEX.matches(pkg)) {
+            val unknown = AppXRayMetric("Unknown", XRayStatus.UNKNOWN)
+            return@withContext AppXRayReport(
+                packageName = pkg,
+                userId = userId,
+                dozeWhitelist = unknown,
+                standbyBucket = unknown,
+                backgroundAppOp = unknown,
+                dataSaverBypass = unknown,
+                shizukuReady = shizukuReady
+            )
+        }
+
+        val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val localDozeExempt = if (userId == AppTargetKey.USER_PRIMARY) {
+            runCatching { pm?.isIgnoringBatteryOptimizations(pkg) == true }.getOrDefault(false)
+        } else {
+            false
+        }
+
+        coroutineScope {
+            val dozeDeferred = async(Dispatchers.IO) {
+                if (localDozeExempt) {
+                    return@async AppXRayMetric("Exempt", XRayStatus.OK)
+                }
+                if (!shizukuReady) {
+                    return@async if (userId == AppTargetKey.USER_PRIMARY) {
+                        AppXRayMetric("Restricted", XRayStatus.RESTRICTED)
+                    } else {
+                        AppXRayMetric("Shizuku Off", XRayStatus.UNKNOWN)
+                    }
+                }
+                val res = exec("dumpsys deviceidle whitelist", preferences = null, recordLog = false)
+                if (!res.success && res.output.isBlank()) {
+                    return@async if (userId == AppTargetKey.USER_PRIMARY) {
+                        AppXRayMetric("Restricted", XRayStatus.RESTRICTED)
+                    } else {
+                        AppXRayMetric("Unknown", XRayStatus.UNKNOWN)
+                    }
+                }
+                val isWhitelisted = res.output.lineSequence().any { rawLine ->
+                    val parts = rawLine.trim().split(',')
+                    parts.any { it.trim() == pkg }
+                }
+                if (isWhitelisted) {
+                    AppXRayMetric("Exempt", XRayStatus.OK)
+                } else {
+                    AppXRayMetric("Restricted", XRayStatus.RESTRICTED)
+                }
+            }
+
+            val bucketDeferred = async(Dispatchers.IO) {
+                if (!shizukuReady) {
+                    return@async AppXRayMetric("Shizuku Off", XRayStatus.UNKNOWN)
+                }
+                val bucket = getStandbyBucket(pkg, userId)
+                when (bucket) {
+                    "EXEMPT", "ACTIVE" -> AppXRayMetric(bucket, XRayStatus.OK)
+                    "WORKING", "FREQUENT" -> AppXRayMetric(bucket, XRayStatus.WARN)
+                    "RARE", "RESTRICTED" -> AppXRayMetric(bucket, XRayStatus.RESTRICTED)
+                    else -> AppXRayMetric("Unknown", XRayStatus.UNKNOWN)
+                }
+            }
+
+            val appOpDeferred = async(Dispatchers.IO) {
+                if (!shizukuReady) {
+                    return@async AppXRayMetric("Shizuku Off", XRayStatus.UNKNOWN)
+                }
+                val res = exec(
+                    command = "cmd appops get --user $userId $pkg RUN_ANY_IN_BACKGROUND",
+                    preferences = null,
+                    recordLog = false
+                )
+                val combined = "${res.output}\n${res.error}".lowercase(Locale.US)
+                when {
+                    !res.success && res.output.isBlank() -> AppXRayMetric("Unknown", XRayStatus.UNKNOWN)
+                    combined.contains("ignore") -> AppXRayMetric("ignore", XRayStatus.RESTRICTED)
+                    combined.contains("deny") -> AppXRayMetric("deny", XRayStatus.RESTRICTED)
+                    combined.contains("foreground") -> AppXRayMetric("foreground", XRayStatus.WARN)
+                    combined.contains("allow") -> AppXRayMetric("allow", XRayStatus.OK)
+                    combined.contains("default") || combined.contains("no operations") ->
+                        AppXRayMetric("default", XRayStatus.WARN)
+                    else -> AppXRayMetric("Unknown", XRayStatus.UNKNOWN)
+                }
+            }
+
+            val dataSaverDeferred = async(Dispatchers.IO) {
+                if (!shizukuReady) {
+                    return@async AppXRayMetric("Shizuku Off", XRayStatus.UNKNOWN)
+                }
+                val baseUid = resolvePackageUid(context, pkg)
+                val targetUid = baseUid?.let { computeUidForUser(it, userId) }
+                    ?: resolvePackageUidViaShell(pkg, userId)
+                val res = exec(
+                    command = "cmd netpolicy list restrict-background-whitelist",
+                    preferences = null,
+                    recordLog = false
+                )
+                if (!res.success || targetUid == null) {
+                    return@async AppXRayMetric("Unknown", XRayStatus.UNKNOWN)
+                }
+                val whitelistedUids = Regex("\\b\\d+\\b")
+                    .findAll(res.output)
+                    .mapNotNull { it.value.toIntOrNull() }
+                    .toSet()
+                if (targetUid in whitelistedUids) {
+                    AppXRayMetric("Allowed", XRayStatus.OK)
+                } else {
+                    AppXRayMetric("Blocked", XRayStatus.RESTRICTED)
+                }
+            }
+
+            AppXRayReport(
+                packageName = pkg,
+                userId = userId,
+                dozeWhitelist = dozeDeferred.await(),
+                standbyBucket = bucketDeferred.await(),
+                backgroundAppOp = appOpDeferred.await(),
+                dataSaverBypass = dataSaverDeferred.await(),
+                shizukuReady = shizukuReady
+            )
+        }
+    }
+
+    /**
+     * Full per-app repair from the X-Ray sheet: runs full protection, Data Saver bypass,
+     * hibernation shield, and anti-freeze on Dispatchers.IO, then re-runs live X-Ray verification.
+     */
+    suspend fun fixAppXRayNow(
+        context: Context,
+        pkg: String,
+        userId: Int = AppTargetKey.USER_PRIMARY,
+        preferences: HyperPushPreferences? = null
+    ): AppXRayReport = withContext(Dispatchers.IO) {
+        if (VALID_PACKAGE_REGEX.matches(pkg) && isShizukuReady()) {
+            val targetKey = AppTargetKey.of(pkg, userId)
+            protectApp(
+                context = context,
+                pkg = pkg,
+                userId = userId,
+                preferences = preferences
+            )
+            val baseUid = resolvePackageUid(context, pkg)
+            val targetUid = baseUid?.let { computeUidForUser(it, userId) }
+                ?: resolvePackageUidViaShell(pkg, userId)
+            if (targetUid != null) {
+                exec(
+                    command = "cmd netpolicy add restrict-background-whitelist $targetUid",
+                    preferences = preferences,
+                    recordLog = false
+                )
+            }
+            applyAntiFreeze(
+                context = context,
+                enabled = true,
+                selectedAppKeys = setOf(targetKey),
+                preferences = preferences
+            )
+            protectWorkProfileMirrors(
+                context = context,
+                protectedKeys = setOf(targetKey),
+                preferences = preferences
+            )
+        }
+        inspectAppXRay(context = context, pkg = pkg, userId = userId)
+    }
+
+    /**
+     * Self-Immunize: silently re-verifies HyperPush's own Doze whitelist, exact alarm,
+     * and unrestricted background execution via Shizuku.
+     */
+    suspend fun selfImmunize(
+        preferences: HyperPushPreferences? = null,
+        recordLog: Boolean = true
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) return@withContext false
+        val r1 = exec("dumpsys deviceidle whitelist +$SELF_PACKAGE", preferences = null, recordLog = false)
+        val r2 = exec("cmd appops set $SELF_PACKAGE SCHEDULE_EXACT_ALARM allow", preferences = null, recordLog = false)
+        val r3 = exec("cmd appops set $SELF_PACKAGE RUN_ANY_IN_BACKGROUND allow", preferences = null, recordLog = false)
+        val ok = r1.success || r2.success || r3.success
+        if (recordLog) {
+            preferences?.appendCommandLog(
+                EngineCommandLog(
+                    timestampMs = System.currentTimeMillis(),
+                    command = "self-immunize $SELF_PACKAGE",
+                    success = ok,
+                    detail = if (ok) "Self-Immunize • Doze whitelist + ExactAlarm + Background locked" else "Self-Immunize failed"
+                )
+            )
+        }
+        ok
+    }
+
+    /**
+     * Silently mirrors guarded package protection into any active Android Work Profiles (--user <id>)
+     * where the same package is installed.
+     */
+    suspend fun protectWorkProfileMirrors(
+        context: Context,
+        protectedKeys: Set<String>,
+        preferences: HyperPushPreferences? = null
+    ): Int = withContext(Dispatchers.IO) {
+        if (!isShizukuReady() || protectedKeys.isEmpty()) return@withContext 0
+        val workUserIds = getActiveWorkProfileUserIds()
+        if (workUserIds.isEmpty()) return@withContext 0
+
+        val normalizedKeys = protectedKeys.map { AppTargetKey.normalize(it) }.toSet()
+        val uniquePkgs = normalizedKeys.map { AppTargetKey.parse(it).second }.distinct()
+        var appliedCount = 0
+
+        for (workUserId in workUserIds) {
+            val installedInProfile = listPackagesForUser(workUserId)
+            if (installedInProfile.isEmpty()) continue
+            for (pkg in uniquePkgs) {
+                val workKey = AppTargetKey.of(pkg, workUserId)
+                if (pkg in installedInProfile && workKey !in normalizedKeys) {
+                    val res = protectApp(
+                        context = context,
+                        pkg = pkg,
+                        userId = workUserId,
+                        preferences = null
+                    )
+                    if (res.any { it.success }) {
+                        appliedCount++
+                    }
+                }
+            }
+        }
+        if (appliedCount > 0) {
+            preferences?.appendCommandLog(
+                EngineCommandLog(
+                    timestampMs = System.currentTimeMillis(),
+                    command = "work-profile-guard --users ${workUserIds.joinToString(",")}",
+                    success = true,
+                    detail = "Work Profile Auto-Support • Guarded $appliedCount profile app(s)"
+                )
+            )
+        }
+        appliedCount
+    }
+
+    /**
+     * Silent Post-Update Re-Guard: re-applies freeze & background protection for a newly updated
+     * package if it belongs to the user's protected set (across user 0, Dual 999, and Work Profiles).
+     */
+    suspend fun reapplyProtectionForPackage(
+        context: Context,
+        pkg: String,
+        preferences: HyperPushPreferences
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!VALID_PACKAGE_REGEX.matches(pkg) || !isShizukuReady()) return@withContext false
+        val protectedKeys = preferences.getProtectedPackages()
+        val matchingKeys = protectedKeys.filter { AppTargetKey.parse(it).second == pkg }
+        if (matchingKeys.isEmpty()) return@withContext false
+
+        val appliedUserIds = LinkedHashSet<Int>()
+        for (rawKey in matchingKeys) {
+            val (userId, _) = AppTargetKey.parse(rawKey)
+            protectApp(context = context, pkg = pkg, userId = userId, preferences = null)
+            appliedUserIds.add(userId)
+        }
+
+        // Also re-apply in any active Work Profile where this package is installed
+        for (workUserId in getActiveWorkProfileUserIds()) {
+            if (workUserId !in appliedUserIds && pkg in listPackagesForUser(workUserId)) {
+                protectApp(context = context, pkg = pkg, userId = workUserId, preferences = null)
+                appliedUserIds.add(workUserId)
+            }
+        }
+
+        if (preferences.isPreventAppFreezeEnabled()) {
+            val antiFreezeMatches = preferences.getAntiFreezeApps()
+                .filter { AppTargetKey.parse(it).second == pkg }
+                .toSet()
+            if (antiFreezeMatches.isNotEmpty()) {
+                applyAntiFreeze(
+                    context = context,
+                    enabled = true,
+                    selectedAppKeys = antiFreezeMatches,
+                    preferences = null
+                )
+            }
+        }
+
+        preferences.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "post-update-reguard $pkg",
+                success = true,
+                detail = "Post-Update Re-Guard • Re-applied protection for $pkg"
+            )
+        )
+        true
+    }
+
+    /**
+     * GMS "Ghost Kill" Watchdog: throttled to at most once every 30 minutes, inspects
+     * `dumpsys activity exit-info com.google.android.gms` for recent FREEZER / EXCESSIVE_RESOURCE_USAGE
+     * / LOW_MEMORY / USER_REQUESTED kills and triggers an immediate GMS heartbeat wake + 5228 probe.
+     */
+    suspend fun checkGmsGhostKillAndWake(
+        context: Context,
+        preferences: HyperPushPreferences
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!isShizukuReady()) return@withContext false
+        val nowMs = System.currentTimeMillis()
+        val lastCheckMs = preferences.getLastGmsExitCheckMs()
+        if (lastCheckMs > 0L && (nowMs - lastCheckMs) < GMS_EXIT_CHECK_THROTTLE_MS) {
+            return@withContext false
+        }
+        preferences.setLastGmsExitCheckMs(nowMs)
+
+        val res = exec(
+            command = "dumpsys activity exit-info com.google.android.gms",
+            preferences = null,
+            recordLog = false
+        )
+        if (!res.success || res.output.isBlank()) return@withContext false
+
+        val latestExit = parseLatestGmsGhostKill(res.output) ?: return@withContext false
+        val (exitTsMs, reason) = latestExit
+        val lastSeenTs = preferences.getLastGmsExitTimestampMs()
+
+        if (exitTsMs <= lastSeenTs) {
+            return@withContext false
+        }
+        preferences.setLastGmsExitTimestampMs(exitTsMs)
+
+        // On first baseline observation, ignore kills older than 30 minutes to avoid stale false wakes
+        if (lastSeenTs == 0L && (nowMs - exitTsMs) > GMS_EXIT_RECENT_WINDOW_MS) {
+            return@withContext false
+        }
+
+        preferences.appendCommandLog(
+            EngineCommandLog(
+                timestampMs = System.currentTimeMillis(),
+                command = "gms-ghost-kill-watchdog",
+                success = true,
+                detail = "GMS Ghost Kill detected -> Instant Wake ($reason)"
+            )
+        )
+        HeartbeatReceiver.nudgeGmsHeartbeatBroadcast(context)
+        HeartbeatReceiver.runSmart5228Watchdog(
+            context = context,
+            handoverDetail = "GMS-Ghost-Wake"
+        )
+        true
+    }
+
+    private fun parseLatestGmsGhostKill(output: String): Pair<Long, String>? {
+        var latestTs = 0L
+        var latestReason: String? = null
+        val blocks = output.split("ApplicationExitInfo")
+        for (block in blocks.drop(1)) {
+            val reasonMatch = GMS_EXIT_REASON_REGEX.find(block) ?: continue
+            val reason = reasonMatch.groupValues[1]
+            if (reason !in GMS_KILL_REASONS) continue
+            val tsMatch = GMS_EXIT_TS_REGEX.find(block) ?: continue
+            val parsedTs = parseExitInfoTimestamp(tsMatch.groupValues[1]) ?: continue
+            if (parsedTs > latestTs) {
+                latestTs = parsedTs
+                latestReason = reason
+            }
+        }
+        return if (latestTs > 0L && latestReason != null) {
+            latestTs to latestReason
+        } else {
+            null
+        }
+    }
+
+    private fun parseExitInfoTimestamp(raw: String): Long? {
+        val trimmed = raw.trim()
+        trimmed.toLongOrNull()?.let { return it }
+        val patterns = listOf("yyyy-MM-dd HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss")
+        for (pattern in patterns) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).parse(trimmed)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return null
+    }
+
+    /**
      * Checks each protected app's live standby bucket and immediately restores any app that
-     * drifted out of EXEMPT/ACTIVE (numeric bucket > 10: WORKING, FREQUENT, RARE, RESTRICTED).
+     * drifted out of EXEMPT/ACTIVE (numeric bucket > 10: WORKING, FREQUENT, RARE, RESTRICTED),
+     * including active Work Profile copies.
      */
     suspend fun healDriftedProtectedApps(
         context: Context,
@@ -1479,8 +1987,24 @@ object ShizukuShellExecutor {
             return@withContext 0
         }
         val driftedBuckets = setOf("WORKING", "FREQUENT", "RARE", "RESTRICTED")
+        val targetKeys = LinkedHashSet<String>()
+        protectedKeys.forEach { targetKeys.add(AppTargetKey.normalize(it)) }
+
+        val workUserIds = getActiveWorkProfileUserIds()
+        if (workUserIds.isNotEmpty()) {
+            val uniquePkgs = targetKeys.map { AppTargetKey.parse(it).second }.distinct()
+            for (workUserId in workUserIds) {
+                val profilePkgs = listPackagesForUser(workUserId)
+                for (pkg in uniquePkgs) {
+                    if (pkg in profilePkgs) {
+                        targetKeys.add(AppTargetKey.of(pkg, workUserId))
+                    }
+                }
+            }
+        }
+
         var healedCount = 0
-        for (rawKey in protectedKeys) {
+        for (rawKey in targetKeys) {
             val (userId, pkg) = AppTargetKey.parse(rawKey)
             if (!VALID_PACKAGE_REGEX.matches(pkg)) continue
             val currentBucket = getStandbyBucket(pkg, userId)
@@ -1715,6 +2239,12 @@ object ShizukuShellExecutor {
             applyRamTuning(enabled = true, preferences = prefs)
         }
 
+        // Self-Immunize HyperPush itself on protection apply
+        selfImmunize(prefs, recordLog = false)
+
+        // Always pin GMS/GSF to ACTIVE bucket when engine protection applies
+        pinFcmCoreActive()
+
         var gmsLocked = false
         if (lockGms) {
             val gmsResults = lockGms(context, prefs)
@@ -1789,6 +2319,7 @@ object ShizukuShellExecutor {
                 allOk = false
             }
         }
+        protectWorkProfileMirrors(context, packages, prefs)
 
         val lockTargetPart = when {
             gmsLocked && lockedAppsCount > 0 ->

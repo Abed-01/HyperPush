@@ -98,6 +98,9 @@ class PushEngineController(
             }
 
             // Shizuku Pro Mode execution
+            ShizukuShellExecutor.selfImmunize(preferences, recordLog = true)
+            ShizukuShellExecutor.pinFcmCoreActive()
+
             var allOk = true
             if (config.disableDeepDoze && !preferences.isSleepingNow()) {
                 allOk = ShizukuShellExecutor.disableDoze(preferences).success && allOk
@@ -120,6 +123,11 @@ class PushEngineController(
                 )
                 allOk = appRes.any { it.success } && allOk
             }
+            ShizukuShellExecutor.protectWorkProfileMirrors(
+                context = appContext,
+                protectedKeys = config.protectedPackages,
+                preferences = preferences
+            )
 
             val dozeLabel = ShizukuShellExecutor.checkDozeStatus(preferences, recordLog = false)
             preferences.setDozeStatusLabel(dozeLabel)
@@ -352,12 +360,18 @@ class PushEngineController(
         val (userId, pkg) = AppTargetKey.parse(appKey)
         val ok = if (ShizukuShellExecutor.isShizukuReady()) {
             if (protect) {
-                ShizukuShellExecutor.protectApp(
+                val primaryOk = ShizukuShellExecutor.protectApp(
                     context = appContext,
                     pkg = pkg,
                     userId = userId,
                     preferences = preferences
                 ).any { it.success }
+                ShizukuShellExecutor.protectWorkProfileMirrors(
+                    context = appContext,
+                    protectedKeys = setOf(appKey),
+                    preferences = preferences
+                )
+                primaryOk
             } else {
                 ShizukuShellExecutor.unprotectApp(
                     context = appContext,
@@ -876,6 +890,15 @@ class PushEngineController(
                 for (pkg in candidatePackages) {
                     if (pkg in dualPackages) {
                         resolved.add(AppTargetKey.of(pkg, AppTargetKey.USER_DUAL))
+                    }
+                }
+                val workUserIds = ShizukuShellExecutor.getActiveWorkProfileUserIds()
+                for (workUserId in workUserIds) {
+                    val workPackages = ShizukuShellExecutor.listPackagesForUser(workUserId)
+                    for (pkg in candidatePackages) {
+                        if (pkg in workPackages) {
+                            resolved.add(AppTargetKey.of(pkg, workUserId))
+                        }
                     }
                 }
             }

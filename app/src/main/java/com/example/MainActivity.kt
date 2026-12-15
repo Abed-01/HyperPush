@@ -69,6 +69,8 @@ import rikka.shizuku.Shizuku
 class MainActivity : ComponentActivity() {
 
     private val viewModel: HyperPushViewModel by viewModels()
+    private val pendingShortcutEvent = mutableStateOf<ShortcutEvent?>(null)
+    private var shortcutEventCounter = 0
 
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, _ ->
@@ -92,7 +94,7 @@ class MainActivity : ComponentActivity() {
         CallWakeReapplyWorker.syncSchedule(applicationContext)
         ShizukuHelper.addPermissionListener(shizukuPermissionListener)
         ShizukuHelper.addBinderListeners(binderReceivedListener, binderDeadListener)
-        handleUpdateNotificationIntent(intent)
+        handleIncomingIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -118,7 +120,15 @@ class MainActivity : ComponentActivity() {
             }
 
             HyperPushTheme(darkTheme = uiState.isDarkTheme) {
-                HyperPushAppShell(viewModel = viewModel)
+                HyperPushAppShell(
+                    viewModel = viewModel,
+                    shortcutEvent = pendingShortcutEvent.value,
+                    onConsumeShortcutEvent = { eventId ->
+                        if (pendingShortcutEvent.value?.id == eventId) {
+                            pendingShortcutEvent.value = null
+                        }
+                    }
+                )
             }
         }
     }
@@ -126,14 +136,48 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleUpdateNotificationIntent(intent)
+        handleIncomingIntent(intent)
     }
 
-    private fun handleUpdateNotificationIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE_DIALOG, false) == true) {
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE_DIALOG, false)) {
             intent.removeExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE_DIALOG)
             viewModel.checkForUpdates(manual = true)
         }
+        when (intent.action) {
+            ACTION_SHORTCUT_TOGGLE_HEARTBEAT -> {
+                intent.action = null
+                val willActivate = !viewModel.uiState.value.isEngineActive
+                viewModel.toggleEngineActive()
+                val msgRes = if (willActivate) {
+                    R.string.shortcut_heartbeat_resumed_toast
+                } else {
+                    R.string.shortcut_heartbeat_paused_toast
+                }
+                Toast.makeText(applicationContext, getString(msgRes), Toast.LENGTH_SHORT).show()
+                emitShortcutEvent(ShortcutActionType.GO_HOME)
+            }
+            ACTION_SHORTCUT_FORCE_PULSE -> {
+                intent.action = null
+                viewModel.probeFcmLatencyNow(logToConsole = true, showProbingState = true)
+                Toast.makeText(
+                    applicationContext,
+                    getString(R.string.shortcut_force_pulse_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+                emitShortcutEvent(ShortcutActionType.GO_HOME)
+            }
+            ACTION_SHORTCUT_LIVE_CONSOLE -> {
+                intent.action = null
+                emitShortcutEvent(ShortcutActionType.SCROLL_LIVE_CONSOLE)
+            }
+        }
+    }
+
+    private fun emitShortcutEvent(type: ShortcutActionType) {
+        shortcutEventCounter += 1
+        pendingShortcutEvent.value = ShortcutEvent(id = shortcutEventCounter, type = type)
     }
 
     override fun onResume() {
@@ -146,11 +190,29 @@ class MainActivity : ComponentActivity() {
         ShizukuHelper.removePermissionListener(shizukuPermissionListener)
         ShizukuHelper.removeBinderListeners(binderReceivedListener, binderDeadListener)
     }
+
+    companion object {
+        const val ACTION_SHORTCUT_TOGGLE_HEARTBEAT = "com.hyperpush.app.SHORTCUT_TOGGLE_HEARTBEAT"
+        const val ACTION_SHORTCUT_FORCE_PULSE = "com.hyperpush.app.SHORTCUT_FORCE_PULSE"
+        const val ACTION_SHORTCUT_LIVE_CONSOLE = "com.hyperpush.app.SHORTCUT_LIVE_CONSOLE"
+    }
 }
+
+private enum class ShortcutActionType {
+    GO_HOME,
+    SCROLL_LIVE_CONSOLE
+}
+
+private data class ShortcutEvent(
+    val id: Int,
+    val type: ShortcutActionType
+)
 
 @Composable
 private fun HyperPushAppShell(
-    viewModel: HyperPushViewModel
+    viewModel: HyperPushViewModel,
+    shortcutEvent: ShortcutEvent?,
+    onConsumeShortcutEvent: (Int) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = HyperPushTheme.colors
@@ -159,6 +221,7 @@ private fun HyperPushAppShell(
     var selectedTab by rememberSaveable { mutableStateOf(HyperTab.HOME) }
     var navDirection by remember { mutableIntStateOf(1) }
     var navTriggerKey by remember { mutableIntStateOf(0) }
+    var liveConsoleScrollTrigger by remember { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDebloaterSheet by remember { mutableStateOf(false) }
     var activeFeaturePicker by remember { mutableStateOf<FeaturePickerType?>(null) }
@@ -170,6 +233,18 @@ private fun HyperPushAppShell(
             navTriggerKey += 1
             selectedTab = target
         }
+    }
+
+    LaunchedEffect(shortcutEvent?.id) {
+        val event = shortcutEvent ?: return@LaunchedEffect
+        showSettings = false
+        showDebloaterSheet = false
+        activeFeaturePicker = null
+        selectTab(HyperTab.HOME)
+        if (event.type == ShortcutActionType.SCROLL_LIVE_CONSOLE) {
+            liveConsoleScrollTrigger += 1
+        }
+        onConsumeShortcutEvent(event.id)
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -373,7 +448,8 @@ private fun HyperPushAppShell(
                                     },
                                     contentPadding = screenContentPadding,
                                     parallaxDirection = navDirection,
-                                    parallaxTriggerKey = navTriggerKey
+                                    parallaxTriggerKey = navTriggerKey,
+                                    scrollToLiveConsoleTrigger = liveConsoleScrollTrigger
                                 )
                             }
 
@@ -387,6 +463,10 @@ private fun HyperPushAppShell(
                                     onApplyAllClick = viewModel::applyAllProtectedApps,
                                     onAcceptSuggestedApp = viewModel::acceptSuggestedApp,
                                     onDismissSuggestedApp = viewModel::dismissSuggestedApp,
+                                    onInspectApp = viewModel::openAppXRay,
+                                    onFixXRayNow = viewModel::fixAppXRayNow,
+                                    onDismissXRay = viewModel::dismissAppXRay,
+                                    onBuildXRayDebugInfo = viewModel::buildXRayDebugSummary,
                                     contentPadding = screenContentPadding,
                                     parallaxDirection = navDirection,
                                     parallaxTriggerKey = navTriggerKey

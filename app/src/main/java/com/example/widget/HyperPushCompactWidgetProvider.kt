@@ -100,6 +100,8 @@ class HyperPushCompactWidgetProvider : AppWidgetProvider() {
             val isEngineActive = prefs.isEngineActive()
             val isSleeping = prefs.isSleepingNow()
             val isLowBatteryPaused = prefs.isLowBatteryPaused()
+            val isThermalPaused = prefs.isThermalPaused()
+            val isDndPaused = prefs.isDndPaused()
             val pushMode = prefs.getPushMode()
             val heartbeatOn = prefs.isHeartbeatPing4m()
             val lastLatency = prefs.getLastLatencyMs()
@@ -108,6 +110,8 @@ class HyperPushCompactWidgetProvider : AppWidgetProvider() {
             val isPaused = !isEngineActive ||
                 isSleeping ||
                 isLowBatteryPaused ||
+                isThermalPaused ||
+                isDndPaused ||
                 (!heartbeatOn && pushMode != PushMode.NORMAL)
             val isFlaky = !isPaused && (!isReachable || lastLatency > 250L)
 

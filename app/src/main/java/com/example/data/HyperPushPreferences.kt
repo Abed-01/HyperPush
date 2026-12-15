@@ -127,6 +127,17 @@ class HyperPushPreferences(context: Context) {
     fun getProtectedApps(): Set<String> = getProtectedPackages()
     fun setProtectedApps(keys: Set<String>) = setProtectedPackages(keys)
 
+    fun addProtectedPackage(pkg: String, userId: Int = AppTargetKey.USER_PRIMARY) {
+        val targetKey = AppTargetKey.of(pkg, userId)
+        val updatedProtected = getProtectedPackages().toMutableSet().apply { add(targetKey) }
+        setProtectedPackages(updatedProtected)
+        val updatedAntiFreeze = getAntiFreezeApps().toMutableSet().apply { add(targetKey) }
+        setAntiFreezeApps(updatedAntiFreeze)
+        if (!isPreventAppFreezeEnabled()) {
+            setPreventAppFreezeEnabled(true)
+        }
+    }
+
     // PowerKeeper legacy flag (kept for backward compatibility in ShizukuShellExecutor)
     fun isPowerKeeperDisabled(): Boolean = prefs.getBoolean(KEY_POWERKEEPER_DISABLED, false)
     fun setPowerKeeperDisabled(disabled: Boolean) =
@@ -235,6 +246,38 @@ class HyperPushPreferences(context: Context) {
         }
     }
 
+    fun isThermalPaused(): Boolean = prefs.getBoolean(KEY_THERMAL_PAUSED, false)
+    fun setThermalPaused(paused: Boolean) {
+        prefs.edit().putBoolean(KEY_THERMAL_PAUSED, paused).apply()
+        if (paused) {
+            recordHourlyUptime(HourlyUptimeState.PAUSED)
+        }
+    }
+
+    fun isDndPaused(): Boolean = prefs.getBoolean(KEY_DND_PAUSED, false)
+    fun setDndPaused(paused: Boolean) {
+        prefs.edit().putBoolean(KEY_DND_PAUSED, paused).apply()
+        if (paused) {
+            recordHourlyUptime(HourlyUptimeState.PAUSED)
+        }
+    }
+
+    fun wasShizukuReady(): Boolean = prefs.getBoolean(KEY_SHIZUKU_WAS_READY, false)
+    fun setShizukuWasReady(ready: Boolean) =
+        prefs.edit().putBoolean(KEY_SHIZUKU_WAS_READY, ready).apply()
+
+    fun isShizukuDropNotified(): Boolean = prefs.getBoolean(KEY_SHIZUKU_DROP_NOTIFIED, false)
+    fun setShizukuDropNotified(notified: Boolean) =
+        prefs.edit().putBoolean(KEY_SHIZUKU_DROP_NOTIFIED, notified).apply()
+
+    fun getUnlockBurstPromptedPackages(): Set<String> =
+        prefs.getStringSet(KEY_UNLOCK_BURST_PROMPTED_PKGS, emptySet())?.toSet() ?: emptySet()
+
+    fun markUnlockBurstPrompted(pkg: String) {
+        val updated = getUnlockBurstPromptedPackages().toMutableSet().apply { add(pkg) }
+        prefs.edit().putStringSet(KEY_UNLOCK_BURST_PROMPTED_PKGS, updated).apply()
+    }
+
     fun getLowBatteryThreshold(): Int =
         prefs.getInt(KEY_LOW_BATTERY_THRESHOLD, DEFAULT_LOW_BATTERY_THRESHOLD).coerceIn(5, 50)
 
@@ -334,11 +377,19 @@ class HyperPushPreferences(context: Context) {
     fun setSkippedUpdateVersion(version: String) =
         prefs.edit().putString(KEY_SKIPPED_UPDATE_VERSION, version).apply()
 
-    fun getLastNotifiedUpdateVersion(): String? =
-        prefs.getString(KEY_LAST_NOTIFIED_UPDATE_VERSION, null)
+    fun getLastNotifiedUpdateTag(): String? =
+        prefs.getString(KEY_LAST_NOTIFIED_UPDATE_TAG, null)
+            ?: prefs.getString(KEY_LAST_NOTIFIED_UPDATE_VERSION, null)
 
-    fun setLastNotifiedUpdateVersion(version: String) =
-        prefs.edit().putString(KEY_LAST_NOTIFIED_UPDATE_VERSION, version).apply()
+    fun setLastNotifiedUpdateTag(tag: String) =
+        prefs.edit()
+            .putString(KEY_LAST_NOTIFIED_UPDATE_TAG, tag)
+            .putString(KEY_LAST_NOTIFIED_UPDATE_VERSION, tag)
+            .apply()
+
+    fun getLastNotifiedUpdateVersion(): String? = getLastNotifiedUpdateTag()
+
+    fun setLastNotifiedUpdateVersion(version: String) = setLastNotifiedUpdateTag(version)
 
     // Telemetry, Pings, Latency & Screen-Off Push Counter
     fun getTotalPingsToday(): Int {
@@ -368,7 +419,8 @@ class HyperPushPreferences(context: Context) {
             .putLong(KEY_LAST_FCM_LATENCY_MS, latencyMs ?: -1L)
             .apply()
         val uptimeState = when {
-            isSleepingNow() || isLowBatteryPaused() || !isEngineActive() -> HourlyUptimeState.PAUSED
+            isSleepingNow() || isLowBatteryPaused() || isThermalPaused() || isDndPaused() || !isEngineActive() ->
+                HourlyUptimeState.PAUSED
             latencyMs != null && latencyMs >= 0L -> HourlyUptimeState.ACTIVE
             else -> HourlyUptimeState.ERROR
         }
@@ -398,6 +450,33 @@ class HyperPushPreferences(context: Context) {
         )
         recordTelemetryCycle(success = reachable, nowMs = epochMs)
     }
+
+    fun getConsecutive5228Timeouts(): Int =
+        prefs.getInt(KEY_CONSECUTIVE_5228_TIMEOUTS, 0).coerceAtLeast(0)
+
+    fun incrementConsecutive5228Timeouts(): Int {
+        val next = getConsecutive5228Timeouts() + 1
+        prefs.edit().putInt(KEY_CONSECUTIVE_5228_TIMEOUTS, next).apply()
+        return next
+    }
+
+    fun resetConsecutive5228Timeouts() {
+        if (prefs.getInt(KEY_CONSECUTIVE_5228_TIMEOUTS, 0) != 0) {
+            prefs.edit().putInt(KEY_CONSECUTIVE_5228_TIMEOUTS, 0).apply()
+        }
+    }
+
+    fun getLastGmsExitCheckMs(): Long = prefs.getLong(KEY_LAST_GMS_EXIT_CHECK_MS, 0L)
+    fun setLastGmsExitCheckMs(timestampMs: Long) =
+        prefs.edit().putLong(KEY_LAST_GMS_EXIT_CHECK_MS, timestampMs).apply()
+
+    fun getLastGmsExitTimestampMs(): Long = prefs.getLong(KEY_LAST_GMS_EXIT_TS, 0L)
+    fun setLastGmsExitTimestampMs(timestampMs: Long) =
+        prefs.edit().putLong(KEY_LAST_GMS_EXIT_TS, timestampMs).apply()
+
+    fun getLastDailyHealDate(): String? = prefs.getString(KEY_LAST_DAILY_HEAL_DATE, null)
+    fun setLastDailyHealDate(dateKey: String) =
+        prefs.edit().putString(KEY_LAST_DAILY_HEAL_DATE, dateKey).apply()
 
     fun getScreenOffPushCountToday(): Int {
         ensureTodayCounterReset()
@@ -717,6 +796,10 @@ class HyperPushPreferences(context: Context) {
         const val KEY_LAST_FCM_PORT = "last_fcm_port"
         const val KEY_SCREEN_OFF_PUSH_COUNT_TODAY = "screen_off_push_count_today"
         const val KEY_UPTIME_24H_JSON = "uptime_24h_json"
+        const val KEY_CONSECUTIVE_5228_TIMEOUTS = "consecutive_5228_timeouts"
+        const val KEY_LAST_GMS_EXIT_CHECK_MS = "last_gms_exit_check_ms"
+        const val KEY_LAST_GMS_EXIT_TS = "last_gms_exit_ts"
+        const val KEY_LAST_DAILY_HEAL_DATE = "last_daily_heal_date"
         private const val KEY_COUNTER_DATE = "counter_date_yyyy_mm_dd"
 
         const val KEY_DOWNLOAD_GUARD = "download_guard_enabled"
@@ -747,6 +830,12 @@ class HyperPushPreferences(context: Context) {
         const val KEY_LOW_BATTERY_PAUSE = "low_battery_pause_enabled"
         const val KEY_LOW_BATTERY_PAUSED_NOW = "low_battery_paused_now"
         const val KEY_LOW_BATTERY_THRESHOLD = "low_battery_threshold"
+        const val KEY_THERMAL_PAUSED = "thermal_paused"
+        const val KEY_DND_PAUSED = "dnd_paused"
+        const val KEY_SHIZUKU_WAS_READY = "shizuku_was_ready"
+        const val KEY_SHIZUKU_DROP_NOTIFIED = "shizuku_drop_notified"
+        const val KEY_LAST_NOTIFIED_UPDATE_TAG = "last_notified_update_tag"
+        private const val KEY_UNLOCK_BURST_PROMPTED_PKGS = "unlock_burst_prompted_pkgs"
 
         private const val KEY_DOWNLOAD_GUARD_SEEDED = "download_guard_seeded"
         private const val KEY_DOWNLOAD_GUARD_APPS = "download_guard_apps"

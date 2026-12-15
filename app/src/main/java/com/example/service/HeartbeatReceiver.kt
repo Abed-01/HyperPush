@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.example.core.PushLatencyProber
 import com.example.core.PushMode
+import com.example.core.ShizukuShellExecutor
 import com.example.data.EngineCommandLog
 import com.example.data.HyperPushPreferences
 import com.example.widget.HyperPushWidgetProvider
@@ -71,12 +72,23 @@ class HeartbeatReceiver : BroadcastReceiver() {
             }
         }
 
-        // Respect Smart Battery Guard (< threshold and unplugged)
-        if (prefs.isLowBatteryPauseEnabled() && isLowBatteryUnplugged(appContext, prefs.getLowBatteryThreshold())) {
-            prefs.setLowBatteryPaused(true)
+        // Respect Thermal Backoff & Smart DND Auto-Sync pauses
+        if (prefs.isThermalPaused() || prefs.isDndPaused()) {
+            return
+        }
+
+        // Respect Smart Battery Guard (< threshold unplugged OR Battery Saver ON)
+        if (prefs.isLowBatteryPauseEnabled() &&
+            shouldPauseForPowerGuard(appContext, prefs.getLowBatteryThreshold())
+        ) {
+            if (!prefs.isLowBatteryPaused()) {
+                prefs.setLowBatteryPaused(true)
+                HyperPushWidgetProvider.requestUpdate(appContext)
+            }
             return
         } else if (prefs.isLowBatteryPaused()) {
             prefs.setLowBatteryPaused(false)
+            HyperPushWidgetProvider.requestUpdate(appContext)
         }
 
         if (!isDeviceOnline(appContext)) return
@@ -88,12 +100,16 @@ class HeartbeatReceiver : BroadcastReceiver() {
             "HyperPush:HeartbeatWakeLock"
         )?.apply {
             setReferenceCounted(false)
-            runCatching { acquire(6_000L) }
+            runCatching { acquire(9_000L) }
         }
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 runSmart5228Watchdog(appContext, handoverDetail = null)
+                HyperPushService.checkShizukuDropTransition(appContext)
+                if (ShizukuShellExecutor.isShizukuReady()) {
+                    ShizukuShellExecutor.checkGmsGhostKillAndWake(appContext, prefs)
+                }
             } finally {
                 runCatching {
                     if (wakeLock?.isHeld == true) {
@@ -109,6 +125,8 @@ class HeartbeatReceiver : BroadcastReceiver() {
         const val ACTION_HEARTBEAT_TICK = "com.hyperpush.app.action.HEARTBEAT_TICK"
         const val ACTION_HEARTBEAT_ALARM = "com.example.hyperpush.ACTION_HEARTBEAT_ALARM"
         private const val REQUEST_CODE_HEARTBEAT = 4204
+        private const val FLAKY_BACKOFF_THRESHOLD = 3
+        private const val MAX_BACKOFF_INTERVAL_MINUTES = 30
 
         fun isDeviceOnline(context: Context): Boolean {
             val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
@@ -136,6 +154,18 @@ class HeartbeatReceiver : BroadcastReceiver() {
             if (level < 0 || scale <= 0) return false
             val pct = (level * 100) / scale
             return pct < thresholdPercent
+        }
+
+        fun isPowerSaveModeActive(context: Context): Boolean {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+            return pm.isPowerSaveMode
+        }
+
+        fun shouldPauseForPowerGuard(
+            context: Context,
+            thresholdPercent: Int = HyperPushPreferences.DEFAULT_LOW_BATTERY_THRESHOLD
+        ): Boolean {
+            return isPowerSaveModeActive(context) || isLowBatteryUnplugged(context, thresholdPercent)
         }
 
         fun isWithinSleepWindow(
@@ -167,6 +197,48 @@ class HeartbeatReceiver : BroadcastReceiver() {
                 reachable = probe.reachable,
                 port = probe.port
             )
+
+            // Flaky-Signal Micro-Backoff: double interval (max 30m) after 3 consecutive 5228 timeouts,
+            // and reset immediately as soon as any probe or Online-Resume succeeds.
+            val heartbeatActive = prefs.isEngineActive() &&
+                (prefs.getPushMode() == PushMode.NORMAL || prefs.isHeartbeatPing4m())
+            if (probe.reachable) {
+                val previousTimeouts = prefs.getConsecutive5228Timeouts()
+                if (previousTimeouts > 0) {
+                    prefs.resetConsecutive5228Timeouts()
+                }
+                if (previousTimeouts >= FLAKY_BACKOFF_THRESHOLD) {
+                    val normalMinutes = prefs.getHeartbeatIntervalMinutes()
+                    prefs.appendCommandLog(
+                        EngineCommandLog(
+                            timestampMs = probe.timestampMs,
+                            command = "flaky-backoff --reset",
+                            success = true,
+                            detail = "5228 recovered • Normal ${normalMinutes}m interval restored"
+                        )
+                    )
+                    if (heartbeatActive) {
+                        scheduleNextHeartbeat(context)
+                    }
+                }
+            } else {
+                val timeouts = prefs.incrementConsecutive5228Timeouts()
+                if (timeouts == FLAKY_BACKOFF_THRESHOLD) {
+                    val backedOffMinutes = (prefs.getHeartbeatIntervalMinutes() * 2)
+                        .coerceAtMost(MAX_BACKOFF_INTERVAL_MINUTES)
+                    prefs.appendCommandLog(
+                        EngineCommandLog(
+                            timestampMs = probe.timestampMs,
+                            command = "flaky-backoff --active",
+                            success = true,
+                            detail = "$timeouts consecutive 5228 timeouts • Interval backed off to ${backedOffMinutes}m"
+                        )
+                    )
+                    if (heartbeatActive) {
+                        scheduleNextHeartbeat(context)
+                    }
+                }
+            }
 
             if (handoverDetail != null) {
                 val statusText = if (probe.reachable && probe.latencyMs != null) {
@@ -221,7 +293,12 @@ class HeartbeatReceiver : BroadcastReceiver() {
             val appContext = context.applicationContext
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val prefs = HyperPushPreferences(appContext)
-            val intervalMinutes = prefs.getHeartbeatIntervalMinutes()
+            val baseIntervalMinutes = prefs.getHeartbeatIntervalMinutes()
+            val intervalMinutes = if (prefs.getConsecutive5228Timeouts() >= FLAKY_BACKOFF_THRESHOLD) {
+                (baseIntervalMinutes * 2).coerceAtMost(MAX_BACKOFF_INTERVAL_MINUTES)
+            } else {
+                baseIntervalMinutes
+            }
             val intervalMs = intervalMinutes * 60_000L
 
             val pendingIntent = buildPendingIntent(appContext)

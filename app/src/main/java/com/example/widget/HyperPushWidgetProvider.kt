@@ -99,13 +99,18 @@ class HyperPushWidgetProvider : AppWidgetProvider() {
         ) {
             val prefs = HyperPushPreferences(context)
             val isEngineActive = prefs.isEngineActive()
+            val isAutoPaused = prefs.isSleepingNow() ||
+                prefs.isLowBatteryPaused() ||
+                prefs.isThermalPaused() ||
+                prefs.isDndPaused()
+            val isPaused = !isEngineActive || isAutoPaused
             val protectedCount = prefs.getProtectedApps().size
             val lastLatency = prefs.getLastLatencyMs()
             val isReachable = prefs.isLastSocketReachable()
 
             val latencyLabel = when {
+                isPaused -> context.getString(R.string.quality_paused)
                 isReachable && lastLatency >= 0L -> "${lastLatency}ms"
-                !isEngineActive -> "Paused"
                 else -> "Ready"
             }
             val subtitleText = "5228 • $latencyLabel • $protectedCount apps"
@@ -113,7 +118,7 @@ class HyperPushWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_hyperpush_4x1)
             views.setImageViewResource(
                 R.id.widget_status_dot,
-                if (isEngineActive) R.drawable.widget_dot_active else R.drawable.widget_dot_idle
+                if (!isPaused) R.drawable.widget_dot_active else R.drawable.widget_dot_idle
             )
             views.setTextViewText(R.id.widget_title, context.getString(R.string.app_name))
             views.setTextViewText(R.id.widget_subtitle, subtitleText)

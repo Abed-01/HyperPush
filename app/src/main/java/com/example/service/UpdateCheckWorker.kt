@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -18,7 +19,6 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.example.MainActivity
 import com.example.R
 import com.example.core.UpdateChecker
 import com.example.data.HyperPushPreferences
@@ -28,7 +28,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Battery-friendly, zero-spam periodic background worker that checks GitHub Releases
- * every 12 hours when connected and posts at most 1 notification per new release version.
+ * once every 24 hours when connected and posts strictly 1 notification per new release version.
+ * Tapping the notification opens the GitHub Release page directly in the browser.
  */
 class UpdateCheckWorker(
     appContext: Context,
@@ -43,20 +44,23 @@ class UpdateCheckWorker(
 
             val prefs = HyperPushPreferences(applicationContext)
             if (latestVersion == prefs.getSkippedUpdateVersion() ||
-                latestVersion == prefs.getLastNotifiedUpdateVersion()
+                latestVersion == prefs.getLastNotifiedUpdateTag()
             ) {
                 return@withContext Result.success()
             }
 
-            prefs.setLastNotifiedUpdateVersion(latestVersion)
-            postUpdateNotification(latestVersion)
+            prefs.setLastNotifiedUpdateTag(latestVersion)
+            postUpdateNotification(latestVersion, release.htmlUrl)
         } catch (_: Throwable) {
             // Silent fail to stay battery-friendly and avoid retry storms
         }
         Result.success()
     }
 
-    private fun postUpdateNotification(latestVersion: String) {
+    private fun postUpdateNotification(
+        latestVersion: String,
+        releaseHtmlUrl: String = FALLBACK_RELEASE_URL
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 applicationContext,
@@ -67,14 +71,14 @@ class UpdateCheckWorker(
 
         ensureNotificationChannel(applicationContext)
 
-        val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_OPEN_UPDATE_DIALOG, true)
+        val targetUrl = releaseHtmlUrl.ifBlank { FALLBACK_RELEASE_URL }
+        val openBrowserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
         val contentPendingIntent = PendingIntent.getActivity(
             applicationContext,
             NOTIFICATION_REQUEST_CODE,
-            openIntent,
+            openBrowserIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -117,6 +121,7 @@ class UpdateCheckWorker(
         const val UNIQUE_WORK_NAME = "hyperpush_update_check"
         const val CHANNEL_ID = "hyperpush_updates"
         const val EXTRA_OPEN_UPDATE_DIALOG = "open_update_dialog"
+        private const val FALLBACK_RELEASE_URL = "https://github.com/Abed-01/HyperPush/releases/latest"
         private const val NOTIFICATION_ID = 5230
         private const val NOTIFICATION_REQUEST_CODE = 5230
 
@@ -126,14 +131,14 @@ class UpdateCheckWorker(
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
                 val workRequest = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-                    12,
+                    24,
                     TimeUnit.HOURS
                 )
                     .setConstraints(constraints)
                     .build()
                 WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                     UNIQUE_WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     workRequest
                 )
             }

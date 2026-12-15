@@ -1,18 +1,25 @@
-## HyperPush Key Updates
+## HyperPush v4.1.0
 
-### New Features
-- **Universal Multi-Brand China ROM Support:** Auto-detects Xiaomi HyperOS CN, Vivo OriginOS CN, Oppo/OnePlus/Realme ColorOS CN, Honor MagicOS CN & Global Android — adapting shortcuts, spam filters, and debloater lists automatically.
-- **1-Tap Auto-Detect Guards:** **Call & Alarm Lock Wake**, **Download Guard**, **Photos & Drive Sync**, and **On-Demand Contacts** now automatically detect installed apps (including Dual Apps) with zero manual setup.
-- **Silence Chinese Spam & Fix Link Hijack:** One-tap mute for CN OEM app stores/ads (zero debloat risk) and redirect web/store links cleanly to Chrome & Google Play.
-- **Silent Smart Offline Guard & Idle Scan Guard:** Skips WakeLocks/probes while offline, auto-reconnects FCM on `Online-Resume`, and adds an optional toggle to disable background Wi-Fi/BLE scans.
+### Smart Auto-Pause & Alerts
+- **Thermal Backoff**: Pauses on high heat with user alert; auto-resumes when cool.
+- **Smart DND Sync**: Auto-pauses in DND and resumes when it ends.
+- **Battery Saver Chill**: Pauses on Battery Saver or low battery; resumes on charge.
+- **Shizuku Drop Alert**: 1-tap notification to restart Shizuku if it stops.
+- **New App Auto-Guard**: 1-tap prompt to protect newly installed apps.
+- **Unlock-Burst Detector**: Flags apps with delayed unlock notifications for 1-tap protection.
+- **Release Update Alert**: 1-time notification when a new GitHub version drops.
 
-### Core Engine Upgrades
-- **IPv4-First FCM Probe & Auto Bucket-Drift Heal:** Prioritizes `mtalk4.google.com:5228` with automatic `5229 / 5230 / 443` fallback and periodic 6-hour standby bucket repair.
-- **New App Auto-Suggest:** Automatically suggests protecting newly installed messaging and banking apps in Apps Guard.
+### Under-the-Hood Engine
+- **Post-Update Re-Guard**: Silently restores protection after app updates.
+- **GMS Ghost Kill Watchdog**: Detects PowerKeeper GMS kills and wakes FCM.
+- **Network Re-Anchor**: Re-connects TCP `5228` on VPN, Wi-Fi login, SIM switch, and Airplane exit.
+- **Dual-Stack IPv4/IPv6 Probe**: Falls back to IPv6 `5228` on IPv6-only 5G carriers.
+- **Flaky-Signal Backoff**: Reduces dead-zone retries after 3 consecutive timeouts.
+- **Data Saver & Hibernation Shield**: Keeps GMS and guarded apps whitelisted and un-hibernated.
+- **FCM Pipe Pinning & Self-Immunize**: Pins GMS/GSF `ACTIVE` and locks HyperPush's own alarms.
+- **Work Profile & Daily Auto-Healer**: Supports Work Profiles and heals drifted apps once daily.
+- **Zero-Touch Recovery & Boot Settle**: Auto-recovers on Shizuku restart and delays post-boot commands.
 
-### UI & Motion Polish
-- **Cleaner Layout:** Lean 2-mode Hero (`Shizuku Pro | Normal`), 4 collapsible Settings cards, brand-aware Monitor shortcuts, and icon + text Floating Dock.
-
-### Critical Fixes
-- Fixed Android 14–16 foreground service crash when enabling Heartbeat (`specialUse` FGS).
-- Fixed duplicate heartbeat alarms, Night Doze pause, post-reboot heartbeat recovery, and widget heal timeout.
+### Bug Fixes
+- **Heartbeat Persistence**: Service restarts no longer cancel scheduled heartbeat alarms.
+- **Thread-Safe Telemetry**: Synchronized background updates for logs and 24h uptime.
