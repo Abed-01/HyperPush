@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -85,14 +86,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,6 +103,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -113,6 +119,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.R
@@ -794,28 +801,39 @@ fun HeaderCircleIconButton(
 }
 
 private const val LIQUID_GLASS_DOCK_AGSL = """
-uniform float2 uSize;
-uniform float uIsDark;
+uniform shader content;
+uniform float2 size;
+uniform float cornerRadius;
+
 half4 main(float2 fragCoord) {
-    float2 uv = fragCoord / max(uSize, float2(1.0));
-    float2 c = (uv - 0.5) * 2.0;
-    float edgeY = pow(abs(c.y), 2.5);
-    float edgeX = pow(max(0.0, abs(c.x) - 0.64) / 0.36, 2.2);
-    float radialEdge = clamp(edgeY * 0.72 + edgeX * 0.55, 0.0, 1.0);
-    float sheen = clamp(1.0 - abs((uv.x * 0.42 + uv.y) - 0.34) * 3.0, 0.0, 1.0);
-    float a = (uIsDark > 0.5)
-        ? (radialEdge * 0.11 + sheen * 0.05)
-        : (radialEdge * 0.22 + sheen * 0.14);
-    return half4(a, a, a, a);
+    float2 center = size * 0.5;
+    float2 p = fragCoord - center;
+    float2 halfSize = size * 0.5 - float2(cornerRadius);
+    float2 q = abs(p) - halfSize;
+    float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cornerRadius;
+
+    // Edge band where glass curves (outer 22px of pill)
+    float edge = smoothstep(-22.0, 0.0, sdf);
+    float2 normal = length(p) > 0.001 ? normalize(p) : float2(0.0);
+
+    // Subtle convex refraction pulling outer background slightly inward
+    float2 displaced = fragCoord - normal * (edge * edge * 14.0);
+    half4 color = content.eval(displaced);
+
+    // Pure neutral optical rim brightness (no blue/purple cast)
+    float specular = pow(edge, 3.0) * 0.10;
+    return half4(color.rgb + half3(specular), color.a);
 }
 """
 
-// Apple 4-Layer Liquid Glass Floating Dock with Hybrid Neutral Crystal Active Pill
+// True Real-Time GPU Liquid Glass Floating Dock (API 31+ backdrop blur + API 33+ AGSL refraction)
 @Composable
 fun HyperBottomNavBar(
     selectedTab: HyperTab,
     onTabSelected: (HyperTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backdropLayer: GraphicsLayer? = null,
+    backdropRootCoords: LayoutCoordinates? = null
 ) {
     val isDark = HyperPushTheme.colors.isDark
     val haptic = LocalHapticFeedback.current
@@ -831,6 +849,9 @@ fun HyperBottomNavBar(
     var dragIndexFloat by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
     var lastHapticSnapIndex by remember { mutableIntStateOf(selectedIndex) }
+
+    var dockCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var dockSize by remember { mutableStateOf(IntSize.Zero) }
 
     val tabInteractionSources = remember(tabs.size) { List(tabs.size) { MutableInteractionSource() } }
     val anyTabPressed = tabInteractionSources.any { it.collectIsPressedAsState().value }
@@ -861,7 +882,7 @@ fun HyperBottomNavBar(
         label = "dock_pill_droplet_morph"
     )
     val engagedScale by animateFloatAsState(
-        targetValue = if (isPillEngaged) 1.06f else 1f,
+        targetValue = if (isPillEngaged) 1.07f else 1f,
         animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
         label = "dock_pill_engaged_scale"
     )
@@ -871,45 +892,51 @@ fun HyperBottomNavBar(
         label = "dock_pill_velocity_stretch"
     )
 
-    // Layer 1: Optical Frost Base (zero blue/purple tint)
-    val dockBaseBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                listOf(
-                    Color(0xFF12161E).copy(alpha = 0.60f),
-                    Color(0xFF12161E).copy(alpha = 0.52f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.48f),
-                    Color.White.copy(alpha = 0.40f)
-                )
-            )
-        }
+    // Layer 2: Neutral Frost Tint (low opacity so real blurred & refracted cards shine through)
+    val neutralFrostTint = if (isDark) {
+        Color(0xFF12161E).copy(alpha = 0.36f)
+    } else {
+        Color.White.copy(alpha = 0.28f)
     }
 
-    // Layer 2: Crisp 1.2.dp diagonal Specular Shine Rim
+    // API 26–30 Fallback Frost
+    val legacyFallbackTint = if (isDark) {
+        Color(0xFF161B26).copy(alpha = 0.78f)
+    } else {
+        Color.White.copy(alpha = 0.72f)
+    }
+
+    // Layer 3: Crisp 1.2.dp diagonal Specular Glass Shine Rim
     val dockSpecularRimBrush = remember(isDark) {
         if (isDark) {
             Brush.linearGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.14f)
+                    Color.White.copy(alpha = 0.32f),
+                    Color.White.copy(alpha = 0.06f),
+                    Color.White.copy(alpha = 0.18f)
                 )
             )
         } else {
             Brush.linearGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.72f),
-                    Color.White.copy(alpha = 0.52f)
+                    Color.White.copy(alpha = 0.85f),
+                    Color.White.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.65f)
                 )
             )
         }
     }
 
-    // Layer 1b: Optional API 33+ RuntimeShader radial edge-refraction overlay
+    val topInnerHighlightBrush = remember(isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDark) 0.18f else 0.55f),
+                Color.Transparent
+            )
+        )
+    }
+
+    // Cached AGSL RuntimeShader (API 33+)
     val refractionShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { RuntimeShader(LIQUID_GLASS_DOCK_AGSL) }.getOrNull()
@@ -917,17 +944,54 @@ fun HyperBottomNavBar(
             null
         }
     }
-    val refractionRenderEffect = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+
+    // Cached GPU RenderEffect: blur (API 31-32) or blur -> convex refraction shader (API 33+)
+    val blurRadiusPx = if (isDark) 22f else 18f
+    val backdropRenderEffect = remember(isDark, dockSize, refractionShader, blurRadiusPx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            refractionShader != null &&
+            dockSize.width > 0 &&
+            dockSize.height > 0
+        ) {
             runCatching {
-                AndroidRenderEffect
-                    .createBlurEffect(2.4f, 2.4f, Shader.TileMode.CLAMP)
+                val blurEffect = AndroidRenderEffect.createBlurEffect(
+                    blurRadiusPx,
+                    blurRadiusPx,
+                    Shader.TileMode.CLAMP
+                )
+                refractionShader.setFloatUniform(
+                    "size",
+                    dockSize.width.toFloat(),
+                    dockSize.height.toFloat()
+                )
+                refractionShader.setFloatUniform(
+                    "cornerRadius",
+                    dockSize.height / 2f
+                )
+                val shaderEffect = AndroidRenderEffect.createRuntimeShaderEffect(
+                    refractionShader,
+                    "content"
+                )
+                AndroidRenderEffect.createChainEffect(shaderEffect, blurEffect)
                     .asComposeRenderEffect()
+            }.getOrNull()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                AndroidRenderEffect.createBlurEffect(
+                    blurRadiusPx,
+                    blurRadiusPx,
+                    Shader.TileMode.CLAMP
+                ).asComposeRenderEffect()
             }.getOrNull()
         } else {
             null
         }
     }
+
+    val useRealBackdropBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        backdropLayer != null &&
+        backdropRootCoords != null &&
+        backdropRenderEffect != null
 
     // Active / Inactive Tab Tints (zero blue/purple tint)
     val activeContentTint = if (isDark) Color.White else Color(0xFF0B0D12)
@@ -954,6 +1018,8 @@ fun HyperBottomNavBar(
                 .widthIn(max = 336.dp)
                 .height(64.dp)
                 .testTag("floating_pill_dock")
+                .onGloballyPositioned { dockCoords = it }
+                .onSizeChanged { dockSize = it }
                 .drawWithCache {
                     // Cached multi-layer levitating shadow (allocated ONCE per size/theme change)
                     val wideAmbientPaint = Paint().apply {
@@ -1013,75 +1079,74 @@ fun HyperBottomNavBar(
                     spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.24f)
                 )
                 .clip(CircleShape)
-                .background(dockBaseBrush, CircleShape)
         ) {
-            // Layer 1b: API 33+ RuntimeShader radial edge-refraction / RenderEffect sheen (behind content)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && refractionShader != null) {
+            // Layer 1 — Real GPU Backdrop Blur & Liquid Refraction (zIndex = 0f)
+            if (useRealBackdropBlur && backdropLayer != null && backdropRootCoords != null) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .zIndex(0f)
+                        .clip(CircleShape)
                         .graphicsLayer {
-                            renderEffect = refractionRenderEffect
+                            renderEffect = backdropRenderEffect
+                            clip = true
+                            shape = CircleShape
                         }
-                        .drawBehind {
-                            refractionShader.setFloatUniform("uSize", size.width, size.height)
-                            refractionShader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
-                            val radius = size.height / 2f
-                            drawRoundRect(
-                                brush = ShaderBrush(refractionShader),
-                                topLeft = Offset.Zero,
-                                size = size,
-                                cornerRadius = CornerRadius(radius, radius)
-                            )
+                        .drawWithContent {
+                            val dock = dockCoords
+                            if (dock != null && backdropRootCoords.isAttached && dock.isAttached) {
+                                val offset = runCatching {
+                                    backdropRootCoords.localPositionOf(dock, Offset.Zero)
+                                }.getOrNull()
+                                if (offset != null) {
+                                    translate(left = -offset.x, top = -offset.y) {
+                                        drawLayer(backdropLayer)
+                                    }
+                                }
+                            }
                         }
+                )
+            } else {
+                // API 26–30 Fallback: soft translucent frost
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .zIndex(0f)
+                        .background(legacyFallbackTint, CircleShape)
                 )
             }
 
-            // Layer 3: Soft Inner Caustic highlight along upper pill arc
+            // Layer 2 — Neutral Frost Tint (zIndex = 0.5f)
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .zIndex(0.5f)
-                    .drawBehind {
-                        val causticColor = if (isDark) {
-                            Color.White.copy(alpha = 0.16f)
-                        } else {
-                            Color.White.copy(alpha = 0.55f)
-                        }
-                        val inset = 1.4.dp.toPx()
-                        val strokePx = 1.6.dp.toPx()
-                        val arcRadius = (size.height - inset * 2f) / 2f
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    causticColor,
-                                    causticColor.copy(alpha = causticColor.alpha * 0.28f),
-                                    Color.Transparent
-                                ),
-                                startY = inset,
-                                endY = size.height * 0.52f
-                            ),
-                            topLeft = Offset(inset, inset),
-                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                            cornerRadius = CornerRadius(arcRadius, arcRadius),
-                            style = Stroke(width = strokePx)
-                        )
-                    }
+                    .background(neutralFrostTint, CircleShape)
             )
 
-            // Layer 2: Crisp 1.2.dp diagonal Specular Shine Rim
+            // Layer 3 — Specular Glass Shine Rim + Top Inner Highlight Strip (zIndex = 1f)
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .zIndex(3f)
+                    .zIndex(1f)
                     .border(width = 1.2.dp, brush = dockSpecularRimBrush, shape = CircleShape)
-            )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 1.2.dp)
+                        .height(1.5.dp)
+                        .align(Alignment.TopCenter)
+                        .background(topInnerHighlightBrush, CircleShape)
+                )
+            }
 
-            // Interactive Pill & Tabs Area
+            // Layer 4 — Hybrid Neutral Crystal Active Pill + Icons (zIndex = 2f)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
+                    .zIndex(2f)
                     .padding(5.dp)
             ) {
                 val density = LocalDensity.current
@@ -1097,17 +1162,17 @@ fun HyperBottomNavBar(
 
                 // Interpolated Hybrid Neutral Crystal Pill colors (resting frosted -> active optical droplet)
                 val pillTopColor = if (isDark) {
-                    lerp(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f), dropletMorph)
+                    lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.10f), dropletMorph)
                 } else {
-                    lerp(Color.White.copy(alpha = 0.78f), Color.White.copy(alpha = 0.34f), dropletMorph)
+                    lerp(Color.White.copy(alpha = 0.74f), Color.White.copy(alpha = 0.26f), dropletMorph)
                 }
                 val pillBottomColor = if (isDark) {
-                    lerp(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.04f), dropletMorph)
+                    lerp(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f), dropletMorph)
                 } else {
-                    lerp(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.14f), dropletMorph)
+                    lerp(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.08f), dropletMorph)
                 }
                 val pillTopRimColor = if (isDark) {
-                    lerp(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.55f), dropletMorph)
+                    lerp(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.58f), dropletMorph)
                 } else {
                     lerp(Color.White.copy(alpha = 0.96f), Color.White.copy(alpha = 1.0f), dropletMorph)
                 }
@@ -1162,7 +1227,7 @@ fun HyperBottomNavBar(
                             )
                         }
                 ) {
-                    // Layer 4: Hybrid Neutral Crystal Active Pill (zIndex = 1f)
+                    // Hybrid Neutral Crystal Active Pill
                     Box(
                         modifier = Modifier
                             .zIndex(1f)
@@ -1207,7 +1272,7 @@ fun HyperBottomNavBar(
                             )
                     )
 
-                    // Foreground Tab Icons & Labels (zIndex = 2f — crisp, never blurred)
+                    // Foreground Tab Icons & Labels (crisp, never blurred)
                     Row(
                         modifier = Modifier
                             .fillMaxSize()

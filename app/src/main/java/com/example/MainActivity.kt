@@ -42,6 +42,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -313,6 +318,8 @@ private fun HyperPushAppShell(
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val screenContentPadding = PaddingValues(bottom = navBottomInset)
+    val backdropLayer = rememberGraphicsLayer()
+    var contentRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Box(
         modifier = Modifier
@@ -322,15 +329,26 @@ private fun HyperPushAppShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.canvas)
-                .statusBarsPadding(),
-            contentAlignment = Alignment.TopCenter
+                .onGloballyPositioned { contentRootCoords = it }
+                .drawWithContent {
+                    backdropLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(backdropLayer)
+                }
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 640.dp)
+                    .background(colors.canvas)
+                    .statusBarsPadding(),
+                contentAlignment = Alignment.TopCenter
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 640.dp)
+                ) {
                 if (showSettings) {
                     SettingsScreen(
                         uiState = uiState,
@@ -505,8 +523,9 @@ private fun HyperPushAppShell(
                 }
             }
         }
+        }
 
-        // Sculpted Ceramic White / Obsidian Black Floating Dock with Icon + Text Labels
+        // True real-time GPU Liquid Glass Floating Dock
         AnimatedVisibility(
             visible = !showSettings,
             enter = slideInVertically(tween(220)) { it },
@@ -515,7 +534,9 @@ private fun HyperPushAppShell(
         ) {
             HyperBottomNavBar(
                 selectedTab = selectedTab,
-                onTabSelected = ::selectTab
+                onTabSelected = ::selectTab,
+                backdropLayer = backdropLayer,
+                backdropRootCoords = contentRootCoords
             )
         }
     }
