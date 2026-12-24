@@ -42,11 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -318,9 +313,6 @@ private fun HyperPushAppShell(
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val screenContentPadding = PaddingValues(bottom = navBottomInset)
-    val backdropLayer = rememberGraphicsLayer()
-    var contentRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -329,21 +321,10 @@ private fun HyperPushAppShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onGloballyPositioned { contentRootCoords = it }
-                .drawWithContent {
-                    backdropLayer.record {
-                        this@drawWithContent.drawContent()
-                    }
-                    drawLayer(backdropLayer)
-                }
+                .background(colors.canvas)
+                .statusBarsPadding(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.canvas)
-                    .statusBarsPadding(),
-                contentAlignment = Alignment.TopCenter
-            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -523,9 +504,8 @@ private fun HyperPushAppShell(
                 }
             }
         }
-        }
 
-        // True real-time GPU Liquid Glass Floating Dock
+        // Style A · Ceramic Solid Floating Dock
         AnimatedVisibility(
             visible = !showSettings,
             enter = slideInVertically(tween(220)) { it },
@@ -534,9 +514,7 @@ private fun HyperPushAppShell(
         ) {
             HyperBottomNavBar(
                 selectedTab = selectedTab,
-                onTabSelected = ::selectTab,
-                backdropLayer = backdropLayer,
-                backdropRootCoords = contentRootCoords
+                onTabSelected = ::selectTab
             )
         }
     }

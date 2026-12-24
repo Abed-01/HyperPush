@@ -3,12 +3,8 @@ package com.example.ui.components
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas as AndroidCanvas
-import android.graphics.RenderEffect as AndroidRenderEffect
-import android.graphics.RuntimeShader
-import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -29,7 +25,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -88,14 +83,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,9 +94,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -119,9 +107,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.ui.theme.HyperPushTheme
 import kotlinx.coroutines.Dispatchers
@@ -800,42 +786,14 @@ fun HeaderCircleIconButton(
     }
 }
 
-private const val LIQUID_GLASS_DOCK_AGSL = """
-uniform shader content;
-uniform float2 size;
-uniform float cornerRadius;
-
-half4 main(float2 fragCoord) {
-    float2 center = size * 0.5;
-    float2 p = fragCoord - center;
-    float2 halfSize = size * 0.5 - float2(cornerRadius);
-    float2 q = abs(p) - halfSize;
-    float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cornerRadius;
-
-    // Edge band where glass curves (outer 22px of pill)
-    float edge = smoothstep(-22.0, 0.0, sdf);
-    float2 normal = length(p) > 0.001 ? normalize(p) : float2(0.0);
-
-    // Subtle convex refraction pulling outer background slightly inward
-    float2 displaced = fragCoord - normal * (edge * edge * 14.0);
-    half4 color = content.eval(displaced);
-
-    // Pure neutral optical rim brightness (no blue/purple cast)
-    float specular = pow(edge, 3.0) * 0.10;
-    return half4(color.rgb + half3(specular), color.a);
-}
-"""
-
-// True Real-Time GPU Liquid Glass Floating Dock (API 31+ backdrop blur + API 33+ AGSL refraction)
 @Composable
 fun HyperBottomNavBar(
     selectedTab: HyperTab,
     onTabSelected: (HyperTab) -> Unit,
-    modifier: Modifier = Modifier,
-    backdropLayer: GraphicsLayer? = null,
-    backdropRootCoords: LayoutCoordinates? = null
+    modifier: Modifier = Modifier
 ) {
-    val isDark = HyperPushTheme.colors.isDark
+    val colors = HyperPushTheme.colors
+    val isDark = colors.isDark
     val haptic = LocalHapticFeedback.current
     val tabs = HyperTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -847,15 +805,7 @@ fun HyperBottomNavBar(
 
     var isDragging by remember { mutableStateOf(false) }
     var dragIndexFloat by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
-    var dragVelocity by remember { mutableFloatStateOf(0f) }
     var lastHapticSnapIndex by remember { mutableIntStateOf(selectedIndex) }
-
-    var dockCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var dockSize by remember { mutableStateOf(IntSize.Zero) }
-
-    val tabInteractionSources = remember(tabs.size) { List(tabs.size) { MutableInteractionSource() } }
-    val anyTabPressed = tabInteractionSources.any { it.collectIsPressedAsState().value }
-    val isPillEngaged = isDragging || anyTabPressed
 
     LaunchedEffect(selectedIndex) {
         if (!isDragging && selectedIndex != previousIndex) {
@@ -868,134 +818,32 @@ fun HyperBottomNavBar(
             )
             stretchAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f)
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 340f)
             )
         } else {
             previousIndex = selectedIndex
         }
     }
 
-    // Hybrid Neutral Crystal morph: 0f = silky frosted resting pill, 1f = clear optical glass droplet
-    val dropletMorph by animateFloatAsState(
-        targetValue = if (isPillEngaged) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
-        label = "dock_pill_droplet_morph"
-    )
-    val engagedScale by animateFloatAsState(
-        targetValue = if (isPillEngaged) 1.07f else 1f,
-        animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
-        label = "dock_pill_engaged_scale"
-    )
-    val velocityStretch by animateFloatAsState(
-        targetValue = if (isDragging) (dragVelocity * 0.055f).coerceIn(0f, 0.08f) else 0f,
-        animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
-        label = "dock_pill_velocity_stretch"
-    )
-
-    // Layer 2: Neutral Frost Tint (low opacity so real blurred & refracted cards shine through)
-    val neutralFrostTint = if (isDark) {
-        Color(0xFF12161E).copy(alpha = 0.36f)
-    } else {
-        Color.White.copy(alpha = 0.28f)
-    }
-
-    // API 26–30 Fallback Frost
-    val legacyFallbackTint = if (isDark) {
-        Color(0xFF161B26).copy(alpha = 0.78f)
-    } else {
-        Color.White.copy(alpha = 0.72f)
-    }
-
-    // Layer 3: Crisp 1.2.dp diagonal Specular Glass Shine Rim
-    val dockSpecularRimBrush = remember(isDark) {
+    val dockBrush = remember(isDark) {
         if (isDark) {
-            Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.32f),
-                    Color.White.copy(alpha = 0.06f),
-                    Color.White.copy(alpha = 0.18f)
-                )
-            )
+            Brush.verticalGradient(listOf(Color(0xFF1E2433), Color(0xFF131720)))
         } else {
-            Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.85f),
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.65f)
-                )
-            )
+            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF1F4FA)))
         }
     }
-
-    val topInnerHighlightBrush = remember(isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isDark) 0.18f else 0.55f),
-                Color.Transparent
-            )
-        )
-    }
-
-    // Cached AGSL RuntimeShader (API 33+)
-    val refractionShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_GLASS_DOCK_AGSL) }.getOrNull()
+    val dockRimColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.98f)
+    val dockInnerHighlight = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White
+    val activeCapsuleBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFE7ECF5)))
         } else {
-            null
+            Brush.verticalGradient(listOf(Color(0xFF1B1F2A), Color(0xFF0B0D12)))
         }
     }
-
-    // Cached GPU RenderEffect: blur (API 31-32) or blur -> convex refraction shader (API 33+)
-    val blurRadiusPx = if (isDark) 22f else 18f
-    val backdropRenderEffect = remember(isDark, dockSize, refractionShader, blurRadiusPx) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            refractionShader != null &&
-            dockSize.width > 0 &&
-            dockSize.height > 0
-        ) {
-            runCatching {
-                val blurEffect = AndroidRenderEffect.createBlurEffect(
-                    blurRadiusPx,
-                    blurRadiusPx,
-                    Shader.TileMode.CLAMP
-                )
-                refractionShader.setFloatUniform(
-                    "size",
-                    dockSize.width.toFloat(),
-                    dockSize.height.toFloat()
-                )
-                refractionShader.setFloatUniform(
-                    "cornerRadius",
-                    dockSize.height / 2f
-                )
-                val shaderEffect = AndroidRenderEffect.createRuntimeShaderEffect(
-                    refractionShader,
-                    "content"
-                )
-                AndroidRenderEffect.createChainEffect(shaderEffect, blurEffect)
-                    .asComposeRenderEffect()
-            }.getOrNull()
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching {
-                AndroidRenderEffect.createBlurEffect(
-                    blurRadiusPx,
-                    blurRadiusPx,
-                    Shader.TileMode.CLAMP
-                ).asComposeRenderEffect()
-            }.getOrNull()
-        } else {
-            null
-        }
-    }
-
-    val useRealBackdropBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        backdropLayer != null &&
-        backdropRootCoords != null &&
-        backdropRenderEffect != null
-
-    // Active / Inactive Tab Tints (zero blue/purple tint)
-    val activeContentTint = if (isDark) Color.White else Color(0xFF0B0D12)
-    val inactiveContentTint = if (isDark) Color(0xFF8A93A6) else Color(0xFF6C7383)
+    val activeCapsuleRim = if (isDark) Color.White else Color.White.copy(alpha = 0.18f)
+    val activeContentTint = if (isDark) Color(0xFF0B0D12) else Color.White
+    val inactiveContentTint = if (isDark) Color(0xFF8A93A6) else Color(0xFF6B7280)
 
     val activeVisualIndex = if (isDragging) {
         dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
@@ -1015,37 +863,34 @@ fun HyperBottomNavBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 336.dp)
+                .widthIn(max = 344.dp)
                 .height(64.dp)
                 .testTag("floating_pill_dock")
-                .onGloballyPositioned { dockCoords = it }
-                .onSizeChanged { dockSize = it }
                 .drawWithCache {
-                    // Cached multi-layer levitating shadow (allocated ONCE per size/theme change)
                     val wideAmbientPaint = Paint().apply {
                         val fw = asFrameworkPaint()
                         fw.isAntiAlias = true
                         fw.color = if (isDark) {
-                            Color.Black.copy(alpha = 0.86f).toArgb()
+                            Color.Black.copy(alpha = 0.85f).toArgb()
                         } else {
-                            Color(0xFF0F172A).copy(alpha = 0.22f).toArgb()
+                            Color(0xFF0F172A).copy(alpha = 0.26f).toArgb()
                         }
-                        val blurPx = (if (isDark) 20.dp else 18.dp).toPx().coerceAtLeast(1f)
+                        val blurPx = (if (isDark) 22.dp else 20.dp).toPx().coerceAtLeast(1f)
                         fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
                     }
                     val tightContactPaint = Paint().apply {
                         val fw = asFrameworkPaint()
                         fw.isAntiAlias = true
                         fw.color = if (isDark) {
-                            Color.Black.copy(alpha = 0.68f).toArgb()
+                            Color.Black.copy(alpha = 0.65f).toArgb()
                         } else {
-                            Color(0xFF0F172A).copy(alpha = 0.13f).toArgb()
+                            Color(0xFF0F172A).copy(alpha = 0.14f).toArgb()
                         }
                         val blurPx = 8.dp.toPx().coerceAtLeast(1f)
                         fw.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
                     }
                     val wideOffsetY = 14.dp.toPx()
-                    val tightOffsetY = 4.dp.toPx()
+                    val tightOffsetY = 5.dp.toPx()
                     val radiusPx = size.height / 2f
 
                     onDrawBehind {
@@ -1072,115 +917,41 @@ fun HyperBottomNavBar(
                     }
                 }
                 .shadow(
-                    elevation = if (isDark) 18.dp else 14.dp,
+                    elevation = if (isDark) 20.dp else 16.dp,
                     shape = CircleShape,
                     clip = false,
                     ambientColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.16f),
                     spotColor = if (isDark) Color.Black else Color(0xFF0F172A).copy(alpha = 0.24f)
                 )
                 .clip(CircleShape)
+                .background(dockBrush, CircleShape)
+                .border(width = 1.dp, color = dockRimColor, shape = CircleShape)
+                .drawWithContent {
+                    drawContent()
+                    // Crisp top ceramic specular bevel
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(dockInnerHighlight.copy(alpha = if (isDark) 0.18f else 0.9f), Color.Transparent),
+                            startY = 0f,
+                            endY = 3.dp.toPx()
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                    )
+                }
+                .padding(5.dp)
         ) {
-            // Layer 1 — Real GPU Backdrop Blur & Liquid Refraction (zIndex = 0f)
-            if (useRealBackdropBlur && backdropLayer != null && backdropRootCoords != null) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .zIndex(0f)
-                        .clip(CircleShape)
-                        .graphicsLayer {
-                            renderEffect = backdropRenderEffect
-                            clip = true
-                            shape = CircleShape
-                        }
-                        .drawWithContent {
-                            val dock = dockCoords
-                            if (dock != null && backdropRootCoords.isAttached && dock.isAttached) {
-                                val offset = runCatching {
-                                    backdropRootCoords.localPositionOf(dock, Offset.Zero)
-                                }.getOrNull()
-                                if (offset != null) {
-                                    translate(left = -offset.x, top = -offset.y) {
-                                        drawLayer(backdropLayer)
-                                    }
-                                }
-                            }
-                        }
-                )
-            } else {
-                // API 26–30 Fallback: soft translucent frost
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .zIndex(0f)
-                        .background(legacyFallbackTint, CircleShape)
-                )
-            }
-
-            // Layer 2 — Neutral Frost Tint (zIndex = 0.5f)
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(0.5f)
-                    .background(neutralFrostTint, CircleShape)
-            )
-
-            // Layer 3 — Specular Glass Shine Rim + Top Inner Highlight Strip (zIndex = 1f)
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(1f)
-                    .border(width = 1.2.dp, brush = dockSpecularRimBrush, shape = CircleShape)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(top = 1.2.dp)
-                        .height(1.5.dp)
-                        .align(Alignment.TopCenter)
-                        .background(topInnerHighlightBrush, CircleShape)
-                )
-            }
-
-            // Layer 4 — Hybrid Neutral Crystal Active Pill + Icons (zIndex = 2f)
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(2f)
-                    .padding(5.dp)
-            ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 val tabWidth = maxWidth / tabs.size
                 val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
 
                 val indicatorOffset by animateDpAsState(
                     targetValue = tabWidth * selectedIndex,
-                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 320f),
                     label = "dock_capsule_indicator_offset"
                 )
                 val resolvedOffsetX = if (isDragging) tabWidth * dragIndexFloat else indicatorOffset
-
-                // Interpolated Hybrid Neutral Crystal Pill colors (resting frosted -> active optical droplet)
-                val pillTopColor = if (isDark) {
-                    lerp(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.10f), dropletMorph)
-                } else {
-                    lerp(Color.White.copy(alpha = 0.74f), Color.White.copy(alpha = 0.26f), dropletMorph)
-                }
-                val pillBottomColor = if (isDark) {
-                    lerp(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f), dropletMorph)
-                } else {
-                    lerp(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.08f), dropletMorph)
-                }
-                val pillTopRimColor = if (isDark) {
-                    lerp(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.58f), dropletMorph)
-                } else {
-                    lerp(Color.White.copy(alpha = 0.96f), Color.White.copy(alpha = 1.0f), dropletMorph)
-                }
-                val pillBottomRimColor = if (isDark) {
-                    lerp(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f), dropletMorph)
-                } else {
-                    lerp(Color(0xFF0F172A).copy(alpha = 0.06f), Color(0xFF0F172A).copy(alpha = 0.12f), dropletMorph)
-                }
 
                 Box(
                     modifier = Modifier
@@ -1189,7 +960,6 @@ fun HyperBottomNavBar(
                             detectHorizontalDragGestures(
                                 onDragStart = {
                                     isDragging = true
-                                    dragVelocity = 0f
                                     dragIndexFloat = selectedIndex.toFloat()
                                     lastHapticSnapIndex = selectedIndex
                                 },
@@ -1198,10 +968,6 @@ fun HyperBottomNavBar(
                                     val deltaSlots = dragAmount / tabWidthPx
                                     if (deltaSlots > 0.002f) movingRight = true
                                     else if (deltaSlots < -0.002f) movingRight = false
-
-                                    val instVel = abs(dragAmount) / 16f
-                                    dragVelocity = dragVelocity * 0.65f + instVel * 0.35f
-
                                     dragIndexFloat = (dragIndexFloat + deltaSlots)
                                         .coerceIn(0f, tabs.lastIndex.toFloat())
                                     val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
@@ -1213,70 +979,44 @@ fun HyperBottomNavBar(
                                 onDragEnd = {
                                     val snapped = dragIndexFloat.roundToInt().coerceIn(0, tabs.lastIndex)
                                     isDragging = false
-                                    dragVelocity = 0f
                                     previousIndex = snapped
                                     if (snapped != selectedIndex) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         latestOnTabSelected(tabs[snapped])
                                     }
                                 },
-                                onDragCancel = {
-                                    isDragging = false
-                                    dragVelocity = 0f
-                                }
+                                onDragCancel = { isDragging = false }
                             )
                         }
                 ) {
-                    // Hybrid Neutral Crystal Active Pill
+                    // Solid Ceramic Dark (Light Mode) / Pure White (Dark Mode) Active Capsule
                     Box(
                         modifier = Modifier
-                            .zIndex(1f)
                             .offset(x = resolvedOffsetX)
                             .width(tabWidth)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                scaleX = if (isPillEngaged) {
-                                    engagedScale + velocityStretch
+                                scaleX = if (isDragging) 1.05f else stretchAnim.value
+                                transformOrigin = if (movingRight) {
+                                    TransformOrigin(0.2f, 0.5f)
                                 } else {
-                                    stretchAnim.value
-                                }
-                                scaleY = if (isPillEngaged) {
-                                    (engagedScale - velocityStretch * 0.35f).coerceAtLeast(1f)
-                                } else {
-                                    1f
-                                }
-                                transformOrigin = if (isPillEngaged) {
-                                    TransformOrigin.Center
-                                } else if (movingRight) {
-                                    TransformOrigin(0.25f, 0.5f)
-                                } else {
-                                    TransformOrigin(0.75f, 0.5f)
+                                    TransformOrigin(0.8f, 0.5f)
                                 }
                             }
                             .shadow(
-                                elevation = if (isDark) 8.dp else 6.dp,
+                                elevation = if (isDark) 8.dp else 10.dp,
                                 shape = CircleShape,
                                 clip = false,
-                                ambientColor = if (isDark) Color.Black.copy(alpha = 0.44f) else Color(0xFF0F172A).copy(alpha = 0.12f),
-                                spotColor = if (isDark) Color.Black.copy(alpha = 0.56f) else Color(0xFF0F172A).copy(alpha = 0.16f)
+                                ambientColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color(0xFF0B0D12).copy(alpha = 0.30f),
+                                spotColor = if (isDark) Color.Black.copy(alpha = 0.50f) else Color(0xFF0B0D12).copy(alpha = 0.34f)
                             )
                             .clip(CircleShape)
-                            .background(
-                                brush = Brush.verticalGradient(listOf(pillTopColor, pillBottomColor)),
-                                shape = CircleShape
-                            )
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(listOf(pillTopRimColor, pillBottomRimColor)),
-                                shape = CircleShape
-                            )
+                            .background(activeCapsuleBrush, CircleShape)
+                            .border(width = 0.75.dp, color = activeCapsuleRim, shape = CircleShape)
                     )
 
-                    // Foreground Tab Icons & Labels (crisp, never blurred)
                     Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .zIndex(2f),
+                        modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         tabs.forEachIndexed { index, tab ->
@@ -1286,12 +1026,7 @@ fun HyperBottomNavBar(
                                 animationSpec = tween(durationMillis = 160),
                                 label = "dock_tab_tint_${tab.route}"
                             )
-                            val tabScale by animateFloatAsState(
-                                targetValue = if (isSelected) 1.06f else 1f,
-                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
-                                label = "dock_tab_scale_${tab.route}"
-                            )
-                            val interactionSource = tabInteractionSources[index]
+                            val interactionSource = remember { MutableInteractionSource() }
                             val label = stringResource(tab.labelRes)
 
                             Box(
@@ -1313,10 +1048,6 @@ fun HyperBottomNavBar(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = tabScale
-                                        scaleY = tabScale
-                                    },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
